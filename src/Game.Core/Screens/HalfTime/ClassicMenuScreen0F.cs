@@ -16,31 +16,33 @@ namespace Kunio.Game.Core
     {
         public static void Step(Span<byte> ram, ClassicPrgRom rom)
         {
-            if (ram[0x59] < 0x80)
+            var cpu = ClassicImage.From(ram);
+            var menu = new ClassicMenuState(ram);
+            if (cpu.Subscreen < 0x80)
             {
                 ClassicHalfTimeMenu.Enter(ram, rom);                            // 80DF
                 Setup(ram, rom);                                                // B4D6
                 Draw(ram, rom);                                                 // B5E6
                 ClassicSoundEffects.Request(ram, 0x02, rom);
             }
-            if (ram[0x5C9] > 2)
-                throw new NotSupportedException($"Menu $0F state $05C9 = {ram[0x5C9]:X2} is outside the 05:B494 table.");
-            ClassicHalfTimeMenu.Dispatch(ram, rom, 0xB494, ram[0x5C9]);
-            switch (ram[0x5C9])
+            if (menu.State > 2)
+                throw new NotSupportedException($"Menu $0F state $05C9 = {menu.State:X2} is outside the 05:B494 table.");
+            ClassicHalfTimeMenu.Dispatch(ram, rom, 0xB494, menu.State);
+            switch (menu.State)
             {
                 case 0:                                                         // B498
-                    if (ram[0x5B2] >= 0x80) ram[0x5C9]++;
+                    if (cpu.FadeFlags >= 0x80) menu.State++;
                     ClassicFade.Step(ram, rom);
                     Show(ram, rom);
                     break;
                 case 1:                                                         // B4AE
                     Show(ram, rom);
-                    if ((ram[0x08] & 0xF0) == 0) break;
+                    if ((cpu.PadPress(0) & 0xF0) == 0) break;
                     ClassicSoundEffects.Request(ram, 0x33, rom);
                     ClassicHalfTimeMenu.FadeOutToEnd(ram, rom);
-                    ram[0x59] = ram[0x5B];
-                    ram[0x529] = 4;
-                    ram[0x55A] = 6;
+                    cpu.Subscreen = cpu.NextSubscreen;
+                    cpu.Continent = 4;
+                    cpu.FieldTune = 6;
                     break;
             }
         }
@@ -55,140 +57,150 @@ namespace Kunio.Game.Core
         // B4D6
         private static void Setup(Span<byte> ram, ClassicPrgRom rom)
         {
-            ram[0x5BB] = 0x2F;
+            var cpu = ClassicImage.From(ram);
+            cpu.SpriteBank(3) = 0x2F;
             ClassicNmi.SpriteBanks(ram);                                        // C00B -> EE9A
-            ram[0x6D] = 4;
-            ram[0x80] = ram[0x5AE] = 7;
-            ram[0x320] = 0xC8;
-            ram[0x359] = 0xA0;
-            if (ram[0x5B] == 4) return;
+            cpu.Ball.SpriteSet = 4;
+            cpu.Ball.Animation = cpu.SpritePalette(0) = 7;
+            cpu.Ball.XLow = 0xC8;
+            cpu.Ball.YLow = 0xA0;
+            if (cpu.NextSubscreen == 4) return;
             AdvanceBracket(ram, rom);
         }
 
         // Also used by the localised career between matches, without the PPU setup.
         internal static void AdvanceBracket(Span<byte> ram, ClassicPrgRom rom)
         {
-            int round = ram[0x54A];
+            var cpu = ClassicImage.From(ram);
+            int round = cpu.CupRound;
             if (round > 3) throw new NotSupportedException($"Bracket round $054A = {round:X2} jumps outside the 05:B501 table.");
             ClassicHalfTimeMenu.Dispatch(ram, rom, 0xB501, round);
             if (round == 0)                                                     // B50A
             {
-                int y = ram[0x555] < 0x5A ? 0 : ram[0x555] < 0x78 ? 6 : 0x0C;
-                for (int x = 0; x < 6; x++, y++) ram[0x54B + x] = ClassicHalfTimeMenu.Bank05(rom, 0xB5D4 + y);
+                int y = cpu.LeaguePoints < 0x5A ? 0 : cpu.LeaguePoints < 0x78 ? 6 : 0x0C;
+                for (int x = 0; x < 6; x++, y++) cpu.CupTeam(x) = ClassicHalfTimeMenu.Bank05(rom, 0xB5D4 + y);
                 if (Bye(ram, 4, 5)) return;
-                ram[0x54A]++;
+                cpu.CupRound++;
                 round = 1;
             }
             if (round == 1)                                                     // B535
             {
-                ram[0x551] = Winner(ram, 4, 5);
+                cpu.CupTeam(6) = Winner(ram, 4, 5);
                 if (Bye(ram, 1, 2) || Bye(ram, 3, 6)) return;
-                ram[0x54A]++;
+                cpu.CupRound++;
                 round = 2;
             }
             if (round == 2)                                                     // B554
             {
-                ram[0x553] = Winner(ram, 1, 2);
-                ram[0x552] = Winner(ram, 3, 6);
+                cpu.CupTeam(8) = Winner(ram, 1, 2);
+                cpu.CupTeam(7) = Winner(ram, 3, 6);
                 if (Bye(ram, 7, 8)) return;
-                ram[0x54A]++;
+                cpu.CupRound++;
             }
-            ram[0x554] = Winner(ram, 8, 7);                                     // B574
+            cpu.CupTeam(9) = Winner(ram, 8, 7);                                // B574
             Bye(ram, 0, 9);
         }
 
         // B588: when one side of the match is empty, the other plays next ($052D = it | $80, $052C = 0).
         private static bool Bye(Span<byte> ram, int x, int y)
         {
-            int a = ram[0x54B + x], b = ram[0x54B + y];
+            var cpu = ClassicImage.From(ram);
+            int a = cpu.CupTeam(x), b = cpu.CupTeam(y);
             int next;
             if (a == 0) next = b;
             else if (b == 0) next = a;
             else return false;
-            ram[0x52D] = (byte)(next | 0x80);
-            ram[0x52C] = 0;
+            cpu.Team(1).Identity = (byte)(next | 0x80);
+            cpu.Team(0).Identity = 0;
             return true;
         }
 
         // B5A6: an empty side loses (marked $80, result 0); otherwise frame counter bit 0 picks the loser.
         private static byte Winner(Span<byte> ram, int x, int y)
         {
-            if (ram[0x54B + x] == 0) { ram[0x54B + x] = 0x80; return 0; }
-            if (ram[0x54B + y] == 0) { ram[0x54B + y] = 0x80; return 0; }
-            if ((ram[0x300] & 1) != 0) x = y;
-            ram[0x54B + x] |= 0x80;
-            return (byte)(ram[0x54B + x] & 0x7F);
+            var cpu = ClassicImage.From(ram);
+            if (cpu.CupTeam(x) == 0) { cpu.CupTeam(x) = 0x80; return 0; }
+            if (cpu.CupTeam(y) == 0) { cpu.CupTeam(y) = 0x80; return 0; }
+            if ((cpu.Frame & 1) != 0) x = y;
+            cpu.CupTeam(x) |= 0x80;
+            return (byte)(cpu.CupTeam(x) & 0x7F);
         }
 
         // B5E6
         private static void Draw(Span<byte> ram, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
+            var menu = new ClassicMenuState(ram);
+            var scratch = cpu.Scratch;
             ClassicNmi.Apu?.Store(0x4015, 0x0F);                                // C011 -> ECA9: ECBA..ECBC (E4.11)
-            ram[0x4C] &= 0x7F;                                                  // C011 -> ECA9
-            ram[0x4C] &= 0x7F;                                                  // C017 -> EE71
-            ram[0x4D] &= 0xE7;                                                  // C01D -> ECC1
-            ram[0x32] = 0x25; ram[0x33] = 0x21;
-            ram[0x1C] = ram[0x23] = 0xFF;
-            ram[0x1D] = 0xDA; ram[0x1E] = 0xDB; ram[0x1F] = 8;
+            cpu.ControlShadow &= 0x7F;                                         // C011 -> ECA9
+            cpu.ControlShadow &= 0x7F;                                         // C017 -> EE71
+            cpu.MaskShadow &= 0xE7;                                            // C01D -> ECC1
+            scratch[0x32] = 0x25; scratch[0x33] = 0x21;
+            scratch[0x1C] = scratch[0x23] = 0xFF;
+            scratch[0x1D] = 0xDA; scratch[0x1E] = 0xDB; scratch[0x1F] = 8;
             for (int x = 0; x < 6; x++)
             {
-                ram[0x20] = (byte)x;
-                int a = ram[0x54B + x];
+                scratch[0x20] = (byte)x;
+                int a = cpu.CupTeam(x);
                 int c = (a >> 5) & 1;                                           // carry of the third ASL
                 int lo = ((a << 3) & 0xFF) + ClassicHalfTimeMenu.Bank05(rom, 0xB744) + c;
-                ram[0x30] = (byte)lo;
-                ram[0x31] = (byte)(ClassicHalfTimeMenu.Bank05(rom, 0xB745) + (lo >> 8));
-                ram[0x695] = ram[0x6B8] = ram[0x1F];
+                scratch[0x30] = (byte)lo;
+                scratch[0x31] = (byte)(ClassicHalfTimeMenu.Bank05(rom, 0xB745) + (lo >> 8));
+                menu.First.Length = menu.Second.Length = scratch[0x1F];
                 Name(ram, rom);                                                 // AD91
-                ram[0x694] = ram[0x32];
-                int v = ram[0x32] + 0x20;
-                ram[0x6B7] = ram[0x32] = (byte)v;
-                ram[0x693] = ram[0x33];
-                ram[0x6B6] = ram[0x33] = (byte)(ram[0x33] + (v >> 8));
-                v = ram[0x32] + 0x40;
-                ram[0x32] = (byte)v;
-                ram[0x33] = (byte)(ram[0x33] + (v >> 8));
+                menu.First.AddressLow = scratch[0x32];
+                int v = scratch[0x32] + 0x20;
+                menu.Second.AddressLow = scratch[0x32] = (byte)v;
+                menu.First.AddressHigh = scratch[0x33];
+                menu.Second.AddressHigh = scratch[0x33] = (byte)(scratch[0x33] + (v >> 8));
+                v = scratch[0x32] + 0x40;
+                scratch[0x32] = (byte)v;
+                scratch[0x33] = (byte)(scratch[0x33] + (v >> 8));
                 ClassicVramFlush.Run(ram);                                      // C06B -> EFAD
-                ram[0x22] = (byte)(ram[0x54B + x] & 0x0F);
+                scratch[0x22] = (byte)(cpu.CupTeam(x) & 0x0F);
                 for (int y = 1; y >= 0; y--)
-                    if ((ram[0x52C + y] & 0x0F) == ram[0x22]) { Mark(ram, rom, x); break; }
+                    if ((cpu.Team(y).Identity & 0x0F) == scratch[0x22]) { Mark(ram, rom, x); break; }
             }
-            for (ram[0x20] = 0; ram[0x20] < ram[0x54A]; ram[0x20]++)
+            for (scratch[0x20] = 0; scratch[0x20] < cpu.CupRound; scratch[0x20]++)
             {
                 for (int x = 0; x < 10; x++)
                 {
-                    ram[0x21] = (byte)x;
-                    if (ram[0x54B + x] < 0x80) continue;
+                    scratch[0x21] = (byte)x;
+                    if (cpu.CupTeam(x) < 0x80) continue;
                     Lines(ram, rom, x);                                         // B6B5
-                    ram[0x691] = 4;                                             // vertical (+32) writes
+                    menu.Second.Increment = 4;                                  // vertical (+32) writes
                     ClassicVramFlush.Run(ram);
                 }
-                Lines(ram, rom, (ram[0x54A] + 8) & 0xFF);
+                Lines(ram, rom, (cpu.CupRound + 8) & 0xFF);
                 ClassicVramFlush.Run(ram);
             }
-            ram[0x4D] |= 0x18;                                                  // C01A -> ECCB
-            ram[0x4C] |= 0x80;                                                  // C014 -> EE65
+            cpu.MaskShadow |= 0x18;                                            // C01A -> ECCB
+            cpu.ControlShadow |= 0x80;                                         // C014 -> EE65
         }
 
         // AD91 with $1C/$1D/$1E/$1F (as in menu $0A).
         private static void Name(Span<byte> ram, ClassicPrgRom rom)
         {
-            int source = ram[0x30] | ram[0x31] << 8, y = 0;
+            var menu = new ClassicMenuState(ram);
+            var scratch = ClassicImage.From(ram).Scratch;
+            int source = scratch[0x30] | scratch[0x31] << 8, y = 0;
             do
             {
                 int a = ClassicHalfTimeMenu.Read(ram, rom, source + y);
                 byte upper;
-                if (a >= 0x80 || a < 0x10) { ram[0x6B9 + y] = (byte)a; upper = ram[0x1C]; }
-                else if (a < 0x50) { ram[0x6B9 + y] = (byte)(a | 0x80); upper = ram[0x1D]; }
-                else { ram[0x6B9 + y] = (byte)(a + 0x50); upper = ram[0x1E]; }
-                ram[0x696 + y] = upper;
+                if (a >= 0x80 || a < 0x10) { menu.Second.Tile(y) = (byte)a; upper = scratch[0x1C]; }
+                else if (a < 0x50) { menu.Second.Tile(y) = (byte)(a | 0x80); upper = scratch[0x1D]; }
+                else { menu.Second.Tile(y) = (byte)(a + 0x50); upper = scratch[0x1E]; }
+                menu.First.Tile(y) = upper;
                 y = (y + 1) & 0xFF;
-            } while (y < ram[0x1F]);
+            } while (y < scratch[0x1F]);
         }
 
         private static int Index6(Span<byte> ram, int a, int store)
         {
-            ram[store] = (byte)a;                                               // STA $1C (B6B5) / STA $22 (B6EF)
+            var scratch = ClassicImage.From(ram).Scratch;
+            scratch[store] = (byte)a;                                               // STA $1C (B6B5) / STA $22 (B6EF)
             int t = ((a << 1) & 0xFF) + a + ((a >> 7) & 1);                     // ASL / ADC (ASL carry)
             return (t << 1) & 0xFF;
         }
@@ -196,14 +208,16 @@ namespace Kunio.Game.Core
         // B6B5: three 11-byte buffers from the six-byte pointer record 05:B7C6 + A · 6.
         private static void Lines(Span<byte> ram, ClassicPrgRom rom, int a)
         {
+            var menu = new ClassicMenuState(ram);
+            var scratch = ClassicImage.From(ram).Scratch;
             int y = Index6(ram, a, 0x1C);
-            for (int i = 0; i < 6; i++) ram[0x30 + i] = ClassicHalfTimeMenu.Read(ram, rom, 0xB7C6 + y + i);
-            int p0 = ram[0x30] | ram[0x31] << 8, p1 = ram[0x32] | ram[0x33] << 8, p2 = ram[0x34] | ram[0x35] << 8;
+            for (int i = 0; i < 6; i++) scratch[0x30 + i] = ClassicHalfTimeMenu.Read(ram, rom, 0xB7C6 + y + i);
+            int p0 = scratch[0x30] | scratch[0x31] << 8, p1 = scratch[0x32] | scratch[0x33] << 8, p2 = scratch[0x34] | scratch[0x35] << 8;
             for (int i = 0x0A; i >= 0; i--)
             {
-                ram[0x693 + i] = ClassicHalfTimeMenu.Read(ram, rom, p0 + i);
-                ram[0x6B6 + i] = ClassicHalfTimeMenu.Read(ram, rom, p1 + i);
-                ram[0x6D9 + i] = ClassicHalfTimeMenu.Read(ram, rom, p2 + i);
+                menu.First.ByteAt(i) = ClassicHalfTimeMenu.Read(ram, rom, p0 + i);
+                menu.Second.ByteAt(i) = ClassicHalfTimeMenu.Read(ram, rom, p1 + i);
+                menu.Third.ByteAt(i) = ClassicHalfTimeMenu.Read(ram, rom, p2 + i);
             }
         }
 
@@ -211,20 +225,22 @@ namespace Kunio.Game.Core
         // mark uses tile $AA.
         private static void Mark(Span<byte> ram, ClassicPrgRom rom, int a)
         {
+            var menu = new ClassicMenuState(ram);
+            var scratch = ClassicImage.From(ram).Scratch;
             int y = Index6(ram, a, 0x22);
-            ram[0x693] = ClassicHalfTimeMenu.Read(ram, rom, 0xB881 + y);
-            ram[0x694] = ClassicHalfTimeMenu.Read(ram, rom, 0xB882 + y);
-            ram[0x696] = ram[0x697] = ClassicHalfTimeMenu.Read(ram, rom, 0xB883 + y);
-            ram[0x6B6] = ClassicHalfTimeMenu.Read(ram, rom, 0xB884 + y);
-            ram[0x6B7] = ClassicHalfTimeMenu.Read(ram, rom, 0xB885 + y);
-            ram[0x6B9] = ram[0x6BA] = ClassicHalfTimeMenu.Read(ram, rom, 0xB886 + y);
-            ram[0x695] = ram[0x6B8] = 2;
-            if (ram[0x23] < 0x80)
+            menu.First.AddressHigh = ClassicHalfTimeMenu.Read(ram, rom, 0xB881 + y);
+            menu.First.AddressLow = ClassicHalfTimeMenu.Read(ram, rom, 0xB882 + y);
+            menu.First.Tile(0) = menu.First.Tile(1) = ClassicHalfTimeMenu.Read(ram, rom, 0xB883 + y);
+            menu.Second.AddressHigh = ClassicHalfTimeMenu.Read(ram, rom, 0xB884 + y);
+            menu.Second.AddressLow = ClassicHalfTimeMenu.Read(ram, rom, 0xB885 + y);
+            menu.Second.Tile(0) = menu.Second.Tile(1) = ClassicHalfTimeMenu.Read(ram, rom, 0xB886 + y);
+            menu.First.Length = menu.Second.Length = 2;
+            if (scratch[0x23] < 0x80)
             {
-                ram[0x23]++;
-                if (ram[0x23] == ram[0x22]) ram[0x696] = ram[0x697] = 0xAA;
+                scratch[0x23]++;
+                if (scratch[0x23] == scratch[0x22]) menu.First.Tile(0) = menu.First.Tile(1) = 0xAA;
             }
-            ram[0x23] = ram[0x22];
+            scratch[0x23] = scratch[0x22];
             ClassicVramFlush.Run(ram);
         }
     }

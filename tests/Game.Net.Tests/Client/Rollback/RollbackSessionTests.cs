@@ -228,6 +228,27 @@ public sealed class RollbackSessionTests
     }
 
     [Fact]
+    public void EarlierCorrectionReplaysLateCommandsInOrder()
+    {
+        var session = new RollbackSession(new FakeMatch(), 0);
+        for (int step = 0; step < 3; step++) Assert.True(session.TryAdvance());
+        var swap = MatchCommands.SwapPositions(1, 2, 3);
+        byte[] first = Inputs((1, 0x40)), second = Inputs((2, 3)), third = Inputs((3, 5));
+        session.OnConfirmed(1, new ConfirmedStep(second, [swap]));
+        session.OnConfirmed(0, new ConfirmedStep(first));
+        session.OnConfirmed(2, new ConfirmedStep(third));
+
+        var truth = new FakeMatch();
+        truth.Step(first);
+        truth.Apply(swap);
+        truth.Step(second);
+        truth.Step(third);
+        Assert.Equal(3, session.ConfirmedSteps);
+        Assert.Equal(3, session.Rollbacks);
+        Assert.Equal(truth.Hash(), session.Match.Hash());
+    }
+
+    [Fact]
     public void OwnInputRepeatsTheUnconfirmedOnes()
     {
         var session = new RollbackSession(new FakeMatch(), 3, delay: 1);

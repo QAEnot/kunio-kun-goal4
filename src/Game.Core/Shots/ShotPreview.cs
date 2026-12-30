@@ -215,27 +215,28 @@ namespace Kunio.Game.Core.Shots
             if (!IsSuper(rule, superId) && !(customs?.IsCustom(superId) ?? false))
                 throw new ArgumentOutOfRangeException(nameof(superId), "Not a super of this rule.");
             var ram = new byte[ClassicMatch.StateSize];
+            var cpu = ClassicImage.From(ram);
             for (int o = 0; o < 12; o++)
             {
-                ram[0x314 + o] = 0x10; ram[0x34D + o] = 0x10;                       // far corner, out of the ball's way
-                ram[0x650 + o] = 0x80;                                               // computer: no steering by pads
+                cpu.Slot(o).XLow = 0x10; cpu.Slot(o).YLow = 0x10;                       // far corner, out of the ball's way
+                cpu.Slot(o).Control = 0x80;                                               // computer: no steering by pads
             }
-            ram[0x4D6] = Owner;
-            ram[0x459 + Owner] = 0x89;
-            ram[0x4A3 + Owner] = facingLeft ? (byte)0x80 : (byte)0;
-            ram[0x4B0 + Owner] = 0xFF;
-            ram[0x532 + Owner] = 1;
-            ram[0x4A3 + Ball] = ram[0x4A3 + Owner];
-            ram[0x4B0 + Ball] = 0xFF;
-            ram[0x314 + Ball] = (byte)kickX; ram[0x327 + Ball] = (byte)(kickX >> 8);
-            ram[0x34D + Ball] = (byte)kickY; ram[0x360 + Ball] = (byte)(kickY >> 8);
-            ram[0x386 + Ball] = (byte)kickZ; ram[0x399 + Ball] = (byte)(kickZ >> 8);
-            ram[0x57] = 2;
-            ram[0x61 + Ball] = rom.ReadByte(ClassicRomAddress.Source(0, 0xBDC9 + Ball));   // E27.c: the ball's sprite set (00:BDC9, kickoff)
+            cpu.LastOwner = Owner;
+            cpu.Slot(Owner).Movement = 0x89;
+            cpu.Slot(Owner).Facing = facingLeft ? (byte)0x80 : (byte)0;
+            cpu.Slot(Owner).NewAngle = 0xFF;
+            cpu.Roster(Owner) = 1;
+            cpu.Slot(Ball).Facing = cpu.Slot(Owner).Facing;
+            cpu.Slot(Ball).NewAngle = 0xFF;
+            cpu.Slot(Ball).XLow = (byte)kickX; cpu.Slot(Ball).XHigh = (byte)(kickX >> 8);
+            cpu.Slot(Ball).YLow = (byte)kickY; cpu.Slot(Ball).YHigh = (byte)(kickY >> 8);
+            cpu.Slot(Ball).ZLow = (byte)kickZ; cpu.Slot(Ball).ZHigh = (byte)(kickZ >> 8);
+            cpu.Mode = 2;
+            cpu.Slot(Ball).SpriteSet = rom.ReadByte(ClassicRomAddress.Source(0, 0xBDC9 + Ball));   // E27.c: the ball's sprite set (00:BDC9, kickoff)
             ClassicActionTransition.InitializeMovement(ram, Ball, 0x05);
-            ram[0x50F] = superId; ram[0x510] = 0; ram[0x512] = 0;
-            ram[0x4F0] = 0x28;
-            if (superId == 0x1E) ram[0x525] = 0x7F;                                  // as the chooser (04:BA1B) does
+            cpu.SpecialShot = superId; cpu.ShotPhase = 0; cpu.RedShot = 0;
+            cpu.Ball.Health = 0x28;
+            if (superId == 0x1E) cpu.ElectricTimer = 0x7F;                                  // as the chooser (04:BA1B) does
 
             var frames = new List<ShotFrame>();
             var chain = new List<byte> { superId };
@@ -246,14 +247,14 @@ namespace Kunio.Game.Core.Shots
                 for (int f = 0; f < frameLimit; f++)
                 {
                     ClassicShot.RunHandler(ram, Ball, rom);
-                    if ((ram[0x459 + Ball] & 0x7F) == 0x05) ClassicBallBounds.Run(ram, Ball, rom);
-                    byte super = (byte)(ram[0x50F] & 0x7F);
-                    if (super != chain[chain.Count - 1] && ram[0x510] != 0) chain.Add(super);
+                    if ((cpu.Slot(Ball).Movement & 0x7F) == 0x05) ClassicBallBounds.Run(ram, Ball, rom);
+                    byte super = (byte)(cpu.SpecialShot & 0x7F);
+                    if (super != chain[chain.Count - 1] && cpu.ShotPhase != 0) chain.Add(super);
                     ClassicSpriteBanks.SelectBallBank(ram, rom);                     // E27.c: the ball's CHR bank (presentation byte $05BB)
-                    frames.Add(new ShotFrame(ram[0x314 + Ball] | ram[0x327 + Ball] << 8, ram[0x34D + Ball] | ram[0x360 + Ball] << 8,
-                        (short)(ram[0x386 + Ball] | ram[0x399 + Ball] << 8), super, ram[0x510], ram[0x74 + Ball], ram[0x61 + Ball], ram[0x5BB]));
-                    if ((ram[0x52A] | ram[0x52B]) != 0) { end = ShotEnd.Goal; break; }
-                    byte movement = (byte)(ram[0x459 + Ball] & 0x7F);
+                    frames.Add(new ShotFrame(cpu.Slot(Ball).X, cpu.Slot(Ball).Y,
+                        (short)(cpu.Slot(Ball).Z), super, cpu.ShotPhase, cpu.Slot(Ball).Animation, cpu.Slot(Ball).SpriteSet, cpu.SpriteBank(3)));
+                    if ((cpu.Team(0).SideFlags | cpu.Team(1).SideFlags) != 0) { end = ShotEnd.Goal; break; }
+                    byte movement = (byte)(cpu.Slot(Ball).Movement & 0x7F);
                     if (movement == 0x06) { end = ShotEnd.Landed; break; }
                     if (movement != 0x05) { end = ShotEnd.Left; break; }
                 }

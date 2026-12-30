@@ -140,12 +140,13 @@ namespace Kunio.Game.Presentation.Modern
             {
                 _poses[x] = stepState?.Moves.Frame(stepState.Teams, x);
                 if (_poses[x] != null && stepState != null) _phaseSteps[x] = stepState.Moves.PhaseStep(stepState.Teams, x);
-                int index = ram[0x459 + x], direction = ram[0x46C + x];
+                var player = new ClassicImageReader(ram).Slot(x);
+                int index = player.Movement, direction = player.AnimationDirection;
                 int key = (index & 0x7F) << 8 | direction;
                 int script = _image.PlayerScript(index, direction);
                 if (Same(ram, rom, index, direction, script))
                 {
-                    _frame[x] = _image.FrameAt(script, ram[0x94 + x]);
+                    _frame[x] = _image.FrameAt(script, player.AnimationFrame);
                     if (advance) _key[x] = -1;
                     continue;
                 }
@@ -161,8 +162,9 @@ namespace Kunio.Game.Presentation.Modern
         // cursor alongside the player cursors so rollback and smooth previews use one tick.
         private void SelectBall(ReadOnlySpan<byte> ram, ClassicStepState? state, bool advance)
         {
-            int id = ram[0x50F] & 0x7F;
-            if (state?.Rules?.ShotRule != ShotRule.Hack || ram[0x465] != 0x85 || (ram[0x5C] & 0x40) != 0 ||
+            var cpu = new ClassicImageReader(ram);
+            int id = cpu.SpecialShot & 0x7F;
+            if (state?.Rules?.ShotRule != ShotRule.Hack || cpu.Ball.Movement != 0x85 || (cpu.MatchFlags & 0x40) != 0 ||
                 id == 0 || id == 0x2D || id > 0x30 || !_image.HasSuperShots)
             {
                 _ballFrame = -1;
@@ -172,7 +174,7 @@ namespace Kunio.Game.Presentation.Modern
 
             // NextSuper writes an uninitialised link after drawing this step. Keep the
             // outgoing picture until the new shot has actually entered its handler.
-            bool pending = ram[0x50F] < 0x80 && _key[Ball] > 0;
+            bool pending = cpu.SpecialShot < 0x80 && _key[Ball] > 0;
             if (pending) id = _key[Ball];
             int step = _key[Ball] == id ? _step[Ball] : 0;
             int timer = _key[Ball] == id ? _timer[Ball] : 0;
@@ -182,16 +184,27 @@ namespace Kunio.Game.Presentation.Modern
 
         internal bool EmitBall(ReadOnlySpan<byte> ram, int x, int lifted, int limit, int flag, List<SpritePart> parts, bool full)
         {
+            var cpu = new ClassicImageReader(ram);
             int m = _ballFrame;
-            if (m < 0 || !_image.ObjectFrame(T358SpriteImage.BallType, m, _pieces)) return false;
-            bool alternate = ram[0x525] != 0 && (ram[0x300] & 1) != 0;
-            _image.BallColours(m, ram[0x50D], alternate, _palettes.Row(0).Slice(36));
-            bool mirror = (ram[0x4A3 + Ball] & 0x80) == 0;
+            if (m < 0)
+            {
+                // 0C:9609 in T358 leaves the roll frame alone. The Japanese timer
+                // overwrites it with 7, even on the tick which consumes the charge.
+                // Recover the roll cursor (0C:9642) without touching simulation RAM.
+                int frame = cpu.Ball.Animation & 0x7F;
+                if ((cpu.Ball.Movement & 0x7F) == 5 || (cpu.ElectricTimer == 0 && frame != 7) ||
+                    frame > 7 || !_image.HasSuperShots) return false;
+                m = frame == 7 ? cpu.Ball.AnimationFrame & 3 : frame;
+            }
+            if (!_image.ObjectFrame(T358SpriteImage.BallType, m, _pieces)) return false;
+            bool alternate = cpu.ElectricTimer != 0 && (cpu.Frame & 1) != 0;
+            _image.BallColours(m, cpu.WetTimer, alternate, _palettes.Row(0).Slice(36));
+            bool mirror = (cpu.Ball.Facing & 0x80) == 0;
             foreach (T358Piece piece in _pieces)
             {
                 if (limit != 0xFF && (byte)piece.Dy >= limit) continue;
                 int y = full ? lifted + piece.Dy : (lifted + piece.Dy) & 255;
-                if (!full && y >= ram[0x56]) continue;
+                if (!full && y >= new ClassicImageReader(ram).FixedHudLine) continue;
                 int dx = mirror ? -piece.Dx - 8 : piece.Dx;
                 int attributes = (piece.Attributes ^ (mirror ? 0x40 : 0)) | flag;
                 parts.Add(SpritePart.T358(x + dx, y, _image.BallTile(m, piece.Tile, alternate), (byte)(attributes & 0xE0), 0));
@@ -268,7 +281,7 @@ namespace Kunio.Game.Presentation.Modern
                 int dy = (byte)p.Dy;
                 if (limit != 0xFF && dy >= limit) continue;
                 int y = full ? lifted + (sbyte)dy : (dy + lifted) & 0xFF;
-                if (!full && y >= ram[0x56]) continue;
+                if (!full && y >= new ClassicImageReader(ram).FixedHudLine) continue;
                 int dx = (byte)p.Dx;
                 if ((facing & 0x80) == 0) dx = ((dx ^ 0xFF) - 7) & 0xFF;
                 int sdx = dx >= 0x80 ? dx - 0x100 : dx;
@@ -286,7 +299,7 @@ namespace Kunio.Game.Presentation.Modern
                 int dy = cy - SkillPhase.AnchorY;
                 if (limit != 0xFF && (byte)dy >= limit) continue;
                 int y = full ? lifted + dy : (dy + lifted) & 255;
-                if (!full && !stadium && y >= ram[0x56]) continue;
+                if (!full && !stadium && y >= new ClassicImageReader(ram).FixedHudLine) continue;
                 for (int cx = 0; cx < SkillPhase.Width; cx += 8)
                 {
                     int start = cy * SkillPhase.Width + cx;
@@ -313,8 +326,9 @@ namespace Kunio.Game.Presentation.Modern
         /// </summary>
         public static int StadiumFrame(ReadOnlySpan<byte> ram, int o, int frame)
         {
-            int animation = ram[0x74 + o], set = ram[0x61 + o], sub = ram[0x59];
-            if (ram[0x58] != 0 || animation == 0x7F) return -1;
+            var cpu = new ClassicImageReader(ram);
+            int animation = cpu.Slot(o).Animation, set = cpu.Slot(o).SpriteSet, sub = cpu.Subscreen;
+            if (cpu.Screen != 0 || animation == 0x7F) return -1;
             if (set == 4 && HasStadiumFigures(sub))
             {
                 if (frame < 7) return -1;
@@ -329,20 +343,22 @@ namespace Kunio.Game.Presentation.Modern
         public bool EmitStadium(Span<byte> ram, int frame, List<SpritePart> parts, int scorer = -1)
         {
             if (parts is null) throw new ArgumentNullException(nameof(parts));
-            if (!HasStadiumFigures(ram[0x59])) return false;
-            int camera = ram[0xF0] | ram[0xF1] << 8;
+            var cpu = new ClassicImageReader(ram);
+            if (!HasStadiumFigures(cpu.Subscreen)) return false;
+            int camera = cpu.Camera.ProjectionX;
             Span<byte> character = stackalloc byte[15];
-            int o = (ram[0x52A] & 1) != 0 ? 0 : 1;
+            int o = (cpu.Team(0).SideFlags & 1) != 0 ? 0 : 1;
             int m = StadiumFrame(ram, o, frame);
             if (m < 0 || !_image.PlayerFrame(m, _pieces)) return false;
             int side = o;
-            int slot = ram[0x59] == 5 && (uint)scorer < Objects && (scorer & 1) == side ? scorer : side;
+            int slot = cpu.Subscreen == 5 && (uint)scorer < Objects && (scorer & 1) == side ? scorer : side;
             bool keeper = slot >= 10;
             (int team, int c) = Who(ram, side, slot);
             _image.CharacterColours(team, c, character);
             character.CopyTo(_palettes.Row(slot).Slice(21));
-            int x = (ram[0x314 + o] | ram[0x327 + o] << 8) - camera, lifted = ram[0x3C2 + o];
-            bool mirrored = (ram[0x4A3 + o] & 0x80) == 0;
+            var figure = cpu.Slot(o);
+            int x = figure.X - camera, lifted = figure.LiftedY;
+            bool mirrored = (figure.Facing & 0x80) == 0;
             int flip = mirrored ? 0x40 : 0;
             var painted = _image.PaintedFrame(team, c, m, keeper);
             if (!painted.IsEmpty)
@@ -374,40 +390,45 @@ namespace Kunio.Game.Presentation.Modern
 
         private (int Team, int Character) Who(ReadOnlySpan<byte> ram, int side, int slot)
         {
-            (int team, int c) = Teams.FromEngine(ram[0x52C + side], ram[0x532 + slot] % 12);
+            var cpu = new ClassicImageReader(ram);
+            (int team, int c) = Teams.FromEngine(cpu.Team(side).Identity, cpu.Roster(slot) % 12);
             return (_artTeams[side] >= 0 ? _artTeams[side] : team, c);
         }
 
         // 0C:$9D29
         // Same shape: equal command bytes (durations, effects, ends) step by step and equal FC targets; the frame values may differ.
         /// <summary>The match screen in play: $58 = 0, $59 neither 5 nor 8 and above.</summary>
-        public static bool InPlay(ReadOnlySpan<byte> ram) => ram[0x58] == 0 && ram[0x59] != 5 && ram[0x59] < 8;
+        public static bool InPlay(ReadOnlySpan<byte> ram)
+        {
+            var image = new ClassicMatchState(ram);
+            return image.Screen == 0 && image.Subscreen != 5 && image.Subscreen < 8;
+        }
 
         private bool Same(Span<byte> ram, ClassicPrgRom rom, int index, int direction, int script)
         {
             int key = (index & 0x7F) << 8 | direction;
             if (_sameShape.TryGetValue(key, out bool same)) return same;
-            byte[] copy = ram.Slice(0, 0x800).ToArray();
-            Func<int, byte> original = a => ClassicCpuSpace.Read(copy, rom, a, 6);
-            int table = original(0xA5C2) | original(0xA5C3) << 8;
+            static byte Read(Span<byte> image, ClassicPrgRom source, int address) =>
+                ClassicCpuSpace.Read(image, source, address, 6);
+            int table = Read(ram, rom, 0xA5C2) | Read(ram, rom, 0xA5C3) << 8;
             // An index or direction outside the original's lists can point anywhere: such a script has no shape to share.
             int entry = Entry(table, index), theirs = -1;
             if (entry >= 0x8000)
             {
-                int ptr = original(entry) | original(entry + 1) << 8;
-                if (ptr >= 0x8000 && original(ptr) == 0xFD)
+                int ptr = Read(ram, rom, entry) | Read(ram, rom, entry + 1) << 8;
+                if (ptr >= 0x8000 && Read(ram, rom, ptr) == 0xFD)
                 {
                     int at = ptr + 1 + ((direction << 1) & 0xFF);
-                    ptr = at >= 0x8000 ? original(at) | original(at + 1) << 8 : -1;
+                    ptr = at >= 0x8000 ? Read(ram, rom, at) | Read(ram, rom, at + 1) << 8 : -1;
                 }
                 theirs = ptr >= 0x8000 && ptr <= 0xFF00 ? ptr : -1;
             }
             same = false;
             for (int y = 0; y < 256 && theirs >= 0x8000; y += 2)
             {
-                byte a = original(theirs + y), b = _image.Script(script + y);
+                byte a = Read(ram, rom, theirs + y), b = _image.Script(script + y);
                 if (a != b) break;
-                if (a == 0xFC) { same = original(theirs + y + 1) == _image.Script(script + y + 1); break; }
+                if (a == 0xFC) { same = Read(ram, rom, theirs + y + 1) == _image.Script(script + y + 1); break; }
                 if (a == 0 || a == 0xFF || a == 0xFE) { same = true; break; }
             }
 

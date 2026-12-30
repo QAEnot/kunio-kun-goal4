@@ -4,9 +4,8 @@ namespace Kunio.Game.Core.Flow
 {
     public enum MatchMode : byte { Minibattle = 0, PenaltyTournament = 1, PenaltyTraining = 2 }
 
-    /// <summary>Bot level, T358's bot speed <c>$070B</c>: Normal is the original AI (developer, 2026-12-01); Medium and Hard play as T358's
-    /// speeds 1 and 2 (<see cref="T358Bots"/>, E28.a). Prime uses ordinary pad inputs for unoccupied positions.</summary>
-    /// <remarks>R5 uses the Turbo CPU rules from E28.f. These values are serialized at offset 9.</remarks>
+    /// <summary>Minibattle controller strategies. The numeric values are serialized at offset 9.
+    /// Reference runs retain the original CPU and T358 routines.</summary>
     public enum BotSpeed : byte { Normal = 0, Medium = 1, Hard = 2, Prime = 3, R5 = 4 }
 
     /// <summary>The MatchConfig's own numbering; the mapping to the engine's ground byte belongs to E13.b.</summary>
@@ -103,18 +102,18 @@ namespace Kunio.Game.Core.Flow
     /// be hashed and sent in the lobby. It holds no engine addresses; E13.b maps it to a match.
     /// </summary>
     /// <remarks>
-    /// Binary form, version 8 (E44.c), <see cref="Size"/> bytes, multi-byte values little-endian:
+    /// Binary form, version 8 by default or 9 with per-position bot levels, <see cref="Size"/> bytes, multi-byte values little-endian:
     /// 0 version; 1-2 humans of team 0, 1; 3 mode; 4 flags (bit 0 overtime, 1 penalties, 2 host team on the left is team 1,
     /// 3 SELECT switch, 4 autoban, 5 captain may move a human without consent, 6 disable goal replays, 7 same team
     /// allowed); 5-6 overtime half seconds; 7-8 half seconds;
     /// 9 bot speed; 10 humidity percent; 11 rain; 12 wind; 13 surface; 14 lightning; 15 tornado; 16-17 team ids; 18 autoban
     /// count; then per team 14 bytes: formation, 6 characters, 6 controllers, captain; then replay seconds (0 for last shot) and slowdown, win target, simulation FPS (20/30/60), the view rule (<see cref="ClassicViewRule"/>:
     /// 0 Classic, 1 Wide, 2 Fill); then the shot rule (<see cref="ShotRule"/>: 0 Original, 1 Hack; version 3, E23); then the skill rule
-    /// (<see cref="SkillRule"/>: 0 Original, 1 Hack; version 4, E32.f). Versions 1-7 are rejected: peers of one build send one version.
+    /// (<see cref="SkillRule"/>: 0 Original, 1 Hack; version 4, E32.f). Version 9 stores a bot code in the high nibble of each controller byte. Versions 1-7 are rejected.
     /// </remarks>
     public sealed class MatchConfig
     {
-        public const byte Version = 8;
+        public const byte Version = 9;
         public const int DefaultWinTarget = 5;
         private const int LineupSize = 2 + 2 * TeamLineup.Positions, LineupStart = 19, ReplayAt = LineupStart + 2 * LineupSize,
             TargetAt = ReplayAt + 2, RateAt = TargetAt + 1, ViewRuleAt = RateAt + 1,
@@ -142,7 +141,7 @@ namespace Kunio.Game.Core.Flow
             int team0 = 0, int team1 = 1, bool autoban = false, int autobanCount = 0,
             bool captainMayMoveHumans = false, bool allowSameTeam = false, ClassicViewRule viewRule = ClassicViewRule.Wide,
             TeamLineup? lineup0 = null, TeamLineup? lineup1 = null, ShotRule shotRule = ShotRule.Hack, SkillRule skillRule = SkillRule.Hack, int simulationFps = 20, int winTarget = DefaultWinTarget, bool goalReplays = true,
-            int replaySeconds = GoalReplay.MaxSeconds, int replaySlowdown = GoalReplay.MaxSlowdown, BotSpeed? botSpeed1 = null)
+            int replaySeconds = GoalReplay.MaxSeconds, int replaySlowdown = GoalReplay.MaxSlowdown, BotSpeed? botSpeed1 = null, BotLevels botLevels = default)
         {
             Range(winTarget, 1, Series.MaxWins, nameof(winTarget));
             WinTarget = winTarget;
@@ -186,6 +185,9 @@ namespace Kunio.Game.Core.Flow
             HostTeam = hostTeam;
             SelectSwitch = selectSwitch;
             HalfSeconds = halfSeconds;
+            if (!botLevels.Empty && mode != MatchMode.Minibattle)
+                throw new ArgumentException("Individual levels require Minibattle.", nameof(botLevels));
+            BotLevels = botLevels;
             BotSpeed = botSpeed;
             BotSpeed1 = botSpeed1 ?? botSpeed;
             Range((int)BotSpeed1, 0, (int)BotSpeed.R5, nameof(botSpeed1));
@@ -205,6 +207,43 @@ namespace Kunio.Game.Core.Flow
             ShotRule = shotRule;
             SkillRule = skillRule;
             SimulationFps = MatchRate.Validate(simulationFps);
+        }
+
+        /// <summary>Copies the settings through the same validation as a new match. A change to a team's
+        /// human count resets only that lineup unless a replacement is supplied. Local CPU duels may
+        /// keep two defaults. Per-position overrides belong exclusively to Minibattle.</summary>
+        public MatchConfig With(
+            int? humans0 = null, int? humans1 = null, MatchMode? mode = null, bool? overtime = null,
+            bool? penalties = null, int? hostTeam = null, bool? selectSwitch = null,
+            int? team0 = null, int? team1 = null, int? autobanCount = null, bool? allowSameTeam = null,
+            int? halfSeconds = null, BotSpeed? botSpeed = null, int? humidity = null, int? rain = null,
+            int? wind = null, FieldSurface? surface = null, int? lightning = null, int? tornado = null,
+            TeamLineup? lineup0 = null, TeamLineup? lineup1 = null, ClassicViewRule? viewRule = null,
+            ShotRule? shotRule = null, SkillRule? skillRule = null, int? simulationFps = null, int? winTarget = null,
+            bool? goalReplays = null, int? replaySeconds = null, int? replaySlowdown = null,
+            BotSpeed? botSpeed1 = null, BotLevels? botLevels = null)
+        {
+            int first = humans0 ?? Humans(0), second = humans1 ?? Humans(1);
+            MatchMode next = mode ?? Mode;
+            bool duel = next == MatchMode.Minibattle && first == 0 && second == 0;
+            int bans = autobanCount ?? AutobanCount;
+            return new MatchConfig(
+                humans0: first, humans1: second, mode: next, overtime: overtime ?? Overtime,
+                overtimeSeconds: OvertimeSeconds, penalties: penalties ?? Penalties, hostTeam: hostTeam ?? HostTeam,
+                selectSwitch: selectSwitch ?? SelectSwitch, halfSeconds: halfSeconds ?? HalfSeconds,
+                botSpeed: botSpeed ?? BotSpeed, humidity: humidity ?? Humidity, rain: rain ?? Rain,
+                wind: wind ?? Wind, surface: surface ?? Surface, lightning: lightning ?? Lightning,
+                tornado: tornado ?? Tornado, team0: team0 ?? Team(0), team1: team1 ?? Team(1),
+                autoban: bans > 0, autobanCount: bans, captainMayMoveHumans: CaptainMayMoveHumans,
+                allowSameTeam: allowSameTeam ?? AllowSameTeam, viewRule: viewRule ?? ViewRule,
+                lineup0: lineup0 ?? (first == Humans(0) ? Lineup(0) : null),
+                lineup1: lineup1 ?? (second == Humans(1) ? Lineup(1) : null),
+                shotRule: shotRule ?? ShotRule, skillRule: skillRule ?? SkillRule,
+                simulationFps: simulationFps ?? SimulationFps, winTarget: winTarget ?? WinTarget,
+                goalReplays: goalReplays ?? GoalReplays, replaySeconds: replaySeconds ?? ReplaySeconds,
+                replaySlowdown: replaySlowdown ?? ReplaySlowdown,
+                botSpeed1: duel ? botSpeed1 ?? botSpeed ?? BotSpeed1 : (BotSpeed?)null,
+                botLevels: next == MatchMode.Minibattle ? botLevels ?? BotLevels : default);
         }
 
         public MatchMode Mode { get; }
@@ -229,9 +268,16 @@ namespace Kunio.Game.Core.Flow
         /// <summary>Logical team 1 follows the shared level unless overridden in a local CPU duel.</summary>
         public BotSpeed BotSpeed1 { get; }
         public bool CpuDuel => Mode == MatchMode.Minibattle && Humans(0) == 0 && Humans(1) == 0;
-        public bool IsPrime(int team) => Mode == MatchMode.Minibattle && (team == 0 ? BotSpeed : BotSpeed1) == BotSpeed.Prime;
-        internal int PrimeTeams => (IsPrime(0) ? 1 : 0) | (IsPrime(1) ? 2 : 0);
-        public bool UsesPrime => PrimeTeams != 0;
+        public BotLevels BotLevels { get; }
+        public BotSpeed BotAt(int team, int position) => BotLevels.Resolve(team, position, team == 0 ? BotSpeed : BotSpeed1);
+        // Only a full Prime side delegates formation and character selection to its coach.
+        public bool AllPrime(int team)
+        {
+            if (Mode != MatchMode.Minibattle) return false;
+            for (int p = 0; p < TeamLineup.Positions; p++)
+                if (BotAt(team, p) != BotSpeed.Prime) return false;
+            return true;
+        }
 
         /// <summary>Start humidity in percent, steps of 20; 0 = no puddles.</summary>
         public int Humidity { get; }
@@ -279,10 +325,10 @@ namespace Kunio.Game.Core.Flow
         /// <summary>Writes the binary form (see the type's remarks); returns <see cref="Size"/>.</summary>
         public int Write(Span<byte> target)
         {
-            // Version 8 has one shared level. Never silently flatten a local duel for a room.
+            // Network games have one shared default. Never silently flatten a local duel for a room.
             if (BotSpeed != BotSpeed1) throw new InvalidOperationException("Separate bot levels are local only.");
             if (target.Length < Size) throw new ArgumentException("The buffer is too small.", nameof(target));
-            target[0] = Version;
+            target[0] = BotLevels.Empty ? (byte)8 : Version;
             target[1] = _humans[0];
             target[2] = _humans[1];
             target[3] = (byte)Mode;
@@ -307,7 +353,9 @@ namespace Kunio.Game.Core.Flow
                 Span<byte> part = target.Slice(LineupStart + t * LineupSize, LineupSize);
                 part[0] = (byte)_lineups[t].Formation;
                 _lineups[t].Characters.CopyTo(part.Slice(1));
-                _lineups[t].Controllers.CopyTo(part.Slice(1 + TeamLineup.Positions));
+                // V9 uses the free upper nibble of each controller (0..12).
+                for (int p = 0; p < TeamLineup.Positions; p++)
+                    part[1 + TeamLineup.Positions + p] = (byte)(_lineups[t].Controllers[p] | BotLevels.Code(t, p) << 4);
                 part[LineupSize - 1] = _lineups[t].Captain;
             }
 
@@ -333,11 +381,39 @@ namespace Kunio.Game.Core.Flow
         public static MatchConfig Read(ReadOnlySpan<byte> source)
         {
             if (source.Length != Size) throw new FormatException($"A match config is {Size} bytes.");
-            if (source[0] != Version) throw new FormatException($"Unknown match config version {source[0]}.");
-            byte flags = source[4];
+            if (source[0] != Version && source[0] != 8) throw new FormatException($"Unknown match config version {source[0]}.");
             try
             {
-                return new MatchConfig(
+                BotLevels levels = default;
+                Span<byte> decoded = stackalloc byte[Size];
+                if (source[0] == Version)
+                {
+                    source.CopyTo(decoded);
+                    Span<byte> codes = stackalloc byte[TeamLineup.Positions];
+                    for (int team = 0; team < 2; team++)
+                    {
+                        int start = LineupStart + team * LineupSize + 1 + TeamLineup.Positions;
+                        for (int p = 0; p < codes.Length; p++)
+                        {
+                            codes[p] = (byte)(decoded[start + p] >> 4);
+                            decoded[start + p] &= 15;
+                        }
+                        levels = levels.WithTeam(team, codes);
+                    }
+                    if (levels.Empty) throw new FormatException("Empty overrides require version 8.");
+                }
+                return Decode(source[0] == Version ? decoded : source, levels);
+            }
+            catch (ArgumentException e)
+            {
+                throw new FormatException("Invalid match config: " + e.Message, e);
+            }
+        }
+
+        private static MatchConfig Decode(ReadOnlySpan<byte> source, BotLevels levels)
+        {
+            byte flags = source[4];
+            return new MatchConfig(
                     source[1], source[2], (MatchMode)source[3],
                     (flags & 1) != 0, source[5] | source[6] << 8, (flags & 2) != 0, flags >> 2 & 1, (flags & 8) != 0,
                     source[7] | source[8] << 8, (BotSpeed)source[9], source[10],
@@ -346,12 +422,7 @@ namespace Kunio.Game.Core.Flow
                     (flags & 32) != 0, (flags & 128) != 0, (ClassicViewRule)source[ViewRuleAt],
                     ReadLineup(source.Slice(LineupStart, LineupSize)), ReadLineup(source.Slice(LineupStart + LineupSize, LineupSize)),
                     (ShotRule)source[ShotRuleAt], (SkillRule)source[SkillRuleAt], source[RateAt], source[TargetAt], (flags & 64) == 0,
-                    source[ReplayAt], source[ReplayAt + 1]);
-            }
-            catch (ArgumentException e)
-            {
-                throw new FormatException("Invalid match config: " + e.Message, e);
-            }
+                    source[ReplayAt], source[ReplayAt + 1], botLevels: levels);
         }
 
         private static TeamLineup ReadLineup(ReadOnlySpan<byte> part) => new TeamLineup(

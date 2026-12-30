@@ -24,10 +24,12 @@ namespace Kunio.Game.Net.Transport
         private MednafenBroadcast? _broadcast;
         private long _echoAt;
         private bool _awaitingEcho;
-        private volatile int _relayRtt = -1, _late;
+        private volatile int _relayRtt = -1, _late, _rosterMs = -1;
         public int RelayRtt => _relayRtt;
         public int LateInputs => _late;
         public string? Failure => _failure;
+        internal string LoginProgress =>
+            $"{_wire.LoginProgress} roster={_rosterMs} status={_failure ?? (_joined ? "ready" : "pending")}";
         public bool Ready => _joined && !_disposed;
         internal bool IsLocalHost(int peer) => Automatic && _local != null && peer == Local;
         private readonly Dictionary<int, MednafenSession> _links = new Dictionary<int, MednafenSession>();
@@ -159,6 +161,7 @@ namespace Kunio.Game.Net.Transport
 
         private void FinishRoster()
         {
+            _rosterMs = _wire.ElapsedMs;
             _readingRoster = false;
             if (!_hosting && !_links.ContainsKey(Local)) { _failure = "net.med.absent"; return; }
             _joined = true;

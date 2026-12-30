@@ -1,3 +1,4 @@
+using Kunio.Game.Core;
 using System;
 using System.IO;
 using System.Linq;
@@ -39,7 +40,7 @@ internal static class EditorTest
         {
             LockerRoomView.Music = 4;
             LockerRoomView.Track = track;
-            KunioSession.StartState![0x55A] = LockerRoomView.Music;
+            new ClassicMatchEditor(KunioSession.StartState!).SetFieldTune(LockerRoomView.Music);
         }
         Active = true;
         if (args.Contains("--smoke-editor-match"))

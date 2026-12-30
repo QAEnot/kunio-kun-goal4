@@ -98,6 +98,7 @@ public partial class NetDebugSmoke : Node
             NetDebugLagView lag => LagPress(lag),
             CoopView => CareerPress(view, state, act.HumanNumber),
             NetDraftView draft => DraftPress(draft),
+            NetRoomSettingsView => PadBits.Start,
             NetTeamSelectView teams => TeamPress(teams.TeamSelect, NetSession.SideOf(act.HumanNumber), state),
             NetLockerView => state.Slots[act.HumanNumber - 1].Ready ? (byte)0
                 : view.Screen is LockerRoomScreen { Cursor: (int)LockerRoomScreen.Item.Play } ? PadBits.A : PadBits.B,
@@ -161,7 +162,7 @@ public partial class NetDebugSmoke : Node
     private static byte TeamPress(TeamSelectScreen? s, int side, LobbyState lobby) => s?.StageOf(side) switch
     {
         TeamSelectScreen.KitStage.Team => lobby.Series.CanPick(side, s.Under(side)) ? PadBits.A : PadBits.Down,
-        TeamSelectScreen.KitStage.Field when side == 1 && s.Kits is { } kits && kits.Clashes(s.KitOf(1).Field, lobby.Pick(0).Field) => PadBits.Right,
+        TeamSelectScreen.KitStage.Field or TeamSelectScreen.KitStage.Keeper when side == 1 && s.Kits is { } kits && kits.ShirtClashes(s.KitOf(1).For(s.StageOf(1) == TeamSelectScreen.KitStage.Keeper), lobby.Pick(0)) => PadBits.Right,
         TeamSelectScreen.KitStage.Field or TeamSelectScreen.KitStage.Keeper => PadBits.A,
         _ => 0,
     };

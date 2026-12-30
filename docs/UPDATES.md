@@ -7,9 +7,9 @@ contains KunioEditor.exe and KunioEditor.pck. The shared runtime is part of the 
 
 | Layer | What | Where | Must match to |
 |---|---|---|---|
-| Game version | the build (`Hello.CurrentGameVersion`, `0.7.1` now) | Hello | optional for direct play after a successful DTLS connection |
-| Protocol | message layouts (`Hello.CurrentProtocol`: **17** from E44.c; the floor is 8, E30.b) | Hello | play or watch fully (anything above the floor, §2) |
-| Simulation version | deterministic results of Game.Core (`Kunio.Game.Core.SimulationVersion`, 21) | Hello tail (§2) | play or watch fully |
+| Game version | the build (`Hello.CurrentGameVersion`, `0.9.1` now) | Hello | optional for direct play after a successful DTLS connection |
+| Protocol | message layouts (`Hello.CurrentProtocol`: **24** from E48.a; the floor is 8, E30.b) | Hello | play or watch fully (anything above the floor, §2) |
+| Simulation version | deterministic results of Game.Core (`Kunio.Game.Core.SimulationVersion`, 32) | Hello tail (§2) | play or watch fully |
 | Content | the gameplay hash (pack + mods, E7.w) | PeerInfo | play; already handled (mods come from the server, the base pack never) |
 
 The simulation version is bumped whenever a gameplay change alters a result. A golden test fixes the hash of a reference match

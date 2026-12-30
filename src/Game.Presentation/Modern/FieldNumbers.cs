@@ -1,3 +1,4 @@
+using Kunio.Game.Core;
 using System;
 using System.Collections.Generic;
 using Kunio.Game.Core.Flow;
@@ -24,7 +25,8 @@ namespace Kunio.Game.Presentation.Modern
             int scale = compact ? 1 : Scale;
             Span<int> human = stackalloc int[12];
             HumanMarkers.Fill(ram, humans, padHumans, human, rules);
-            int camera = ram[0xF0] | ram[0xF1] << 8, cameraY = ram[0xF2] | ram[0xF3] << 8;
+            var image = new ClassicMatchState(ram);
+            int camera = image.SpriteCameraX, cameraY = image.SpriteCameraY;
             // Reserve keeper labels at their original positions before moving any outfield number.
             const int keepers = TeamLineup.Goalkeeper * 2;
             Span<(int Left, int Right, int Top, int Bottom)> labels = stackalloc (int, int, int, int)[12];
@@ -32,9 +34,10 @@ namespace Kunio.Game.Presentation.Modern
             for (int index = 0; index < 12; index++)
             {
                 int o = compact ? (index + keepers) % 12 : index;
-                if (human[o] == 0 || (ram[0x74 + o] & 0x7F) == 0x7F) continue;  // hidden objects (07:EBBF) get none
-                int x = (ram[0x314 + o] | ram[0x327 + o] << 8) - camera + offsetX;
-                int lifted = (ram[0x34D + o] | ram[0x360 + o] << 8) + ram[0xF5] - cameraY - (ram[0x386 + o] | ram[0x399 + o] << 8);
+                var player = image.Object(o);
+                if (human[o] == 0 || !player.Active) continue;  // hidden objects (07:EBBF) get none
+                int x = player.X - camera + offsetX;
+                int lifted = player.Y + image.SpriteOffsetY - cameraY - player.Z;
                 int bottom = lifted - Lift - 11 + 8 + offsetY;                 // the marker's last line: part Y + 1 + 7
                 string n = human[o].ToString(System.Globalization.CultureInfo.InvariantCulture);
                 int w = n.Length * (Hud.TinyWidth + 1) * scale - scale;

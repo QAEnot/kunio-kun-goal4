@@ -11,6 +11,65 @@ namespace Kunio.Game.Net.Tests.Simulation;
 public sealed class ClassicNetMatchTests
 {
     [SkippableTheory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void ClockAndWinnerUseLogicalTeamOrder(int host)
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
+        var net = ClassicNetMatch.Create(rom, new MatchConfig(hostTeam: host), 75);
+        var state = net.SaveState();
+        state[0x52E] = 0x12;
+        state[0x52F] = 0x09;
+        state[0x559] = 1;
+        state[0x5C1] = 1;
+        state[0x5C0] = 4;
+        state[0x5BF] = 2;
+        net.LoadState(state);
+        var clock = net.Clock!.Value;
+        Assert.Equal(2, clock.Half);
+        Assert.Equal(102, clock.Seconds);
+        Assert.Equal(host == 0 ? 12 : 9, clock.Score0);
+        Assert.Equal(host == 0 ? 9 : 12, clock.Score1);
+        Assert.Equal(host, net.Winner);
+        Assert.Equal(state, net.SaveState());
+    }
+
+    [SkippableTheory]
+    [InlineData(0, 1)]
+    [InlineData(1, 1)]
+    [InlineData(0, 2)]
+    [InlineData(1, 2)]
+    public void FirstSpectatorCanJoinFourPadMatchAndRollBackOverAdmission(int host, int count)
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
+        var config = new MatchConfig(count, count, hostTeam: host);
+        // Retain the four-pad migration fixture independently of the live twelve-pad start.
+        var start = MatchStarter.Start(config, rom, 75);
+        var net = new ClassicNetMatch(start.Match(rom, MatchRules.ForCpuReplay(config)), config, start.PadHumans);
+        Assert.Null(net.Match.Humans);
+        var before = net.SaveState();
+        before[ClassicMatch.StateSize + 1] = 1;
+        net.LoadState(before);
+        int position = count == 1 ? 5 : 2;
+        int number = TeamLineup.HumanNumber(0, count);
+        var command = MatchCommands.SetController(host, position, number);
+        net.Apply(command);
+        Assert.Equal(1, net.HumanAt(host));
+        Assert.Equal(2, net.HumanAt(host ^ 1));
+        Assert.Equal(number, net.HumanAt(2 * position + host));
+        if (count == 2) Assert.Equal(3, net.HumanAt(10 + host));
+        net.Step(new byte[12]);
+        var hash = net.Hash();
+        net.LoadState(before);
+        Assert.Null(net.Match.Humans);
+        net.Apply(command);
+        net.Step(new byte[12]);
+        Assert.Equal(hash, net.Hash());
+    }
+
+    [SkippableTheory]
     [InlineData(2, 0x80)]
     [InlineData(6, 0x10)]
     [InlineData(2, 0x10, 2, 1)]
@@ -24,23 +83,23 @@ public sealed class ClassicNetMatchTests
         var config = new MatchConfig(humans, humans, halfSeconds: 600, hostTeam: 1, mode: MatchMode.PenaltyTournament,
             replaySeconds: seconds, replaySlowdown: slowdown);
         var server = ClassicNetMatch.Create(rom, config, 7);
-        var start = MatchStarter.Start(config, rom, 7);
+        Assert.NotNull(server.Match.Humans);
         var pads = new byte[12];
-        var random = new Random(11);
+        // Drive the actual kicker and keeper across both human line-ups. Scoring must give
+        // the scoring human the right to skip a replay after a host swap.
+        var penalties = new PrimePenalties(config.ViewRule);
         for (int step = 0; step < 5000 && !(server.Match.Replay.Playing && server.Match.Replay.Owner > 0); step++)
         {
-            if (step % 8 == 0)
-                for (int p = 0; p < humans * 2; p++)
-                    pads[start.Extended ? p : start.PadHumans[p] - 1] = (byte)(random.Next(256) & 0xCF);
+            Array.Clear(pads);
+            penalties.Play(server.Match.Ram, server.Match.Humans!, server.Match.Humans!, pads, true);
             server.Step(pads);
         }
         Assert.True(server.Match.Replay.Playing);
         if (seconds == GoalReplay.LastShot) Assert.True(server.Match.Replay.Length > 0);
         else Assert.InRange(server.Match.Replay.Length, 1, seconds * 60);
         Assert.Equal(slowdown, server.Match.Replay.Slowdown);
-        int owner = server.Match.Replay.Owner;
-        Assert.InRange(owner, 1, humans * 2);
-        int scorer = start.Extended ? owner : start.PadHumans[owner - 1];
+        int scorer = server.Match.Replay.Owner;
+        Assert.InRange(scorer, 1, humans * 2);
         Array.Clear(pads);
         server.Step(pads);
         byte[] before = server.SaveState();
@@ -138,6 +197,24 @@ public sealed class ClassicNetMatchTests
         }
     }
 
+    // A real pass and recovery. The opening possession no longer returns on a fixed CPU frame.
+    private static void ReachPossession(ClassicNetMatch host, byte[] pads)
+    {
+        var driver = new Kunio.Game.Net.Client.PadBot(17);
+        for (int step = 0; step < 2200 && !host.HeldBreak; step++)
+        {
+            var ram = host.Match.Ram;
+            var field = new ClassicFieldState(ram);
+            if (field.OnField && field.Carrier == 0 && ram[0x5C] == 0 && ram[0x486] < 128 &&
+                (ram[0x459] & 127) is 1 or 0x20 or 0x21 && (pads[0] & 0xC0) == 0)
+                return;
+            pads[0] = field.Carrier == 0 && field.OnField ? (byte)0 : driver.Pad(host, 1);
+            host.FillBotInputs(pads);
+            host.Step(pads);
+        }
+        Assert.Fail("Controller 1 never received the ball in open play.");
+    }
+
     [SkippableFact]
     public void ReconnectedCarrierShootsWithAStaleTeamTarget()
     {
@@ -146,11 +223,7 @@ public sealed class ClassicNetMatchTests
         var config = new MatchConfig(1, 0, team0: 0, team1: 3);
         var host = ClassicNetMatch.Create(rom, config, 0x2468);
         var pads = new byte[12];
-        for (int step = 0; step < 190; step++)
-        {
-            pads[0] = (byte)(step >= 120 && step < 125 ? 128 : 0);
-            host.Step(pads);
-        }
+        ReachPossession(host, pads);
         pads[0] = 0x40;
         host.Step(pads);
         var state = host.SaveState();
@@ -191,11 +264,7 @@ public sealed class ClassicNetMatchTests
         }
         var host = Create();
         var pads = new byte[12];
-        for (int step = 0; step < 190; step++)
-        {
-            pads[0] = (byte)(step >= 120 && step < 125 ? 128 : 0);
-            host.Step(pads);
-        }
+        ReachPossession(host, pads);
         int size = host.SaveState().Length;
         if (strike)
         {

@@ -8,6 +8,29 @@ public sealed class PauseFlowTests
 {
     private const byte Start = 0x10, A = 0x80, Select = 0x20;
 
+    [Theory]
+    [InlineData(true, 0x35, 0xB5)]
+    [InlineData(false, 0xB5, 0xB5)]
+    public void SimultaneousStartsGiveTheFirstPressPriorityAndPreserveOtherFlags(bool flag, byte initial, byte paused)
+    {
+        var ram = new byte[ClassicMatch.StateSize];
+        var state = new ClassicStepState();
+        ram[0x5C] = initial;
+        ram[0x04] = Start; // Held on P1, newly pressed on P2 and P4.
+        ram[0x09] = ram[0x0B] = Start;
+        Assert.Equal(1, PauseFlow.Step(ram, state, flag));
+        Assert.Equal(1, PauseFlow.Owner(state.Pause));
+        Assert.Equal(paused, ram[0x5C]);
+
+        ram[0x09] = 0;
+        Assert.Equal(0, PauseFlow.Step(ram, state, flag));
+        Assert.Equal(1, PauseFlow.Owner(state.Pause));
+        state.Pause = PauseFlow.Released + 1;
+        Assert.Equal(2, PauseFlow.Step(ram, state, flag));
+        Assert.Equal(0, state.Pause);
+        Assert.Equal(initial, ram[0x5C]);
+    }
+
     private static ClassicMatch InPlay()
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);

@@ -65,5 +65,14 @@ namespace Kunio.Game.Audio
                 table[n] = (float)(scale / (divisor / n + 100.0));
             return table;
         }
+
+        internal void CopyFrom(ApuMixer source)
+        {
+            _hp90In = source._hp90In;
+            _hp90Out = source._hp90Out;
+            _hp440In = source._hp440In;
+            _hp440Out = source._hp440Out;
+            _lpOut = source._lpOut;
+        }
     }
 }

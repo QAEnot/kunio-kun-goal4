@@ -21,30 +21,25 @@ namespace Kunio.Game.Core
         /// </summary>
         internal static void Run8CE2(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            if (ram[0x459 + x] < 0x80)
+            if (cpu.Slot(x).Movement < 0x80)
             {
-                ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
-                ram[0x4C9] = 0x40;
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
+                cpu.Ball.ActionTimer = 0x40;
                 ClassicBallMotion.SetVerticalProfile(ram, x, 5, rom);
             }
-            if (ram[0x42E + x] < 0x80)
+            if (cpu.Slot(x).VelocityZHigh < 0x80)
             {
-                ram[0x4B0 + x] = (byte)(ram[0x4B0 + x] + (ram[0x4C9] & 0xFC));
+                cpu.Slot(x).NewAngle = (byte)(cpu.Slot(x).NewAngle + (cpu.Ball.ActionTimer & 0xFC));
                 ClassicBallCarry.AngleVelocity(ram, x, 2, rom);
-                AddWord(ram, 0x3E8 + x, 0x3F6 + x, ram[0x3F5] | ram[0x403] << 8);
-                AddWord(ram, 0x404 + x, 0x412 + x, ram[0x411] | ram[0x41F] << 8);
+                cpu.Slot(x).VelocityXWord.Add(cpu.Slot(13).VelocityX);
+                cpu.Slot(x).VelocityYWord.Add(cpu.Slot(13).VelocityY);
             }
             ClassicBallMotion.AnimateRoll(ram, x, rom);
             ClassicMotionIntegrator.Integrate(ram, x);
             ClassicBallPass.Land(ram, x, rom);
         }
 
-        internal static void AddWord(Span<byte> ram, int lo, int hi, int value)
-        {
-            int r = (ram[lo] | ram[hi] << 8) + value;
-            ram[lo] = (byte)r;
-            ram[hi] = (byte)(r >> 8);
-        }
     }
 }

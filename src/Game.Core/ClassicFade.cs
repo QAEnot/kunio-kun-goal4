@@ -19,41 +19,43 @@ namespace Kunio.Game.Core
     public static class ClassicFade
     {
         /// <summary>07:D047.</summary>
-        public static void StartOut(Span<byte> ram) { ClassicRam.Validate(ram); ram[0x5B2] = 0x40; Reset(ram); }
+        public static void StartOut(Span<byte> ram) { ClassicRam.Validate(ram); ClassicImage.From(ram).FadeFlags = 0x40; Reset(ram); }
 
         /// <summary>07:D04F.</summary>
-        public static void StartIn(Span<byte> ram) { ClassicRam.Validate(ram); ram[0x5B2] = 0; Reset(ram); }
+        public static void StartIn(Span<byte> ram) { ClassicRam.Validate(ram); ClassicImage.From(ram).FadeFlags = 0; Reset(ram); }
 
         private static void Reset(Span<byte> ram)
         {
-            ram[0x5B3] = 2;
-            ram[0x5B6] = 0;
-            ram[0x5B5] = 0;
+            var cpu = ClassicImage.From(ram);
+            cpu.FadeSpeed = 2;
+            cpu.FadeCounter = 0;
+            cpu.FadeTimer = 0;
         }
 
         /// <summary>07:D073. Returns X as left by 07:D0D5 when it ran, otherwise -1 (X unchanged).</summary>
         public static int Step(Span<byte> ram, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
-            int flag = ram[0x5B2];
+            int flag = cpu.FadeFlags;
             if ((flag & 0x80) != 0) return -1;
             int table = (flag & 0x40) != 0 ? 0xD0D0 : 0xD0CB;
-            ram[0x5B4] = rom.ReadByte(ClassicRomAddress.Source(7, (ushort)(table + ram[0x5B6])));
+            cpu.Brightness = rom.ReadByte(ClassicRomAddress.Source(7, (ushort)(table + cpu.FadeCounter)));
             int x = -1;
-            if (ram[0x5B5] == 0)
+            if (cpu.FadeTimer == 0)
             {
                 x = ClassicSpritePalette.BuildBuffer(ram, rom);
-                ram[0x690] = 0;
-                ram[0x6D9] = 0x3F;
+                cpu.AttributeControl = 0;
+                cpu.PaletteAddressHigh = 0x3F;
             }
-            ram[0x5B5]++;
-            if (ram[0x5B5] < ram[0x5B3]) return x;
-            ram[0x5B5] = 0;
-            ram[0x5B6]++;
-            if (ram[0x5B6] < 5) return x;
-            ram[0x5B6] = 0;
-            ram[0x5B2] |= 0x80;
+            cpu.FadeTimer++;
+            if (cpu.FadeTimer < cpu.FadeSpeed) return x;
+            cpu.FadeTimer = 0;
+            cpu.FadeCounter++;
+            if (cpu.FadeCounter < 5) return x;
+            cpu.FadeCounter = 0;
+            cpu.FadeFlags |= 0x80;
             return x;
         }
     }

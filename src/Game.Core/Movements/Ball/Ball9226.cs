@@ -15,25 +15,27 @@ namespace Kunio.Game.Core
         /// movement $0A), planar velocity copied from the owner, 94B2 gravity, then 925F.</summary>
         internal static void Run9226(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
             ClassicActionTransition.InitializeMovement(ram, x, 0x0A);
-            int y = ram[0x4D6];
-            ram[0x3F6 + x] = ram[0x3F6 + y];
-            ram[0x3E8 + x] = ram[0x3E8 + y];
-            ram[0x412 + x] = ram[0x412 + y];
-            ram[0x404 + x] = ram[0x404 + y];
-            ram[0x43C + x] = ClassicCpuSpace.Bank06(rom, 0x94D7);   // 94B2
-            ram[0x44A + x] = ClassicCpuSpace.Bank06(rom, 0x94D8);
+            int y = cpu.LastOwner;
+            cpu.Slot(x).VelocityXHigh = cpu.Slot(y).VelocityXHigh;
+            cpu.Slot(x).VelocityXLow = cpu.Slot(y).VelocityXLow;
+            cpu.Slot(x).VelocityYHigh = cpu.Slot(y).VelocityYHigh;
+            cpu.Slot(x).VelocityYLow = cpu.Slot(y).VelocityYLow;
+            cpu.Slot(x).GravityLow = ClassicCpuSpace.Bank06(rom, 0x94D7);   // 94B2
+            cpu.Slot(x).GravityHigh = ClassicCpuSpace.Bank06(rom, 0x94D8);
             Tail(ram, x, rom);
         }
 
         /// <summary>06:924C: on entry 9927, 9CC9, 949C profile 1, 98D3; then 925F.</summary>
         internal static void Run924C(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            if (ram[0x459 + x] < 0x80)
+            if (cpu.Slot(x).Movement < 0x80)
             {
-                ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
                 ClassicBallMotion.Stop(ram, x);
                 ClassicBallMotion.SetVerticalProfile(ram, x, 1, rom);
                 ClassicBallMotion.PredictFlightTimer(ram, x);

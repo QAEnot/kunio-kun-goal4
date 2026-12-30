@@ -1,3 +1,4 @@
+using Kunio.Game.Core;
 using System;
 using Kunio.Client.Loop;
 
@@ -21,12 +22,14 @@ public sealed class DebugFrameSource : IFrameSource
     public void Render(ReadOnlySpan<byte> ram, byte[] rgb)
     {
         for (int i = 0; i < rgb.Length; i += 3) { rgb[i] = 0x1E; rgb[i + 1] = 0x5A; rgb[i + 2] = 0x28; }
-        int camX = ram[0xEC] | ram[0xED] << 8, camY = ram[0xEE] | ram[0xEF] << 8;
+        var image = new ClassicMatchState(ram);
+        int camX = image.CameraX, camY = image.CameraY;
         for (int x = 0; x <= Ball; x++)
         {
-            int px = (ram[0x314 + x] | ram[0x327 + x] << 8) - camX;
-            int py = (ram[0x34D + x] | ram[0x360 + x] << 8) - camY;
-            int h = (short)(ram[0x386 + x] | ram[0x399 + x] << 8);
+            var obj = image.Object(x);
+            int px = obj.X - camX;
+            int py = obj.Y - camY;
+            int h = (short)obj.Z;
             if (x == Ball)
             {
                 Box(rgb, px - 1, py - 1, 3, 2, 0x30, 0x40, 0x30);               // shadow on the ground
@@ -39,7 +42,7 @@ public sealed class DebugFrameSource : IFrameSource
                 else Box(rgb, px - 2, py - 3 - h, 4, 4, 0x30, keeper ? (byte)0xB0 : (byte)0x60, keeper ? (byte)0xFF : (byte)0xE0);
             }
         }
-        Text(rgb, 4, 4, $"{ram[0x52E]}-{ram[0x52F]}");
+        Text(rgb, 4, 4, $"{image.LeftBcd}-{image.RightBcd}");
         Text(rgb, Width - 4 - 4 * Step.ToString().Length, 4, Step.ToString());
     }
 

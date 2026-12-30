@@ -36,10 +36,8 @@ namespace Kunio.Client.Net;
 public partial class NetMatchRunner : Node
 {
     public const string ScenePath = "res://Scenes/NetMatch.tscn";
-    private const int MaxStepsPerFrame = 4;
 
     private readonly NesClock _clock = new();
-    private readonly byte[] _stepPads = new byte[4];
     private readonly List<int> _writes = new();
     private MatchDisplay _display = null!;
     private PadReader _reader = null!;
@@ -48,7 +46,7 @@ public partial class NetMatchRunner : Node
     private PpuFrameSource _picture = null!;
     private MatchConfig _config = null!;
     private ApuPlayer? _audio;
-    private readonly AudioRollback _rollbackAudio = new();
+    private AudioRollback _rollbackAudio = null!;
     private Label _status = null!;
     private Label? _badge;
     private PingSidebar _pings = null!;
@@ -58,12 +56,15 @@ public partial class NetMatchRunner : Node
     private NetWishes? _breakWishes;
     private BreakScreen _breakOpen = BreakScreen.Locker;                        // the captain's screen: the locker room or one it opened
     private Strings _text = null!;
-    private int _drawn;
+    private NetPictureSteps _pictures = null!;
     private long _elapsedUsec, _shownFrames, _droppedFrames, _nextStatus;
     private bool _leaving;
+    private bool _previousTickIdle;
     private StepTrace? _trace;
+    private CallbackProfile? _timing;
 
     private Func<int, byte> _sample = null!;
+    private readonly PauseHold _cover = new();
 
     public override void _Input(InputEvent e)
     {
@@ -75,6 +76,7 @@ public partial class NetMatchRunner : Node
     private byte SamplePad(int step)
     {
         byte pad = NetSession.SmokeSeconds > 0 ? NetSession.SmokePad(0) : NetDebugSmoke.OwnPad() ?? _reader.ReadOne(0, _tap.Inner.Match.Pause != 0);
+        pad = _cover.Filter(pad);
         _trace?.Sample(step, pad);
         return pad;
     }
@@ -97,11 +99,15 @@ public partial class NetMatchRunner : Node
         }
 
         _client = client;
+        GetWindow().FocusExited += _cover.Interrupt;
         _tap = tap;
         _pings = PingSidebar.Attach(this, client, _text);
-        AddChild(NoticeBanner.For(client, _text));                                      // E29.i
+        AddChild(NoticeBanner.For(client, _text, _cover));                                      // E29.i
         _config = client.LastStart.Config;
+        int framesPerStep = MatchRate.FramesPerStep(_config.SimulationFps);
+        _rollbackAudio = new AudioRollback(framesPerStep);
         _trace = StepTrace.Open("online", _config.SimulationFps);
+        _timing = CallbackProfile.Open("online", _config.SimulationFps);
         _sample = SamplePad;
         _reader = new PadReader(PadBindings.Load());
         _reader.ConfigureMatch(NetSession.SmokeSeconds > 0 || settings.TapBuffer, settings.SmoothMotion);
@@ -116,7 +122,7 @@ public partial class NetMatchRunner : Node
         _picture.LoadSnapshot(start);
         if (_config.Mode == MatchMode.Minibattle && client.LastStart.Squad == null)
         {
-            int reserve = (client.Match.Session.Window + RollbackSession.MaxDelay) * MatchRate.FramesPerStep(_config.SimulationFps);
+            int reserve = (client.Match.Session.Window + RollbackSession.MaxDelay) * framesPerStep;
             HighlightSession.Room.Start(_picture, palette, client.LastStart.Series.Games + 1, settings.SeriesHighlights, reserve);
         }
         var stadiums = new Kunio.Game.Content.Packs.StadiumLibrary(RomPicker.ModsFolder());
@@ -144,19 +150,26 @@ public partial class NetMatchRunner : Node
             tap.Inner.PadHumans.CopyTo(_picture.Hud.PadHumans);
             _picture.Hud.PlayerName = ActiveName;
         }
-        _drawn = client.Match.Session.Present;
-        tap.Take(0);
-        tap.Sync(_drawn);
+        _pictures = new NetPictureSteps(tap, _picture, _rollbackAudio, client.Match.Session.Present);
 
         _display = new MatchDisplay(screen, settings, _picture, palette);
         _audio = new ApuPlayer { Name = "Audio" };
         _audio.Init(KunioSession.Prg, KunioSession.Content, settings.MasterVolume, DisplayServer.GetName() != "headless", KunioSession.SoundImage);
+        // Checkpoint recovery runs on the main thread. Limit its history to the
+        // base prediction window (12 console frames at each rate), excluding input delay.
+        _audio.Mix.EnableEffectHistory(client.Match.Session.Window * framesPerStep);
         _picture.ObserveAudio(_audio.Mix);
+        _picture.AudioQueued = _rollbackAudio.Queued;
+        if (NetSession.SmokeSeconds > 0)
+        {
+            _rollbackAudio.Output = new AudioOutputProbe();
+            _audio.Mix.RecoveryDecision = _rollbackAudio.Output.RecoveryDecision;
+        }
         _audio.Mix.MatchKey = () => client.Lobby?.MatchTrack ?? "";
         AddChild(_audio);
         client.MatchEnded += OnMatchEnded;
         SettingsOverlay.Applied += ApplyLocalOptions;
-        GD.Print($"NetMatch: human {client.HumanNumber}, start step {_drawn}, view {view?.ToString() ?? "debug"}");
+        GD.Print($"NetMatch: human {client.HumanNumber}, start step {_pictures.Drawn}, view {view?.ToString() ?? "debug"}");
     }
 
     private void ApplyLocalOptions(ClientSettings settings)
@@ -169,11 +182,17 @@ public partial class NetMatchRunner : Node
 
     public override void _ExitTree()
     {
+        if (_timing != null) GD.Print(_timing.Report());
         _trace?.Report(_clock.Dropped, _picture.Queued + _picture.WaitingForDisplay);
         _display?.Dispose();
         SettingsOverlay.Applied -= ApplyLocalOptions;
-        if (_client != null) _client.MatchEnded -= OnMatchEnded;
+        if (_client != null)
+        {
+            GetWindow().FocusExited -= _cover.Interrupt;
+            _client.MatchEnded -= OnMatchEnded;
+        }
         _picture?.Dispose();
+        if (_discardGame > 0) HighlightSession.Room.DiscardGame(_discardGame);
     }
 
     // Called synchronously by the network picture only when a new call starts. A slot
@@ -189,35 +208,78 @@ public partial class NetMatchRunner : Node
         return null;
     }
 
+    private void CheckCover()
+    {
+        if (_client.Match is not { Session: { Human: > 0, InHeldBreak: false, Stuck: false } session }
+            || _client.IsSpectator || _client.Players == null || NetSession.SmokeSeconds > 0)
+        {
+            _cover.Interrupt();
+            return;
+        }
+        byte pause = _tap.Inner.Match.Pause;
+        if (pause == 0)
+        {
+            if (_cover.Capturing) _cover.Update(NetSession.Now, session.Human, -1, false, false, _reader.Current(0));
+            else if (_cover.Available) _cover.Interrupt();
+            return;
+        }
+        int human = session.Human;
+        int obj = session.Match.PositionOf(human);
+        bool active = false;
+        foreach (var player in _client.Players.Entries)
+            if (player.PlayerId == _client.PlayerId && player.Health == 0 && !player.Spectator && !player.Waiting)
+                active = true;
+        bool blocked = !GetWindow().HasFocus() || PadReader.Blocked || RoomChatOverlay.Active || SettingsOverlay.IsOpen
+            || !active || obj < 0 || session.Match.HumanAt(obj) != human;
+        var request = _cover.Update(NetSession.Now, human, obj, PauseFlow.Digit(pause) == 0,
+            blocked, _reader.Current(0));
+        if (request != null) _client.Command(request);
+    }
+
     public override void _Process(double delta)
     {
         if (_leaving) return;
         long micros = (long)(delta * 1_000_000);
+        _timing?.Begin(micros, _client.Match?.Session.Present ?? -1, _client.Match?.Session.InHeldBreak == true);
         _elapsedUsec += micros;
         if (_client.Match is { Session.Human: > 0, Session.InHeldBreak: false })
         {
             if (_reader.TapBuffer) _reader.Buffer(0, _reader.Current(0));
         }
         else _reader.ClearTaps();
-        NetSession.Tick(0, _sample);
+        CheckCover();
+        _timing?.Mark(CallbackProfile.Phase.Input);
+        NetSession.Tick(0, _sample, _timing);
         if (_leaving) return;
         if (_client.Match is not { } match) { OnMatchEnded(); return; }
         if (match.Session.InHeldBreak) _reader.ClearTaps();
 
-        _trace?.Advance(Math.Max(0, match.Session.Present - _drawn), match.Session.ResimulatedSteps, match.HeldSteps);
-        DrawNewSteps(match.Session);
+        _trace?.Advance(Math.Max(0, match.Session.Present - _pictures.Drawn), match.Session.ResimulatedSteps, match.HeldSteps);
+        _pictures.DrawNewSteps(match.Session, _elapsedUsec, _trace);
         _picture.ConfirmGoals(match.Session.ConfirmedSteps);
+        _timing?.Mark(CallbackProfile.Phase.Draw);
         int frames = _clock.Advance(micros);
-        int dropped = _picture.TrimNetworkBurst(frames, _writes);
-        _trace?.NetworkQueue(_picture.Queued, frames, dropped);
+        bool spare = frames == 1 && _previousTickIdle && _clock.FitsBeforeNextFrame(micros);
+        _previousTickIdle = frames == 0;
+        int dropped = _picture.TrimNetworkBurst(frames, _writes, spare);
+        _trace?.NetworkQueue(_picture.Queued, frames, dropped, micros, _rollbackAudio.SkippedSteps,
+            match.Timing.StepPeriodScale, _clock.Dropped);
         _droppedFrames += dropped;
         for (int i = 0; i < frames; i++)
         {
             if (!_picture.ConsumeFrame(_writes)) break;
             _shownFrames++;
             _audio!.PushFrame(_writes);
+            _rollbackAudio.Output?.Rendered(_writes, _audio.Mix.UsesCombinedApu, _audio.Mix.MatchPaused, _audio.Mix.ResumedEffects);
         }
-        if (_display.Present(recovering: dropped != 0)) _trace?.Upload(_picture, _elapsedUsec);
+        _timing?.Mark(CallbackProfile.Phase.Audio);
+        bool presented = _display.Present(recovering: dropped != 0, idleNetworkTick: frames == 0);
+        _timing?.Mark(CallbackProfile.Phase.Present);
+        if (presented && _trace != null)
+        {
+            _trace.Upload(_picture, _elapsedUsec);
+            _timing?.Mark(CallbackProfile.Phase.Smoke);
+        }
         // The break and spectator UI must still respond on every callback.
         ShowBreak(match.Session.InHeldBreak);
         ShowBadge(_client.IsSpectator);
@@ -226,12 +288,14 @@ public partial class NetMatchRunner : Node
             _nextStatus = _elapsedUsec + 250_000;
             UpdateStatus(match);
         }
+        _timing?.Mark(CallbackProfile.Phase.Ui);
         if (NetSession.SmokeSeconds > 0)
         {
             NetSmoke.CheckPingSidebar(_pings, _shownFrames);
             EscSmoke();
         }
         if (NetSession.SmokeSeconds > 0 && _shownFrames >= 120) NetSmoke.JoinSpectator();   // E30.d: a spectator joins the running match
+        _timing?.End(CallbackProfile.Phase.Smoke);
         if (NetSession.SmokeSeconds > 0 && _elapsedUsec >= (long)(NetSession.SmokeSeconds * 1e6))
         {
             if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } dir)
@@ -239,7 +303,7 @@ public partial class NetMatchRunner : Node
                 System.IO.Directory.CreateDirectory(dir);
                 _display.Picture.SavePng(System.IO.Path.Combine(dir, "e5m-netplay.png"));
             }
-            NetSmoke.Finish(this, _shownFrames, _rollbackAudio.Summary);
+            NetSmoke.Finish(this, _shownFrames, _rollbackAudio.Summary + $" smoothed_frames={_picture.CorrectedPictures}");
         }
     }
 
@@ -287,39 +351,6 @@ public partial class NetMatchRunner : Node
         NetSmoke.Esc = ok && !Kunio.Client.Boot.SettingsOverlay.IsOpen;
     }
 
-    // The steps the session ran since the last frame: the newest few new ones are drawn (the picture follows the present). E25.u: every
-    // other one (a rollback's re-simulations of steps drawn already, new steps past MaxStepsPerFrame) runs through the picture quietly
-    // first, in the session's order, so the picture's VRAM and field layer follow the corrected run (a full upload of the field after
-    // a goal that only the corrected run made left the stadium screen's tiles on the field).
-    private void DrawNewSteps(RollbackSession session)
-    {
-        _tap.Sync(session.Present);
-        _rollbackAudio.Confirm(session.ConfirmedSteps);
-        int due = Math.Max(0, session.Present - _drawn);
-        List<TappedNetMatch.Entry> entries = _tap.Take(int.MaxValue);
-        int draw = Math.Min(Math.Min(due, MaxStepsPerFrame), entries.Count);
-        _rollbackAudio.SkippedSteps += due - draw;
-        if (due > 0) _drawn = session.Present;
-        for (int i = 0; i < entries.Count; i++)
-        {
-            TappedNetMatch.Entry e = entries[i];
-            _picture.LoadSnapshot(e.Before, e.Step);
-            try
-            {
-                if (i < entries.Count - draw)
-                {
-                    _picture.StepQuietly(PadsOf(e.Inputs), preserveMusic: i >= entries.Count - due);
-                    continue;
-                }
-                _rollbackAudio.Correct(_picture, e.ApuBefore);                  // E5.n: the synth follows the corrected run
-                _picture.LoadSnapshot(e.Before);
-                _picture.Step(PadsOf(e.Inputs), session.Present - entries.Count + i, _elapsedUsec);
-                _trace?.Queue(_picture.Queued);
-            }
-            catch (NotSupportedException ex) { GD.PrintErr("NetMatch: picture step: " + ex.Message); }
-        }
-    }
-
     /// <summary>E27.i: the custom supers of the last network match's picture and their art (<c>own-super=ok key $id art N px</c>,
     /// <c>own-super=none</c>), for the smoke.</summary>
     internal static string OwnSuper { get; private set; } = "own-super=none";
@@ -334,14 +365,6 @@ public partial class NetMatchRunner : Node
                 return $"own-super=ok {super.Key} ${id:X2} art {pixels.Length} px";
         }
         return $"own-super=WRONG {table.Supers.Count} supers, no art";
-    }
-
-    private ReadOnlySpan<byte> PadsOf(byte[] inputs)
-    {
-        if (_picture.Humans != null) return inputs;                             // an extended line-up steps 12 bytes by human number
-        ReadOnlySpan<byte> padHumans = _tap.Inner.PadHumans;
-        for (int i = 0; i < 4; i++) _stepPads[i] = padHumans[i] == 0 ? (byte)0 : inputs[padHumans[i] - 1];
-        return _stepPads;
     }
 
     internal bool BlankFrame => (_display?.Blank ?? true) && _breakView == null;
@@ -493,7 +516,7 @@ public partial class NetMatchRunner : Node
     }
 
     // The half after the break, as offline (MatchRunner.HoldBreak).
-    private int BreakHalf() => Math.Clamp(_tap.Inner.Match.Ram[0x559] + 1, 1, 4);
+    private int BreakHalf() => Math.Clamp(new ClassicMatchState(_tap.Inner.Match.Ram).HalfIndex + 1, 1, 4);
 
     // E30.l: Выйти из комнаты in the top left corner of the break's waiting screen (the status line is at the bottom, the badge top right).
     private void ShowBreakLeave(bool show)
@@ -532,12 +555,21 @@ public partial class NetMatchRunner : Node
         }
     }
 
+    private int _discardGame;
+
     private void OnMatchEnded()
     {
         if (_leaving) return;
         _leaving = true;
+        if (_client.Lobby is { } lobby && (lobby.EndedEarly ||
+            lobby.Phase is LobbyPhase.TeamSelect or LobbyPhase.Room or LobbyPhase.Tactics) &&
+            _config.Mode == MatchMode.Minibattle && lobby.Career == null)
+        {
+            _discardGame = lobby.Series.Games + 1;
+            SettingsOverlay.Instance?.Close();
+        }
         GD.Print($"NetMatch: the match ended ({_client.Stage}, {_client.CloseText ?? "lobby"})");
-        if (NetSession.SmokeSeconds > 0) { NetSmoke.Finish(this, _shownFrames, _rollbackAudio.Summary); return; }
+        if (NetSession.SmokeSeconds > 0) { NetSmoke.Finish(this, _shownFrames, _rollbackAudio.Summary + $" smoothed_frames={_picture.CorrectedPictures}"); return; }
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, LobbyScreen.ScenePath);
     }
 

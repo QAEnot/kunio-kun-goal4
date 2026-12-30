@@ -15,11 +15,13 @@ public partial class MainMenuView : UiScreenView
 
     internal static int WinTarget { get; set; } = MainMenuScreen.DefaultTarget;
 
+    internal static int HostInterval { get; set; } = Series.DefaultHostInterval;
+
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         var series = TeamSelectView.Series;
         int[]? wins = series == null || Chosen?.Mode != MatchMode.Minibattle ? null : [series.Wins(0), series.Wins(1)];
-        var screen = new MainMenuScreen(ClientText.For(settings), Chosen, wins, WinTarget);
+        var screen = new MainMenuScreen(ClientText.For(settings), Chosen, wins, WinTarget, wins == null ? 0 : series!.Games, HostInterval);
         screen.Started += _ =>
         {
             var config = screen.ToConfig();
@@ -27,6 +29,7 @@ public partial class MainMenuView : UiScreenView
                 TeamSelectView.Series = null;
             Chosen = config;
             WinTarget = screen.WinTarget;
+            HostInterval = screen.HostInterval;
             if (!ReadPads) return;
             GD.Print($"Main menu: {Chosen.Humans(0)} vs {Chosen.Humans(1)}, {Chosen.Mode}, overtime {Chosen.Overtime}, penalties {Chosen.Penalties}, host {Chosen.HostTeam}, select {Chosen.SelectSwitch}");
             GetTree().ChangeSceneToFile(TeamSelectView.ScenePath);

@@ -16,28 +16,29 @@ namespace Kunio.Game.Core
         public static void Initialize(Span<byte> ram)
         {
             ClassicRam.Validate(ram);
-            ram[0x52A] = 0;
-            ram[0x52B] = 0;
+            var cpu = ClassicImage.From(ram);
+            cpu.Team(0).SideFlags = 0;
+            cpu.Team(1).SideFlags = 0;
             for (int number = 0, slot = 0; slot < 12; number++)
             {
-                ram[0x532 + slot] = (byte)number;
+                cpu.Roster(slot) = (byte)number;
                 slot++;
-                ram[0x532 + slot] = (byte)number;
+                cpu.Roster(slot) = (byte)number;
                 slot++;
             }
-            if (ram[0x57] >= 0x80)
+            if (cpu.Mode >= 0x80)
             {
-                ram[0x53A] = 3;
-                ram[0x538] = 4;
+                cpu.Roster(8) = 3;
+                cpu.Roster(6) = 4;
             }
-            ram[0x54A] = 0xFF;
+            cpu.CupRound = 0xFF;
             for (int slot = 0; slot < 12; slot++)
             {
-                ram[0x5D5 + slot] = 8;
-                ram[0x650 + slot] = 8;
+                cpu.Condition(slot) = 8;
+                cpu.Slot(slot).Control = 8;
             }
-            ram[0x5D3] = 0x55;
-            ram[0x5D4] = 0x55;
+            cpu.Team(0).Tactics = 0x55;
+            cpu.Team(1).Tactics = 0x55;
         }
 
         /// <summary>
@@ -50,8 +51,9 @@ namespace Kunio.Game.Core
         {
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
+            var cpu = ClassicImage.From(ram);
             int family = 0;
-            int mode = ram[0x57];
+            int mode = cpu.Mode;
             if (mode < 0x80)
             {
                 family++;
@@ -64,8 +66,8 @@ namespace Kunio.Game.Core
                 }
             }
             int row = family << 1;
-            ram[0x58] = rom.ReadByte(ClassicRomAddress.Source(5, (ushort)(0x8712 + row)));
-            ram[0x59] = rom.ReadByte(ClassicRomAddress.Source(5, (ushort)(0x8713 + row)));
+            cpu.Screen = rom.ReadByte(ClassicRomAddress.Source(5, (ushort)(0x8712 + row)));
+            cpu.Subscreen = rom.ReadByte(ClassicRomAddress.Source(5, (ushort)(0x8713 + row)));
         }
     }
 }

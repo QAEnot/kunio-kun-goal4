@@ -467,6 +467,208 @@ public sealed class ServerCoreTests
     }
 
     [Fact]
+    public void OnlyTheInvitedSpectatorMayTakeTheVacantPositionOnAPause()
+    {
+        var room = new Room();
+        var (a, b) = room.Started();
+        var fan = room.Join("fan", HelloRole.Watch);
+        var other = room.Join("other", HelloRole.Watch);
+        var lobby = room.Core.Lobby;
+        room.Fake.Drivers = new Dictionary<int, int> { [0] = 1, [1] = 2 };
+        const MenuEditKind invite = MenuEditKind.SeatInvite;
+        room.Edit(fan, invite, 0, (byte)other.PlayerId, 5);
+        room.Edit(a, invite, 0, (byte)fan.PlayerId, 0);
+        room.Edit(a, invite, 0, (byte)b.PlayerId, 5);
+        Assert.Null(lobby.State.Invitation);
+        room.Edit(b, invite, 0, (byte)fan.PlayerId, 5);
+        var state = fan.Received.OfType<LobbyState>().Last();
+        Assert.True(state.CanInvite(fan.PlayerId));
+        Assert.Equal(1, state.Invitation!.Value.Team);
+        room.Edit(a, invite, 1);
+        room.Edit(other, invite, 1);
+        Assert.False(lobby.State.Invitation!.Value.Accepted);
+        room.Edit(fan, invite, 2);
+        Assert.Null(lobby.State.Invitation);
+        room.Edit(b, invite, 0, (byte)fan.PlayerId, 5);
+        room.Edit(fan, invite, 1);
+        room.Pump(400);
+        Assert.True(lobby.State.Invitation!.Value.Accepted);
+        Assert.True(lobby.IsSpectator(fan.PlayerId));
+        room.Fake.Paused = true;
+        room.Pump(200);
+        Assert.Null(lobby.State.Invitation);
+        Assert.False(lobby.IsSpectator(fan.PlayerId));
+        Assert.Equal(fan.PlayerId, lobby.HolderOf(4));
+        Assert.Equal(4, room.Fake.HumanAt(11));
+        Assert.Equal(4, lobby.Config.Lineup(1).Controllers[5]);
+        Assert.Equal(1, room.Fake.HumanAt(0));
+        Assert.Equal(2, room.Fake.HumanAt(1));
+        Assert.Contains(room.Fake.Commands, entry => entry.Command.Id == CommandId.SetController);
+        room.Edit(a, MenuEditKind.ReturnToTeams, (byte)ReturnAction.Rematch);
+        room.Edit(b, MenuEditKind.ReturnToTeams, (byte)ReturnAction.Accept);
+        Assert.Equal(4, lobby.Config.Lineup(1).Controllers[5]);
+    }
+
+    [Fact]
+    public void OccupiedLivePositionBlocksAnAcceptedInvite()
+    {
+        var room = new Room();
+        var (a, _) = room.Started();
+        var fan = room.Join("fan", HelloRole.Watch);
+        var lobby = room.Core.Lobby;
+        room.Fake.Drivers = new Dictionary<int, int> { [4] = 1, [1] = 2 };
+        room.Edit(a, MenuEditKind.SeatInvite, 0, (byte)fan.PlayerId, 2);
+        room.Edit(fan, MenuEditKind.SeatInvite, 1);
+        room.Fake.Paused = true;
+        room.Pump(400);
+        Assert.Null(lobby.State.Invitation);
+        Assert.True(lobby.IsSpectator(fan.PlayerId));
+        Assert.Equal(1, room.Fake.HumanAt(4));
+        Assert.Equal(0, lobby.HolderOf(3));
+    }
+
+    [Fact]
+    public void RestartRebuildsTheSameFixtureOnlyAfterTheOpposingCaptainAgrees()
+    {
+        var room = new Room();
+        var (a, b) = room.Started();
+        var fan = room.Join("fan", HelloRole.Watch);
+        var lobby = room.Core.Lobby;
+        var before = lobby.Config.ToBytes();
+        room.Pump(500);
+        room.Edit(fan, MenuEditKind.ReturnToTeams, (byte)ReturnAction.Rematch);
+        Assert.Equal(0, lobby.State.ReturnAskedBy);
+        room.Edit(b, MenuEditKind.ReturnToTeams, (byte)ReturnAction.Rematch);
+        Assert.True(a.Received.OfType<LobbyState>().Last().RematchRequested);
+        room.Edit(b, MenuEditKind.ReturnToTeams, (byte)ReturnAction.Accept);
+        room.Edit(a, MenuEditKind.ReturnToTeams, (byte)ReturnAction.Decline);
+        Assert.False(lobby.State.RematchRequested);
+        Assert.Single(room.Matches);
+        room.Edit(a, MenuEditKind.ReturnToTeams, (byte)ReturnAction.Rematch);
+        room.Edit(b, MenuEditKind.ReturnToTeams, (byte)ReturnAction.Accept);
+        Assert.Equal(2, room.Matches.Count);
+        Assert.Equal(0, room.Core.NextStep);
+        Assert.Equal(LobbyPhase.Match, lobby.Phase);
+        Assert.Equal(before, lobby.Config.ToBytes());
+        Assert.Equal(before, fan.Received.OfType<Start>().Last().Config.ToBytes());
+        Assert.Equal(0, lobby.Series.Games);
+        Assert.Equal(3, lobby.Series.Pick(0));
+        Assert.Equal(5, lobby.Series.Pick(1));
+        Assert.Empty(a.Received.OfType<ReportChunk>());
+        Assert.False(lobby.State.RematchRequested);
+        room.Fake.OverAfter = 2;
+        room.Pump(500);
+        Assert.Equal(1, lobby.Series.Games);
+    }
+
+    [Fact]
+    public void ReturnToSelectionNeedsBothCaptainsAndLeavesNoResult()
+    {
+        var room = new Room();
+        var (a, b) = room.Started();
+        var fan = room.Join("fan", HelloRole.Watch);
+        var lobby = room.Core.Lobby;
+        var before = lobby.Config.ToBytes();
+        room.Edit(fan, MenuEditKind.ReturnToTeams, 0);
+        Assert.Equal(0, lobby.State.ReturnAskedBy);
+        room.Edit(a, MenuEditKind.ReturnToTeams, 0);
+        Assert.Equal(a.PlayerId, b.Received.OfType<LobbyState>().Last().ReturnAskedBy);
+        room.Edit(a, MenuEditKind.ReturnToTeams, 1);
+        room.Edit(fan, MenuEditKind.ReturnToTeams, 1);
+        room.Edit(b, MenuEditKind.ReturnToTeams, 0);
+        room.Pump(500);
+        Assert.True(room.Core.NextStep > 0);
+        Assert.Equal(LobbyPhase.Match, lobby.Phase);
+        room.Edit(b, MenuEditKind.ReturnToTeams, 1);
+        Assert.Null(room.Core.Match);
+        Assert.Equal(LobbyPhase.TeamSelect, lobby.Phase);
+        Assert.Equal(0, lobby.State.ReturnAskedBy);
+        Assert.True(fan.Received.OfType<LobbyState>().Last().Reselecting);
+        Assert.True(lobby.State.CanEditConditions(a.PlayerId));
+        Assert.Equal(before, lobby.Config.ToBytes());
+        Assert.Equal(0, lobby.Series.Games);
+        Assert.False(lobby.Series.IsUsed(0, 3));
+        Assert.False(lobby.Series.IsUsed(1, 5));
+        Assert.Equal(-1, lobby.Series.Pick(0));
+        Assert.Equal(-1, lobby.Series.Pick(1));
+        Assert.Equal(a.PlayerId, lobby.HolderOf(1));
+        Assert.Equal(b.PlayerId, lobby.HolderOf(2));
+        Assert.All(lobby.State.Slots, slot => Assert.False(slot.Ready));
+        Assert.Empty(a.Received.OfType<ReportChunk>());
+        room.Edit(a, MenuEditKind.Settings, new MatchConfig(rain: 2).ToBytes());
+        Assert.Equal(2, lobby.Config.Rain);
+        room.Edit(a, MenuEditKind.TeamPick, 0, 7);
+        room.Request(a, LobbyAction.Ready);
+        room.Edit(b, MenuEditKind.TeamPick, 1, 8);
+        room.Request(b, LobbyAction.Ready);
+        room.Request(a, LobbyAction.Ready);
+        room.Request(b, LobbyAction.Ready);
+        room.Request(a, LobbyAction.StartMatch);
+        Assert.Equal(2, room.Matches.Count);
+        room.Fake.OverAfter = 2;
+        room.Pump(500);
+        Assert.Equal(LobbyPhase.Result, lobby.Phase);
+        Assert.Equal(1, lobby.Series.Games);
+        Assert.True(lobby.Series.IsUsed(0, 7));
+        Assert.False(lobby.Series.IsUsed(0, 3));
+        room.Edit(b, MenuEditKind.ReturnToTeams, 0);
+        Assert.Equal(0, lobby.State.ReturnAskedBy);
+    }
+
+    [Fact]
+    public void EndingAtHalfTimeTimesOutBeforeANewRequestCanBeAccepted()
+    {
+        var room = new Room();
+        var (a, b) = room.Started();
+        var lobby = room.Core.Lobby;
+        room.Fake.BreakAfter = 10;
+        room.Pump(800);
+        Assert.True(lobby.BreakOpen);
+        room.Edit(b, MenuEditKind.ReturnToTeams, (byte)ReturnAction.EndSeries);
+        Assert.Equal(b.PlayerId, lobby.State.ReturnAskedBy);
+        room.Pump(20_000);
+        Assert.Equal(0, lobby.State.ReturnAskedBy);
+        room.Edit(a, MenuEditKind.ReturnToTeams, (byte)ReturnAction.Accept);
+        Assert.True(lobby.BreakOpen);
+        room.Edit(a, MenuEditKind.ReturnToTeams, (byte)ReturnAction.EndSeries);
+        room.Edit(b, MenuEditKind.ReturnToTeams, (byte)ReturnAction.Accept);
+        Assert.Null(room.Core.Match);
+        Assert.False(lobby.BreakOpen);
+        Assert.Equal(LobbyPhase.Room, lobby.Phase);
+        Assert.Equal(0, lobby.Series.Games);
+        Assert.Empty(a.Got<ReportChunk>());
+    }
+
+    [Fact]
+    public void ReturnAtHalfTimeCanBeDeclinedAndExpiresInTwentySeconds()
+    {
+        var room = new Room();
+        var (a, b) = room.Started();
+        var lobby = room.Core.Lobby;
+        room.Fake.BreakAfter = 10;
+        room.Pump(800);
+        Assert.True(lobby.BreakOpen);
+        room.Edit(b, MenuEditKind.ReturnToTeams, 0);
+        var late = new MenuEdit(MenuEditKind.ReturnToTeams, lobby.Revision, new byte[] { 1 });
+        room.Edit(a, MenuEditKind.ReturnToTeams, 2);
+        Assert.Equal(0, lobby.State.ReturnAskedBy);
+        room.Edit(b, MenuEditKind.ReturnToTeams, 0);
+        a.Send(late);
+        room.Pump(19_990);
+        Assert.Equal(b.PlayerId, lobby.State.ReturnAskedBy);
+        room.Pump(10);
+        Assert.Equal(0, lobby.State.ReturnAskedBy);
+        room.Edit(a, MenuEditKind.ReturnToTeams, 1);
+        Assert.True(lobby.BreakOpen);
+        Assert.Equal(LobbyPhase.Match, lobby.Phase);
+        room.Edit(b, MenuEditKind.ReturnToTeams, 0);
+        room.Edit(a, MenuEditKind.ReturnToTeams, 1);
+        Assert.Equal(LobbyPhase.TeamSelect, lobby.Phase);
+        Assert.False(lobby.BreakOpen);
+        Assert.Null(room.Core.Match);
+    }
+
+    [Fact]
     public void HeldBreakWaitsForTheCaptainsThenEndsWithTheirLineups()
     {
         var room = new Room();
@@ -610,17 +812,16 @@ public sealed class ServerCoreTests
         Assert.True(room.Core.History.Count >= 290);
         Assert.True(hashed.Count >= 14);
 
-        MatchStart offline = MatchStarter.Start(start.Config, rom, start.Seed);
-        ClassicMatch match = offline.Match(rom, new MatchRules(start.Config, true));
+        MatchStart offline = MatchStarter.StartPlayable(start.Config, rom, start.Seed, null);
+        ClassicMatch match = offline.Match(rom, MatchRules.ForNetplay(start.Config));
         match.ViewRule = start.Config.ViewRule;                                 // E5.r: the room's view rule, as the server
         Assert.Equal(start.StartStateHash, match.Hash());
-        var pads = new byte[4];
+        Assert.True(offline.Extended);
         var after = new List<ulong>();
         foreach (ConfirmedStep step in room.Core.History)
         {
             Assert.Empty(step.Commands);
-            for (int p = 0; p < 4; p++) pads[p] = offline.PadHumans[p] == 0 ? (byte)0 : step.Inputs[offline.PadHumans[p] - 1];
-            match.Step(pads);
+            match.Step(step.Inputs);
             after.Add(match.Hash());
         }
 

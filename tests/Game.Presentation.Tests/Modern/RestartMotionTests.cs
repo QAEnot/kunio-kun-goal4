@@ -13,7 +13,10 @@ public sealed class RestartMotionTests(ITestOutputHelper output)
     [InlineData(30, ClassicViewRule.Wide, false, false)]
     [InlineData(20, ClassicViewRule.Fill, true, true)]
     [InlineData(30, ClassicViewRule.Classic, false, true)]
-    public void RestartsAnimateWithoutChangingTheMatch(int fps, ClassicViewRule rule, bool online, bool career)
+    [InlineData(30, ClassicViewRule.Fill, true, false, MatchMode.PenaltyTraining)]
+    [InlineData(20, ClassicViewRule.Classic, false, false, MatchMode.PenaltyTraining)]
+    public void RestartsAnimateWithoutChangingTheMatch(int fps, ClassicViewRule rule, bool online, bool career,
+        MatchMode penaltyMode = MatchMode.PenaltyTournament)
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
         var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
@@ -21,7 +24,7 @@ public sealed class RestartMotionTests(ITestOutputHelper output)
         foreach (MatchAction? restart in new MatchAction?[] { MatchAction.ThrowIn, MatchAction.Corner, MatchAction.GoalKick, null })
         {
             bool shootout = restart == null;
-            var config = new MatchConfig(0, 0, mode: shootout ? MatchMode.PenaltyTournament : MatchMode.Minibattle,
+            var config = new MatchConfig(0, 0, mode: shootout ? penaltyMode : MatchMode.Minibattle,
                 simulationFps: fps, viewRule: rule);
             var start = MatchStarter.Start(config, rom, 0x2468);
             var pads = new byte[start.Extended ? 12 : 4];
@@ -33,7 +36,9 @@ public sealed class RestartMotionTests(ITestOutputHelper output)
                     SmoothMotion = smooth, SmoothCamera = true
                 };
                 p.StepState.ViewRule = config.ViewRule;
-                if (online) p.StepState.Rules = MatchRules.ForNetplay(config, japanCareer: career);
+                if (smooth) p.LocalFieldSize = rule == ClassicViewRule.Fill ? (480, 220) : (p.FieldViewWidth, p.FieldViewHeight);
+                // This fixture has no input producer. Keep the seeded CPU kickoff and penalty.
+                if (online) p.StepState.Rules = MatchRules.ForCpuReplay(config, japanCareer: career);
                 else if (career)
                 {
                     p.StepState.PlayableCareer = true;
@@ -54,6 +59,7 @@ public sealed class RestartMotionTests(ITestOutputHelper output)
             int step = 0, changed = 0, frames = 0;
             void Advance(bool quiet = false)
             {
+                if (online) smooth.BeginNetworkStep(step);
                 int phase = a[0x59];
                 raw.Quiet = smooth.Quiet = quiet;
                 raw.StepState.Facts!.Clear();

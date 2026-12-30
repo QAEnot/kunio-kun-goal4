@@ -56,7 +56,7 @@ internal sealed partial class ClientSmoke
             Tap(PadBits.B);                                                     // B on the first row: leave the screen
             screen.Relabel(Kunio.Game.Content.Text.Strings.Create("en", KunioSession.Content?.Text));
             bool relabel = screen.Focused == screen.HalfTimeRow && screen.HalfTimeRow.Values[0] == "2 MIN" && screen.HalfTime == 1 &&
-                screen.BotSpeedRow.Values[(int)BotSpeed.R5] == "R5";
+                screen.BotSpeedRow.Values[3] == "R5" && screen.BotSpeedRow.Values[4] == "PRIME";
             Tap(PadBits.A); Tap(PadBits.A); Tap(PadBits.A);                     // A on the last row: the screen is done
             advance &= started == 0;
             string heard = string.Join(",", sounds.Select(s => s.ToString("X2")));
@@ -89,7 +89,7 @@ internal sealed partial class ClientSmoke
             void Taps(byte bits, int n) { for (int i = 0; i < n; i++) Tap(bits); }
             var defaults = screen.ToConfig();
             bool start = defaults.Humans(0) == 1 && defaults.Humans(1) == 1 && defaults.Mode == Kunio.Game.Core.Flow.MatchMode.Minibattle
-                && defaults.Overtime && defaults.Penalties && defaults.HostTeam == 0 && !defaults.SelectSwitch;
+                && defaults.Overtime && defaults.Penalties && defaults.HostTeam == 0 && !defaults.SelectSwitch && screen.HostInterval == 2;
             Tap(PadBits.A);
             bool advance = screen.Focused == screen.Team2Row && screen.Team1Row.Picked;  // A moves on; E25.a: the default "1" is picked
             Tap(PadBits.Left);
@@ -109,9 +109,9 @@ internal sealed partial class ClientSmoke
             Tap(PadBits.Down); Tap(PadBits.Right);                              // +penalties off
             Tap(PadBits.Down); Tap(PadBits.Right);                              // +overtime off
             Tap(PadBits.Down); Tap(PadBits.Right);                              // SELECT: yes
-            Tap(PadBits.Down); Tap(PadBits.Right);                              // host 2P
+            Tap(PadBits.Down); Tap(PadBits.Right);                              // interval 2 -> 3
             var c = screen.ToConfig();
-            bool rows = c.Humans(0) == 0 && c.Humans(1) == 3 && !c.Penalties && !c.Overtime && c.SelectSwitch && c.HostTeam == 1;
+            bool rows = c.Humans(0) == 0 && c.Humans(1) == 3 && !c.Penalties && !c.Overtime && c.SelectSwitch && c.HostTeam == 0 && screen.HostInterval == 3;
             Tap(PadBits.Down);
             Taps(PadBits.Left, 5);
             if (screen.WinTarget != Series.MaxWins) throw new InvalidOperationException("Win target lower boundary");
@@ -137,9 +137,85 @@ internal sealed partial class ClientSmoke
             if (resumed.WinTarget != Series.MaxWins) throw new InvalidOperationException("Target below current wins");
             PointerSmoke(screen.Text, defaults);
             CheckMinibattleEnd(defaults);
+            CheckHostRotation(screen.Text);
             GD.Print("KUNIO SMOKE MAIN MENU ok");
         }
         finally { _host.RemoveChild(view); view.QueueFree(); }
+    }
+
+    private static void CheckHostRotation(Kunio.Game.Content.Text.Strings text)
+    {
+        using var state = new Screens.MenuState();
+        var setup = Screens.MainMenuView.Chosen = new MatchConfig(2, 2, winTarget: 7);
+        var series = Screens.TeamSelectView.Series = new Series(15);
+        Screens.MainMenuView.HostInterval = 2;
+        for (int game = 0; game < 6; game++)
+        {
+            int left = game is 2 or 3 ? 1 : 0;
+            var config = Screens.TeamSelectView.ForNextGame();
+            var again = Screens.TeamSelectView.ForNextGame();
+            if (config.HostTeam != left || again.HostTeam != left || config.Lineup(0).Captain != 1 || config.Lineup(1).Captain != 2)
+                throw new InvalidOperationException($"Host rotation game {game + 1}");
+            var settings = new Screens.MatchSettingsScreen(text, config);
+            var weather = new Screens.WeatherScreen(text, config);
+            int pad = left, other = pad ^ 1;
+            static void Tap(Ui.UiScreen s, int p, byte button)
+            {
+                byte[] pads = new byte[4];
+                pads[p] = button;
+                s.Update(pads);
+                s.Update(new byte[4]);
+            }
+            int before = settings.BotSpeed;
+            Tap(settings, pad, PadBits.Down);
+            Tap(settings, other, PadBits.Right);
+            Tap(weather, other, PadBits.Right);
+            if (weather.Rain != 0 || settings.BotSpeed != before)
+                throw new InvalidOperationException("The away pad changed conditions");
+            Tap(settings, pad, PadBits.Right);
+            Tap(weather, pad, PadBits.Right);
+            if (weather.Rain != 1 || settings.BotSpeed == before || weather.ToConfig().HostTeam != left)
+                throw new InvalidOperationException("The home captain could not change conditions");
+            var start = MatchStarter.Start(config, KunioSession.Prg!, 45);
+            byte[] pads = new byte[4];
+            LocalHumans.ClassicPads([1, 2, 3, 4], LocalHumans.Map(config)!, start.PadHumans, pads);
+            if (!pads.SequenceEqual(left == 0 ? new byte[] { 1, 2, 3, 4 } : new byte[] { 2, 1, 4, 3 }))
+                throw new InvalidOperationException("The controllers changed teams");
+            series.SetPick(0, 1);
+            series.SetPick(1, 2);
+            series.FinishGame(game % 3 - 1);
+        }
+        var changed = new Screens.MainMenuScreen(text, setup, [2, 2], games: 6);
+        changed.HostRow.Step(-1);
+        changed.HostRow.Step(-1);
+        if (changed.HostInterval != 0 || changed.Host != 0 || LocalHumans.SettingsPad(new MatchConfig(1, 0, hostTeam: 1)) != 0)
+            throw new InvalidOperationException("Disabled rotation or solo play");
+        Screens.TeamSelectView.Series = null;
+        if (Screens.TeamSelectView.ForNextGame().HostTeam != 0) throw new InvalidOperationException("New series starts on team 1");
+        GD.Print("KUNIO SMOKE HOST ROTATION ok 112211");
+
+        var retry = Screens.TeamSelectView.Series = new Series(17);
+        retry.DrawBans(3);
+        int[] clubs = Enumerable.Range(0, MatchConfig.TeamCount).Where(t => !retry.IsBanned(t)).TakeLast(2).ToArray();
+        for (int i = 0; i < 3; i++)
+        {
+            var before = retry.ToBytes();
+            retry.SetPick(0, clubs[0]);
+            retry.SetPick(1, clubs[1]);
+            var fixture = new MatchConfig(team0: clubs[0], team1: clubs[1], rain: 2, autoban: true, autobanCount: 3,
+                hostTeam: i / 2);
+            Screens.TeamSelectView.RetryGame(fixture);
+            var replay = Screens.TeamSelectView.ForNextGame();
+            var select = new Screens.TeamSelectScreen(text, replay, retry, reselecting: Screens.TeamSelectView.Reselecting);
+            if (select.Autoban || !retry.ToBytes().SequenceEqual(before) || replay.HostTeam != i / 2 || replay.Rain != 2 ||
+                select.ShownTeam(0) != clubs[0] || select.ShownTeam(1) != clubs[1] || retry.Pick(0) != -1 || retry.Pick(1) != -1)
+                throw new InvalidOperationException("Return changed the series, host or team cursors");
+            retry.SetPick(0, clubs[0]);
+            retry.SetPick(1, clubs[1]);
+            retry.FinishGame(i % 2);
+            if (Screens.TeamSelectView.Reselecting) throw new InvalidOperationException("Retry carried into next game");
+        }
+        GD.Print("KUNIO SMOKE MATCH RETURN ok");
     }
 
     internal static void DragSmoke(Ui.UiScreenView view, int x, int y, int tx, int ty, string? shot = null)
@@ -175,23 +251,23 @@ internal sealed partial class ClientSmoke
         var settings = new Screens.MatchSettingsScreen(text, config);
         if (settings.BotRow == null) throw new InvalidOperationException("Missing shared bot level.");
         int last = settings.BotRow.X!.Value + settings.BotRow.Width - 1;
-        if (!Point(settings, last, settings.BotRow.Y) || settings.ToConfig().BotSpeed != BotSpeed.R5)
-            throw new InvalidOperationException("Pointer: R5 must be clickable at the right edge.");
+        if (!Point(settings, last, settings.BotRow.Y) || settings.ToConfig().BotSpeed != BotSpeed.Prime)
+            throw new InvalidOperationException("Pointer: Prime must be clickable at the right edge.");
 
         var duel = new Screens.MatchSettingsScreen(text, new MatchConfig(0, 0));
         if (duel.BotRow != null || duel.Team1Bots is not { } first || duel.Team2Bots is not { } second ||
             !Point(duel, first.ValueX - 4, first.Y) || !Point(duel, second.ValueX + 4, second.Y) ||
-            duel.ToConfig() is not { BotSpeed: BotSpeed.R5, BotSpeed1: BotSpeed.Medium })
+            duel.ToConfig() is not { BotSpeed: BotSpeed.Prime, BotSpeed1: BotSpeed.Medium })
             throw new InvalidOperationException("Independent CPU levels with the pointer.");
 
         var host = new Screens.RoomSettingsScreen(text, config);
         var guest = new Screens.RoomSettingsScreen(text, config, readOnly: true);
         for (int i = 0; i < 3; i++)
             if (!Point(host, 209, 119)) throw new InvalidOperationException("Room bot choice");
-        if (host.ToConfig().BotSpeed != BotSpeed.Prime || Point(guest, 209, 119))
-            throw new InvalidOperationException("Prime must be selectable by the host");
-        if (!Point(host, 209, 119) || host.ToConfig().BotSpeed != BotSpeed.R5 || Point(guest, 209, 119))
+        if (host.ToConfig().BotSpeed != BotSpeed.R5 || Point(guest, 209, 119))
             throw new InvalidOperationException("R5 must be selectable by the host");
+        if (!Point(host, 209, 119) || host.ToConfig().BotSpeed != BotSpeed.Prime || Point(guest, 209, 119))
+            throw new InvalidOperationException("Prime must be selectable by the host");
         if (!Point(host, 194, 89) || host.WinTarget != 6 || Point(guest, 194, 89) ||
             !Point(host, 150, 26) || !Point(guest, 150, 26) || !Point(host, 164, 52) || Point(guest, 164, 52) ||
             !Point(host, 164, 182) || !Point(host, 164, 198) || Point(guest, 164, 182) || Point(guest, 164, 198) ||
@@ -199,12 +275,20 @@ internal sealed partial class ClientSmoke
             Point(host, 164, 182) || Point(host, 164, 198) ||
             host.ToConfig().Rain == config.Rain || guest.ToConfig().Rain != config.Rain)
             throw new InvalidOperationException("Pointer: room settings or host-only rules");
-        guest.Show(host.ToConfig());
+        if (host.HostInterval != 2 || !Point(host, 158, 133) || host.HostInterval != 3 || Point(guest, 158, 133))
+            throw new InvalidOperationException("Room rotation control");
+        guest.Show(host.ToConfig(), host.HostInterval);
+        if (guest.HostInterval != 3) throw new InvalidOperationException("Room rotation did not reach guest");
         if (guest.GoalReplays || guest.ReplaySeconds != GoalReplay.LastShot || guest.ReplaySlowdown != 1 ||
-            guest.WinTarget != 6 || guest.ToConfig().Rain != host.ToConfig().Rain || guest.ToConfig().BotSpeed != BotSpeed.R5)
+            guest.WinTarget != 6 || guest.ToConfig().Rain != host.ToConfig().Rain || guest.ToConfig().BotSpeed != BotSpeed.Prime)
             throw new InvalidOperationException("Pointer: guest did not receive updated rules");
+        var captain = new Screens.RoomSettingsScreen(text, new MatchConfig(hostTeam: 1), conditions: true);
+        if (Point(captain, 194, 89) || Point(captain, 140, 58) || !Point(captain, 209, 119) ||
+            !Point(captain, 150, 26) || Point(captain, 158, 133) || Point(captain, 160, 119) ||
+            !Point(captain, 164, 52) || captain.ToConfig().Rain == 0 || captain.ToConfig().HostTeam != 1)
+            throw new InvalidOperationException("The captain may adjust conditions but not series settings");
         var ongoing = new Screens.RoomSettingsScreen(text, config, hasGames: true);
-        if (!Point(ongoing, 150, 26) || Point(ongoing, 160, 119))
+        if (!Point(ongoing, 150, 26) || Point(ongoing, 160, 119) || Point(ongoing, 158, 133))
             throw new InvalidOperationException("Pointer: cannot redraw bans after a draw");
         var career = new Screens.RoomSettingsScreen(text, config, career: true);
         if (Point(career, 194, 89) || Point(career, 140, 58) || !Point(career, 194, 104))

@@ -19,7 +19,9 @@ public partial class NoticeBanner : CanvasLayer
     private PanelContainer _panel = null!;
     private Label _label = null!;
 
-    public static NoticeBanner For(NetClient client, Strings text) => new() { _client = client, _text = text, Layer = 100 };
+    private PauseHold? _hold;
+    public static NoticeBanner For(NetClient client, Strings text, PauseHold? hold = null) =>
+        new() { _client = client, _text = text, _hold = hold, Layer = 100 };
 
     public override void _Ready()
     {
@@ -38,9 +40,54 @@ public partial class NoticeBanner : CanvasLayer
         AddChild(_panel);
     }
 
+    // A prompt never takes over the controls while the ball is in play.
+    private LobbyState? _seenRequest;
+    private string? _returnHint;
+    private long _hintUntil;
+
+    private bool _invited;
+    private long _joinedUntil;
+
+    private string? Invitation()
+    {
+        int id = _client.PlayerId;
+        if (_client.Lobby?.Invitation is { } seat && (id == seat.Captain || id == seat.Guest))
+        {
+            _invited = id == seat.Guest;
+            if (seat.Accepted) return _text["seat.accepted"];
+            return _text[_invited ? "seat.incoming" : "seat.pending"];
+        }
+        if (_invited && _client.HumanNumber > 0) _joinedUntil = NetSession.Now + CancelledMs;
+        _invited = false;
+        return NetSession.Now < _joinedUntil ? _text.Format("seat.joined", _client.HumanNumber) : null;
+    }
+
+    private string? Cancellation()
+    {
+        var lobby = _client.Lobby;
+        if (!ReferenceEquals(lobby, _seenRequest))
+        {
+            bool waiting = _returnHint == "net.cancel.pending";
+            _seenRequest = lobby;
+            if (lobby == null || !lobby.CanRequestReturn(_client.PlayerId) && !lobby.CanEndSeries(_client.PlayerId)) _returnHint = null;
+            else if (lobby.ReturnAskedBy != 0)
+                _returnHint = lobby.ReturnAskedBy == _client.PlayerId ? "net.cancel.pending" :
+                    lobby.RequestedAction == ReturnAction.EndSeries ? "net.end.incoming" :
+                    lobby.RematchRequested ? "net.rematch.incoming" : "net.cancel.incoming";
+            else if (waiting)
+            {
+                _returnHint = "net.cancel.declined";
+                _hintUntil = NetSession.Now + CancelledMs;
+            }
+            else if (_returnHint is "net.cancel.incoming" or "net.rematch.incoming" or "net.end.incoming") _returnHint = null;
+        }
+        if (_returnHint == "net.cancel.declined" && NetSession.Now >= _hintUntil) _returnHint = null;
+        return _returnHint == null ? null : _text[_returnHint];
+    }
+
     public override void _Process(double delta)
     {
-        string? line = Line() ?? Recovery();
+        string? line = Cancellation() ?? Invitation() ?? Line() ?? Recovery();
         _panel.Visible = line != null;
         if (line != null && _label.Text != line) _label.Text = line;
     }
@@ -61,7 +108,9 @@ public partial class NoticeBanner : CanvasLayer
             bool extended = session.Match.HumanAt(0) >= 0;
             bool reserve = extended && session.Match.PositionOf(session.Human) < 0 && !session.Match.Changeable;
             string? hint = RecoveryKey(player, reserve);
-            return hint == null ? null : _text[hint];
+            if (hint != null) return _text[hint];
+            if (_hold is not { Available: true } hold) return null;
+            return hold.RemainingSeconds > 0 ? _text.Format("net.cover.wait", hold.RemainingSeconds) : _text["net.cover.hold"];
         }
         return null;
     }

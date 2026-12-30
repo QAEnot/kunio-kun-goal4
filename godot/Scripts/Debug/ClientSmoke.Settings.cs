@@ -45,8 +45,10 @@ internal sealed partial class ClientSmoke
         other.SetValue("video", "fps_cap", 60);
         other.SetValue("video", "sprite_limit", true);
         other.SetValue("network", "referee", false);
+        other.SetValue("gameplay", "simulation_fps", 60);
         other.Save(path);
         var store = new SettingsStore(path);
+        if (store.Load().SimulationFps != 20) throw new InvalidOperationException("Old 3x preference did not fall back to normal speed.");
         if (store.Load() is not { ReplaySeconds: 5, ReplaySlowdown: 4 }) throw new InvalidOperationException("Replay timing changed on upgrade.");
         if (!store.Load().SeriesHighlights) throw new InvalidOperationException("Highlights missing on upgrade.");
         if (!store.Load().Commentator) throw new InvalidOperationException("Commentator missing on upgrade.");
@@ -55,7 +57,7 @@ internal sealed partial class ClientSmoke
         var changed = new ClientSettings
         {
             WindowMode = WindowMode.Borderless, WindowWidth = 1280, WindowHeight = 960, IntegerScaling = false,
-            Aspect = AspectMode.SquarePixels, Screen = ScreenFormat.Classic, Filter = ScreenFilter.Linear, VSync = false, SimulationFps = 60,
+            Aspect = AspectMode.SquarePixels, Screen = ScreenFormat.Classic, Filter = ScreenFilter.Linear, VSync = false, SimulationFps = 30,
             MasterVolume = 35, TapBuffer = true, Language = "ru", Commentator = false, SmoothCamera = false, SmoothMotion = true, SeriesHighlights = false, ReplaySeconds = GoalReplay.LastShot, ReplaySlowdown = 2,
         };
         store.Save(changed);
@@ -235,7 +237,13 @@ internal sealed partial class ClientSmoke
             if (s.SmoothMotion || menu.Rows["tap"] is not Ui.UiValueRow { Enabled: true } restored ||
                 restored.Selected != (savedTaps ? 0 : 1)) throw new InvalidOperationException("Motion mode did not restore the tap preference.");
             Set("section", 2);
+            if (menu.Rows["simulation_fps"] is not Ui.UiValueRow { Values.Count: 2 } speed)
+                throw new InvalidOperationException("Expected two playable speeds.");
             Set("simulation_fps", 1);
+            speed.Step(1);
+            if (s.SimulationFps != 20) throw new InvalidOperationException("Speed did not wrap to normal.");
+            speed.Step(-1);
+            if (s.SimulationFps != 30) throw new InvalidOperationException("Speed did not wrap to 1.5x.");
             Set("section", 1);
             Set("volume", 7);
             Set("tap", tap ? 0 : 1);
@@ -334,6 +342,39 @@ internal sealed partial class ClientSmoke
                 && (menu.Versions != null) == (VersionLauncher.Layout != null);
             options.Feed(KeyDown(Key.Escape));
             versions &= menu.Shown == Kunio.Client.Ui.Screens.SettingsMenuScreen.Page.Main && menu.Focused == menu.Rows["versions"];
+            bool? returned = null;
+            options.ReturnChosen += yes => returned = yes;
+            menu.ShowReturn(Screens.SettingsMenuScreen.ReturnKind.Local);
+            Focus("return");
+            void Shot(string name)
+            {
+                if (shots == null) return;
+                options.Redraw();
+                options.SavePng(System.IO.Path.Combine(shots, name + ".png"));
+            }
+            Shot("e47q-local");
+            Tap(PadBits.A);
+            Shot("e47q-confirm");
+            if (menu.Shown != Screens.SettingsMenuScreen.Page.ConfirmReturn || menu.Focused != menu.Rows["keep"])
+                throw new InvalidOperationException("Return must require an explicit yes");
+            Tap(PadBits.Start);
+            if (returned != false) throw new InvalidOperationException("Default return answer");
+            menu.Escape();
+            menu.InRoom = true;
+            menu.ShowReturn(Screens.SettingsMenuScreen.ReturnKind.Ask);
+            Focus("return");
+            Shot("e47q-room");
+            Tap(PadBits.Start);
+            Focus("confirm");
+            Tap(PadBits.A);
+            if (returned != true) throw new InvalidOperationException("Return request");
+            menu.Escape();
+            menu.ShowReturn(Screens.SettingsMenuScreen.ReturnKind.Answer);
+            if (menu.Focused != menu.Rows["keep"]) throw new InvalidOperationException("Incoming return request");
+            Shot("e47q-answer");
+            menu.ShowReturn(Screens.SettingsMenuScreen.ReturnKind.None);
+            if (menu.Rows.ContainsKey("return") || menu.Shown != Screens.SettingsMenuScreen.Page.Main)
+                throw new InvalidOperationException("Expired return request");
             menu.Escape();                                                      // Escape on the main page: leave (saved when live)
             if (!video || !page || !moved || !reserved || !assigned || !cleared || !resetByMouse || !main || !versions || !options.Left)
                 throw new InvalidOperationException($"options: video={video} page={page} moved={moved} reserved={reserved} assigned={assigned} cleared={cleared} reset={resetByMouse} main={main} versions={versions} left={options.Left}");

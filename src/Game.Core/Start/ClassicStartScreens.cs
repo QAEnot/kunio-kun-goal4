@@ -10,12 +10,13 @@ namespace Kunio.Game.Core
     public static class ClassicStartScreens
     {
         /// <summary>True when <see cref="Title"/> covers the current title sub-screen ($58 = 1).</summary>
-        public static bool HandlesTitle(ReadOnlySpan<byte> ram) => ram[0x59] <= 0x0B;
+        public static bool HandlesTitle(ReadOnlySpan<byte> ram) => ClassicImage.From(ram).Subscreen <= 0x0B;
 
         /// <summary>True when <see cref="Menu"/> covers the current far $12 sub-screen ($59 &amp; $7F).</summary>
         public static bool HandlesMenu(ReadOnlySpan<byte> ram)
         {
-            int sub = ram[0x59] & 0x7F;
+            var cpu = ClassicImage.From(ram);
+            int sub = cpu.Subscreen & 0x7F;
             return sub <= 0x03 || sub == 0x05 || sub == 0x06 || sub == 0x0C || sub == 0x0E;
         }
 
@@ -24,7 +25,8 @@ namespace Kunio.Game.Core
         {
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
-            if (!HandlesTitle(ram)) throw new NotSupportedException($"Title sub-screen ${ram[0x59]:X2} is not ported.");
+            var cpu = ClassicImage.From(ram);
+            if (!HandlesTitle(ram)) throw new NotSupportedException($"Title sub-screen ${cpu.Subscreen:X2} is not ported.");
             ClassicCpuSpace.FarCallEffects(ram, rom, 0x18);
             ClassicTitleSetup.Step(ram, rom);
         }
@@ -35,9 +37,10 @@ namespace Kunio.Game.Core
         {
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
-            switch (ram[0x59] & 0x7F)
+            var cpu = ClassicImage.From(ram);
+            switch (cpu.Subscreen & 0x7F)
             {
-                case 0x00: ram[0x59] = 1; break;                                // 8083..8088
+                case 0x00: cpu.Subscreen = 1; break;                           // 8083..8088
                 case 0x01: ClassicMenuScreen1.Step(ram, rom); break;            // 808B -> 8338
                 case 0x02: ClassicMenuScreen2.Step(ram, rom); break;            // 8091 -> 871A
                 case 0x03: ClassicMenuScreen3.Step(ram, rom); break;            // 8097 -> 8DBC
@@ -45,7 +48,7 @@ namespace Kunio.Game.Core
                 case 0x06: ClassicMenuScreen6.Step(ram, rom); break;            // 80A9 -> 9357
                 case 0x0C: ClassicMenuScreen0D.Step(ram, rom); break;           // 80CD -> A778 (as sub D)
                 case 0x0E: ClassicMenuScreen0E.Step(ram, rom); break;           // 80D3 -> B2B2
-                default: throw new NotSupportedException($"Menu sub-screen ${ram[0x59]:X2} is not a start screen.");
+                default: throw new NotSupportedException($"Menu sub-screen ${cpu.Subscreen:X2} is not a start screen.");
             }
         }
     }

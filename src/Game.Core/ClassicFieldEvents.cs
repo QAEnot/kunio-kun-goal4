@@ -22,43 +22,44 @@ namespace Kunio.Game.Core
         /// <summary>07:C89C.</summary>
         public static void Run(Span<byte> ram, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
-            int script = ram[0x5C];
+            int script = cpu.MatchFlags;
             if ((script & 0x40) == 0) return;
             int status;
             if ((script & 0x20) != 0)
             {
                 // Online the whistle and the ensuing formation must name the same restart.
-                status = ClassicStepState.Current?.Rules?.Netplay == true && ram[0x55B] != ClassicKickoffSetup.PenaltyRestart ? 0x85 : 0x84;
+                status = ClassicStepState.Current?.Rules?.Netplay == true && cpu.Restart != ClassicKickoffSetup.PenaltyRestart ? 0x85 : 0x84;
             }
             else if ((script & 0x0F) == 0)
             {
-                ram[0x3AD] = 0x8C;
-                ram[0x1C] = 0;
-                ram[0x52A] = ram[0x52B] = 0;
+                cpu.CameraTarget = 0x8C;
+                cpu.Scratch[0x1C] = 0;
+                cpu.Team(0).SideFlags = cpu.Team(1).SideFlags = 0;
                 int y;
-                if (ram[0x52F] == ram[0x52E]) { ram[0x1C]++; y = 1; }
-                else y = ram[0x52F] >= ram[0x52E] ? 1 : 0;
-                ram[0x52A + y] = 1;
+                if (cpu.Team(1).Score == cpu.Team(0).Score) { cpu.Scratch[0x1C]++; y = 1; }
+                else y = cpu.Team(1).Score >= cpu.Team(0).Score ? 1 : 0;
+                cpu.Team(y).SideFlags = 1;
                 if (ClassicMatchFlow.HalfContinues(ram)) { ToSubScreen3(ram); return; }
-                status = 0x82 + ram[0x1C];
-                if (ram[0x1C] != 0 && ClassicStepState.Current?.Rules is { Penalties: false })
+                status = 0x82 + cpu.Scratch[0x1C];
+                if (cpu.Scratch[0x1C] != 0 && ClassicStepState.Current?.Rules is { Penalties: false })
                 {
                     status = 0x82;                                              // a draw is the end of the match (E13.d): nobody celebrates
-                    ram[0x52B] = 0;
+                    cpu.Team(1).SideFlags = 0;
                 }
             }
             else if ((script & 0x02) != 0) status = 0x81;
             else
             {
-                if ((ram[0x57] & 0x20) != 0) { ram[0x59] = 3; return; }
-                ram[0x59] = 6;
+                if ((cpu.Mode & 0x20) != 0) { cpu.Subscreen = 3; return; }
+                cpu.Subscreen = 6;
                 ClassicCpuSpace.FarCallEffects(ram, rom, 0x29);
                 SetPieceSetup(ram, rom);
                 ClassicStepState.Current?.Facts?.Add(new MatchFact((script & 4) != 0 ? MatchAction.ThrowIn :
-                    ram[0x4D6] >= 10 ? MatchAction.GoalKick : MatchAction.Corner, ram[0x4D6],
-                    Flow.CornerGuard.Corner(ram).Top ? 0 : 1, other: ram[0x68B]));
+                    cpu.LastOwner >= 10 ? MatchAction.GoalKick : MatchAction.Corner, cpu.LastOwner,
+                    Flow.CornerGuard.Corner(ram).Top ? 0 : 1, other: cpu.RestartOwner));
                 if (ClassicStepState.Current?.Humans is { } humans) Flow.HumanSetPiece.Take(ram, humans);   // E6.e: the AI takes it
                 if (ClassicStepState.Current is { Rules: { } })
                 {
@@ -69,68 +70,72 @@ namespace Kunio.Game.Core
             }
 
             // C8FB
-            ram[0x5F8] = (byte)status;
-            ram[0x5F9] = 0;
-            ram[0x5AD] = 0x0F;
+            cpu.HudMode = (byte)status;
+            cpu.HudReady = 0;
+            cpu.BackgroundPalette(1) = 0x0F;
             ClassicSpritePalette.BuildBuffer(ram, rom);
-            ram[0x6D9] = 0x3F;
+            cpu.PaletteAddressHigh = 0x3F;
             ToSubScreen3(ram);
         }
 
         private static void ToSubScreen3(Span<byte> ram)
         {
-            ram[0x59] = 3;
-            ram[0x5E2] = 0;
+            var cpu = ClassicImage.From(ram);
+            cpu.Subscreen = 3;
+            cpu.SceneTimer = 0;
         }
 
         /// <summary>Far $29 = 01:BE88. The far-call wrapper's RAM effects are applied by the caller.</summary>
         public static void SetPieceSetup(Span<byte> ram, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicRam.Validate(ram);
-            ram[0x65A] |= 0x80;
-            ram[0x65B] |= 0x80;
-            int c = (ram[0x5C] >> 1) & 0x04;
-            if (ram[0x333] >= 0x02) c |= 0x02;
-            if (ram[0x36C] != 0 || ram[0x359] >= 0xC0) c++;
-            ram[0x1C] = (byte)c;
+            cpu.Slot(10).Control |= 0x80;
+            cpu.Slot(11).Control |= 0x80;
+            int c = (cpu.MatchFlags >> 1) & 0x04;
+            if (cpu.Ball.XHigh >= 0x02) c |= 0x02;
+            if (cpu.Ball.YHigh != 0 || cpu.Ball.YLow >= 0xC0) c++;
+            cpu.Scratch[0x1C] = (byte)c;
 
-            int previous = ram[0x4D6];
+            int previous = cpu.LastOwner;
             ClassicCpuSpace.FarCallEffects(ram, rom, 0x2A);
-            if ((ram[0x486 + previous] & 0x40) != 0) ClassicBallCarry.Release(ram);  // 9FDA -> 9FE0
-            ram[0x68B] = ram[0x4D6];
-            int side = (ram[0x4D6] & 1) ^ 1;
-            ram[0x4D6] = (byte)side;
-            int y = ((ram[0x1C] << 1) | side) & 0xFF;
-            ram[0x4D6] = (byte)(Bank01(rom, 0xBF7E + y) | side);
+            if ((cpu.Slot(previous).StateFlags & 0x40) != 0) ClassicBallCarry.Release(ram);  // 9FDA -> 9FE0
+            cpu.RestartOwner = cpu.LastOwner;
+            int side = (cpu.LastOwner & 1) ^ 1;
+            cpu.LastOwner = (byte)side;
+            int y = ((cpu.Scratch[0x1C] << 1) | side) & 0xFF;
+            cpu.LastOwner = (byte)(Bank01(rom, 0xBF7E + y) | side);
+            if (ClassicStepState.Current is { } state && (state.Rules != null || state.PlayableCareer))
+                cpu.LastOwner = Flow.HumanSetPiece.SelectTaker(ram, cpu.LastOwner, cpu.Assignment(side));
 
-            if ((ram[0x5C] & 0x04) == 0)
+            if ((cpu.MatchFlags & 0x04) == 0)
             {
-                ram[0x1C] = (byte)(((ram[0x1C] << 1) & 0xFF) | (ram[0x4D6] & 1));
-                y = (ram[0x1C] & 0x07) << 2;
-                ram[0x517] = Bank01(rom, 0xBF8E + y);
-                ram[0x518] = Bank01(rom, 0xBF8F + y);
-                ram[0x519] = Bank01(rom, 0xBF90 + y);
-                ram[0x51A] = Bank01(rom, 0xBF91 + y);
+                cpu.Scratch[0x1C] = (byte)(((cpu.Scratch[0x1C] << 1) & 0xFF) | (cpu.LastOwner & 1));
+                y = (cpu.Scratch[0x1C] & 0x07) << 2;
+                cpu.SenderXLow = Bank01(rom, 0xBF8E + y);
+                cpu.SenderXHigh = Bank01(rom, 0xBF8F + y);
+                cpu.SenderYLow = Bank01(rom, 0xBF90 + y);
+                cpu.SenderYHigh = Bank01(rom, 0xBF91 + y);
             }
             else
             {
-                y = ram[0x51A] != 0 ? 2 : 0;
-                ram[0x519] = Bank01(rom, 0xBFAE + y);
-                ram[0x51A] = Bank01(rom, 0xBFAF + y);
-                int x = ram[0x517] | ram[0x518] << 8;
-                if (ram[0x518] == 0) x += 0x10;
-                else if (ram[0x518] == 0x03) x -= 0x10;
-                ram[0x517] = (byte)x;
-                ram[0x518] = (byte)(x >> 8);
+                y = cpu.SenderYHigh != 0 ? 2 : 0;
+                cpu.SenderYLow = Bank01(rom, 0xBFAE + y);
+                cpu.SenderYHigh = Bank01(rom, 0xBFAF + y);
+                int x = cpu.SenderXLow | cpu.SenderXHigh << 8;
+                if (cpu.SenderXHigh == 0) x += 0x10;
+                else if (cpu.SenderXHigh == 0x03) x -= 0x10;
+                cpu.SenderXLow = (byte)x;
+                cpu.SenderXHigh = (byte)(x >> 8);
             }
 
             // BF56
-            ram[0x492] = 0;
-            ram[0x68A] = 0;
-            ram[0x3AD] = 0x8C;
-            ram[0x5FD] = 0;
-            if ((ram[0x466] & 0x7F) == 0x01) ram[0x13F] = 0x60;
-            else ram[0x466] = 0;
+            cpu.Ball.StateFlags = 0;
+            cpu.RestartTimer = 0;
+            cpu.CameraTarget = 0x8C;
+            cpu.WindStrength = 0;
+            if ((cpu.WeatherEffect & 0x7F) == 0x01) cpu.WeatherTimer = 0x60;
+            else cpu.WeatherEffect = 0;
         }
 
         private static byte Bank01(ClassicPrgRom rom, int address) => rom.ReadByte(ClassicRomAddress.Source(1, (ushort)address));

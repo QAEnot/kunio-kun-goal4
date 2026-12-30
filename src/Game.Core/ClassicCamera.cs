@@ -16,69 +16,71 @@ namespace Kunio.Game.Core
         /// <summary>Far $1B. The far-call wrapper's RAM effects are applied by the caller.</summary>
         public static void Follow(Span<byte> ram)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicRam.Validate(ram);
-            int mode = ram[0x3AD], y = mode & 0x0F;
+            int mode = cpu.CameraTarget, y = mode & 0x0F;
             if ((mode & 0x80) == 0)
             {
-                int target = (ram[0x314 + y] | ram[0x327 + y] << 8) - 0x80;
-                if ((mode & 0x40) != 0) ram[0x5F6] = 0;
+                int target = cpu.Slot(y).X - 0x80;
+                if ((mode & 0x40) != 0) cpu.CameraOffset = 0;
                 else
                 {
-                    if ((ram[0x4D6] & 1) != 0) { if (ram[0x5F6] != 0xD0) ram[0x5F6] -= 8; }
-                    else if (ram[0x5F6] != 0x30) ram[0x5F6] += 8;
-                    int lead = ram[0x5F6];
+                    if ((cpu.LastOwner & 1) != 0) { if (cpu.CameraOffset != 0xD0) cpu.CameraOffset -= 8; }
+                    else if (cpu.CameraOffset != 0x30) cpu.CameraOffset += 8;
+                    int lead = cpu.CameraOffset;
                     target += lead >= 0x80 ? lead - 0x100 : lead;
                 }
-                Step(ram, 0xEC, 0xED, target, 0xF0, 0xF1);
+                Step(cpu, cpu.Camera.ScrollX, target, cpu.Camera.ProjectionXWord);
             }
 
             // BDC2
-            Step(ram, 0xEE, 0xEF, (ram[0x34D + y] | ram[0x360 + y] << 8) - 0x80, 0xF2, 0xF3);
+            Step(cpu, cpu.Camera.ScrollY, cpu.Slot(y).Y - 0x80, cpu.Camera.ProjectionYWord);
 
             // BE3D: clamps
-            int x = ram[0xF0] | ram[0xF1] << 8;
-            if (ram[0x59] == 0x05 || ram[0x59] >= 0x08)
+            int x = cpu.Camera.ProjectionX;
+            if (cpu.Subscreen == 0x05 || cpu.Subscreen >= 0x08)
             {
-                if (ram[0xF1] == 0) { if (ram[0xF0] < 0x30) x = 0x0030; }
-                else if (ram[0xF0] >= 0xD0) x = 0x01D0;
-                Set(ram, 0xF0, x);
-                Set(ram, 0xF2, 0);
+                if (cpu.Camera.ProjectionXHigh == 0) { if (cpu.Camera.ProjectionXLow < 0x30) x = 0x0030; }
+                else if (cpu.Camera.ProjectionXLow >= 0xD0) x = 0x01D0;
+                cpu.Camera.ProjectionXWord.Write(x);
+                cpu.Camera.ProjectionYWord.Write(0);
                 return;
             }
-            if (ram[0xF1] < 0x01 && ram[0xF0] < 0x40) Set(ram, 0xF0, 0x0040);
-            if (ram[0xF1] >= 0x02 && ram[0xF0] >= 0xC0) Set(ram, 0xF0, 0x02C0);
-            if (ram[0xF3] >= 0x80) Set(ram, 0xF2, 0);
-            if (ram[0xF3] >= 0x01 || ram[0xF2] >= 0xAF) Set(ram, 0xF2, 0x00AF);
+            if (cpu.Camera.ProjectionXHigh < 0x01 && cpu.Camera.ProjectionXLow < 0x40) cpu.Camera.ProjectionXWord.Write(0x0040);
+            if (cpu.Camera.ProjectionXHigh >= 0x02 && cpu.Camera.ProjectionXLow >= 0xC0) cpu.Camera.ProjectionXWord.Write(0x02C0);
+            if (cpu.Camera.ProjectionYHigh >= 0x80) cpu.Camera.ProjectionYWord.Write(0);
+            if (cpu.Camera.ProjectionYHigh >= 0x01 || cpu.Camera.ProjectionYLow >= 0xAF) cpu.Camera.ProjectionYWord.Write(0x00AF);
         }
 
         /// <summary>07:CAEE.</summary>
         public static void Apply(Span<byte> ram)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicRam.Validate(ram);
-            ram[0xEC] = ram[0xF0]; ram[0xED] = ram[0xF1]; ram[0xEE] = ram[0xF2]; ram[0xEF] = ram[0xF3];
+            cpu.Camera.ScrollXLow = cpu.Camera.ProjectionXLow;
+            cpu.Camera.ScrollXHigh = cpu.Camera.ProjectionXHigh;
+            cpu.Camera.ScrollYLow = cpu.Camera.ProjectionYLow;
+            cpu.Camera.ScrollYHigh = cpu.Camera.ProjectionYHigh;
         }
 
         // BD56..BDC1 (and BDD1..BE3C for Y): $1C/$1D = step, copy = camera - step.
-        private static void Step(Span<byte> ram, int camLo, int camHi, int target, int outLo, int outHi)
+        private static void Step(ClassicImage cpu, int camera, int target, ClassicWord projection)
         {
-            int camera = ram[camLo] | ram[camHi] << 8;
             int d = (camera - target) & 0xFFFF;
-            ram[0x1C] = (byte)d; ram[0x1D] = (byte)(d >> 8);
-            if (ram[0x1D] < 0x80)
+            cpu.Scratch[0x1C] = (byte)d; cpu.Scratch[0x1D] = (byte)(d >> 8);
+            if (cpu.Scratch[0x1D] < 0x80)
             {
-                if (ram[0x1D] >= 0x01) { ram[0x1D] = 0; ram[0x1C] = 8; }
-                else { ram[0x1D] = 0; int a = ram[0x1C] >> 3; ram[0x1C] = (byte)(a >= 8 ? 8 : a); }
+                if (cpu.Scratch[0x1D] >= 0x01) { cpu.Scratch[0x1D] = 0; cpu.Scratch[0x1C] = 8; }
+                else { cpu.Scratch[0x1D] = 0; int a = cpu.Scratch[0x1C] >> 3; cpu.Scratch[0x1C] = (byte)(a >= 8 ? 8 : a); }
             }
-            else if (ram[0x1D] != 0xFF) { ram[0x1D] = 0xFF; ram[0x1C] = 0xF8; }
+            else if (cpu.Scratch[0x1D] != 0xFF) { cpu.Scratch[0x1D] = 0xFF; cpu.Scratch[0x1C] = 0xF8; }
             else
             {
-                int a = (ram[0x1C] >> 3) | 0xE0;                           // three SEC/ROR
-                ram[0x1C] = (byte)(a >= 0xF8 ? a : 0xF8);
+                int a = (cpu.Scratch[0x1C] >> 3) | 0xE0;                           // three SEC/ROR
+                cpu.Scratch[0x1C] = (byte)(a >= 0xF8 ? a : 0xF8);
             }
-            int result = (camera - (ram[0x1C] | ram[0x1D] << 8)) & 0xFFFF;
-            ram[outLo] = (byte)result; ram[outHi] = (byte)(result >> 8);
+            int result = (camera - (cpu.Scratch[0x1C] | cpu.Scratch[0x1D] << 8)) & 0xFFFF;
+            projection.Write(result);
         }
-
-        private static void Set(Span<byte> ram, int low, int value) { ram[low] = (byte)value; ram[low + 1] = (byte)(value >> 8); }
     }
 }

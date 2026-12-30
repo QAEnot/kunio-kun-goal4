@@ -205,7 +205,10 @@ namespace Kunio.Game.Net.Client
             return _lineup;
         }
 
-        public void Play(ReadOnlySpan<byte> ram, HumanControl humans, Span<byte> inputs)
+        public void Play(ReadOnlySpan<byte> ram, HumanControl humans, Span<byte> inputs) =>
+            Play(ram, humans, inputs, (1 << TeamLineup.Positions) - 1);
+
+        internal void Play(ReadOnlySpan<byte> ram, HumanControl humans, Span<byte> inputs, int positions)
         {
             if (inputs.Length != HumanControl.Humans) throw new ArgumentException("Expected 12 human pads.", nameof(inputs));
             _field.Observe(ram);
@@ -217,8 +220,9 @@ namespace Kunio.Game.Net.Client
             bool open = _field.Live && !_field.Kickoff;
             if (_plan.Uses(FinishOptions.ChangeLane | FinishOptions.ShiftAim | FinishOptions.SwitchShot))
                 _attackRead.Observe(_field, _side, _step, open);
-            bool setPiece = ram[0x58] == 0 && ram[0x59] == 6;
-            bool ourCorner = setPiece && _plan.Uses(CoachOptions.Zones) && CornerGuard.IsCorner(ram) && (ram[0x4D6] & 1) == _side;
+            var image = new ClassicMatchState(ram);
+            bool setPiece = image.Screen == 0 && image.Subscreen == 6;
+            bool ourCorner = setPiece && _plan.Uses(CoachOptions.Zones) && CornerGuard.IsCorner(ram) && (image.LastOwner & 1) == _side;
             if (!open) _cornerUntil = ourCorner ? _step + 55 : 0;
             if (_plan.Tactics != 0 && _field.Restart) ReadRestart();
             if (open) ReadPlay();
@@ -231,6 +235,7 @@ namespace Kunio.Game.Net.Client
             }
             for (int p = 0; p < 6; p++)
             {
+                if ((positions & (1 << p)) == 0) continue;
                 int obj = ObjectAt(p), human = humans.HumanOf(obj);
                 if (human == 0) continue;
                 if (_cooldown[p] > 0) _cooldown[p]--;
@@ -247,11 +252,11 @@ namespace Kunio.Game.Net.Client
                         int depth = Math.Clamp(_field[Ball].X + (p < 3 ? 90 : -90), 150, 650);
                         pad = p == TeamLineup.Goalkeeper ? Move(p, At(p), new PitchPoint(32, Centre), 6)
                             : _plan.Uses(CoachOptions.RecoverDive) && DownAfterDive(p, obj, At(p)) ? 0
-                            : _plan.Uses(CoachOptions.Zones) ? RestartShape(p, ourCorner && ram[0x4D6] != obj)
+                            : _plan.Uses(CoachOptions.Zones) ? RestartShape(p, ourCorner && image.LastOwner != obj)
                             : Move(p, At(p), new PitchPoint(depth, Centre + lane * 74), 8);
                     }
-                    else if (_plan.Uses(CoachOptions.Curves) && ram[0x58] == 0 && ram[0x59] == 1 &&
-                        ram[0x55B] >= 1 && ram[0x55B] < ClassicKickoffSetup.PenaltyRestart && obj == (ram[0x52A] & 1))
+                    else if (image.Screen == 0 && image.Subscreen == 1 &&
+                        image.Restart >= 1 && image.Restart < ClassicKickoffSetup.PenaltyRestart && obj == (image.LeftFlags & 1))
                     {
                         // All three free kick formations start 32 pixels behind
                         // the ball. RestartCalls still handles a partner's Select.
@@ -259,7 +264,7 @@ namespace Kunio.Game.Net.Client
                     }
                     else
                     {
-                        bool allowed = _field.Kickoff ? _field.Owner == obj : ram[0x59] > 2;
+                        bool allowed = _field.Kickoff ? _field.Owner == obj : image.Subscreen > 2;
                         pad = allowed && _step % 8 == 0 ? A : 0;
                         if (_plan.Uses(CoachOptions.Variety) && _field.Kickoff && allowed)
                             pad |= _openingDirection;

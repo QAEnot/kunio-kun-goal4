@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.InteropServices;
 using Kunio.Client.Video;
 
 namespace Kunio.Client.Net;
@@ -16,16 +15,48 @@ namespace Kunio.Client.Net;
 /// rollback) and writes the registers that differ, $4015 first (a channel must be enabled before its length load counts). Without a
 /// rollback both are the same run and nothing is written; steps the picture skipped (more than a few per frame) are caught up the same
 /// way.</item>
+/// <item>For a separate effects voice, <see cref="RollbackEffects"/> schedules confirmed requests for local recovery.</item>
 /// <item>The measurement: per step the writes of its first simulation and of its last; when the step is confirmed they are compared
 /// (<see cref="Summary"/>).</item>
 /// </list>
 /// </summary>
 public sealed class AudioRollback
 {
-    private static readonly int[] TriggerRegisters = { 0x4003, 0x4007, 0x400B, 0x400F, 0x4015 };
-
     private readonly Dictionary<int, int[]> _first = new();
     private readonly Dictionary<int, int[]> _last = new();
+    private readonly RollbackEffects _effects;
+
+    public AudioRollback(int framesPerStep = 1) => _effects = new RollbackEffects(framesPerStep);
+
+    private AudioOutputProbe? _output;
+    internal AudioOutputProbe? Output
+    {
+        get => _output;
+        set
+        {
+            _output = value;
+            _effects.Trace = value == null ? null : value.Decided;
+        }
+    }
+
+    internal void Loaded(bool localSnapshot)
+    {
+        if (localSnapshot) _effects.ResetPending();
+        else _effects.Reset();
+        Output?.ResetPending();
+    }
+
+    internal void Request(byte sound, bool music)
+    {
+        _effects.Request(sound, music);
+        Output?.Request(sound, music);
+    }
+
+    internal void Queued(long step, List<int> words)
+    {
+        _effects.Queued(checked((int)step), words);
+        Output?.Queued(step, words);
+    }
 
     /// <summary>Confirmed steps whose first and last simulations were compared.</summary>
     public int StepsCompared { get; private set; }
@@ -34,7 +65,7 @@ public sealed class AudioRollback
     /// <summary>Of them, steps whose APU writes differ between the first (predicted) and last (confirmed) simulation.</summary>
     public int StepsDiffer { get; private set; }
     /// <summary>Of them, steps whose note starts or channel enables ($4003/$4007/$400B/$400F/$4015 writes) differ: an effect or note
-    /// doubled or missing.</summary>
+    /// may differ. Register writes alone do not identify a played effect.</summary>
     public int TriggersDiffer { get; private set; }
     /// <summary>Steps recorded without a step number (after a server state).</summary>
     public int Unnumbered { get; private set; }
@@ -46,6 +77,8 @@ public sealed class AudioRollback
 
     public void Record(TappedNetMatch.Entry entry)
     {
+        _effects.Simulated(entry.Step);
+        Output?.Simulated(entry.Step);
         if (entry.Step < 0) { Unnumbered++; return; }
         if (!_first.ContainsKey(entry.Step)) _first[entry.Step] = entry.Writes;
         else _last[entry.Step] = entry.Writes;
@@ -54,21 +87,20 @@ public sealed class AudioRollback
     /// <summary>Compares the steps before <paramref name="confirmedSteps"/> (they will not run again).</summary>
     public void Confirm(int confirmedSteps)
     {
-        List<int>? done = null;
-        foreach (int step in _first.Keys)
-            if (step < confirmedSteps) (done ??= new List<int>()).Add(step);
-        if (done == null) return;
-        foreach (int step in done)
+        _effects.Confirm(confirmedSteps);
+        // Dictionary.Remove preserves active enumerators on the client's .NET runtime.
+        foreach (var (step, first) in _first)
         {
-            int[] first = _first[step];
+            if (step >= confirmedSteps) continue;
             StepsCompared++;
+            Output?.Confirmed(step, first, _last.GetValueOrDefault(step) ?? first);
             if (_last.Remove(step, out int[]? last))
             {
                 StepsResimulated++;
                 if (!first.AsSpan().SequenceEqual(last))
                 {
                     StepsDiffer++;
-                    if (!CollectionsMarshal.AsSpan(Triggers(first)).SequenceEqual(CollectionsMarshal.AsSpan(Triggers(last)))) TriggersDiffer++;
+                    if (!SameTriggers(first, last)) TriggersDiffer++;
                 }
             }
 
@@ -101,13 +133,24 @@ public sealed class AudioRollback
 
     public string Summary =>
         $"audio_compared={StepsCompared} audio_resimulated={StepsResimulated} audio_differ={StepsDiffer} audio_triggers_differ={TriggersDiffer} " +
-        $"audio_corrections={Corrections} audio_corrected_registers={CorrectedRegisters} audio_skipped={SkippedSteps} audio_unnumbered={Unnumbered}";
+        $"audio_corrections={Corrections} audio_corrected_registers={CorrectedRegisters} audio_skipped={SkippedSteps} audio_unnumbered={Unnumbered}" +
+        Output?.Summary;
 
-    private static List<int> Triggers(int[] writes)
+    private static bool SameTriggers(ReadOnlySpan<int> first, ReadOnlySpan<int> last)
     {
-        var list = new List<int>();
-        foreach (int w in writes)
-            if (Array.IndexOf(TriggerRegisters, w >> 8) >= 0) list.Add(w);
-        return list;
+        static int? Next(ref ReadOnlySpan<int> words)
+        {
+            while (!words.IsEmpty)
+            {
+                int word = words[0];
+                words = words[1..];
+                if ((word >> 8) is 0x4003 or 0x4007 or 0x400B or 0x400F or 0x4015) return word;
+            }
+            return null;
+        }
+
+        while (Next(ref first) is int trigger)
+            if (Next(ref last) != trigger) return false;
+        return Next(ref last) == null;
     }
 }

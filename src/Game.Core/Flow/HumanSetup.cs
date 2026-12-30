@@ -20,23 +20,22 @@ namespace Kunio.Game.Core.Flow
     {
         public static void Apply(Span<byte> ram, HumanControl humans)
         {
-            ClassicRam.Validate(ram);
+            var window = new ClassicPadWindow(ram);
             if (humans is null) throw new ArgumentNullException(nameof(humans));
             for (int x = 0; x <= HumanControl.LastObject; x++)
-                ram[0x650 + x] = (byte)(ram[0x650 + x] & 0x7F | (humans.HumanOf(x) == 0 ? 0x80 : 0));
-            ram[0x68C] = (byte)(ram[0x65A] & 0x80);
-            ram[0x68D] = (byte)(ram[0x65B] & 0x80);
+                window.SetCpu(x, humans.HumanOf(x) == 0);
+            window.SaveKeepers();
             for (int slot = 0; slot < ClassicPadPoll.PadCount; slot++)
             {
                 int h = HumanWindow.Resident(ram, humans, slot);
-                ram[0x568 + slot] = h == 0 ? HumanControl.None : humans.Object(h);
+                window.Assignments[slot] = h == 0 ? HumanControl.None : humans.Object(h);
             }
         }
 
         /// <summary>The hook after 00:BB13 and 05:BB84: <see cref="Apply"/> when the running step's match has humans, outside a shootout.</summary>
         internal static void AfterSetup(Span<byte> ram)
         {
-            if (ClassicStepState.Current?.Humans is { } humans && (ram[0x57] & 0x20) == 0) Apply(ram, humans);
+            if (ClassicStepState.Current?.Humans is { } humans && !new ClassicFieldState(ram).Shootout) Apply(ram, humans);
         }
     }
 }

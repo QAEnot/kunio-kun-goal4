@@ -23,13 +23,19 @@
     <Using Include="Xunit" />
     <!-- Standalone client OS adapter, no engine runtime required. -->
     <Compile Include="../../godot/Scripts/Net/InviteActivation.cs" Link="Client/InviteActivation.cs" />
+    <Compile Include="../../godot/Scripts/Net/DraftPilot.cs" Link="Client/DraftPilot.cs" />
     <Compile Include="../../godot/Scripts/Net/RoomKeyStore.cs" Link="Client/RoomKeyStore.cs" />
     <Compile Include="../../godot/Scripts/Video/NetFrameQueue.cs" Link="Client/NetFrameQueue.cs" />
+    <Compile Include="../../godot/Scripts/Video/PpuFrameQueue.cs" Link="Client/PpuFrameQueue.cs" />
+    <Compile Include="../../godot/Scripts/Video/QueuedFrame.cs" Link="Client/QueuedFrame.cs" />
+    <Compile Include="../../godot/Scripts/Loop/NesClock.cs" Link="Client/NesClock.cs" />
+    <Compile Include="../../godot/Scripts/Loop/CallbackProfile.cs" Link="Client/CallbackProfile.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Game.Net\Game.Net.csproj" />
     <ProjectReference Include="..\..\src\Game.Core\Game.Core.csproj" />
+    <ProjectReference Include="..\..\src\Game.Presentation\Game.Presentation.csproj" />
     <ProjectReference Include="..\Nes.Oracle\Nes.Oracle.csproj" />
     <!-- E30.k: the update smoke runs the dedicated server's update-folder loader (UpdateRelease, HostOptions) and the client's
          PackageDownloader / UpdateInstaller against ServerCore. Game.Server needs the ASP.NET Core framework (its health page). -->

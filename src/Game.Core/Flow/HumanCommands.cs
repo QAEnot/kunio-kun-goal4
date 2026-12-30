@@ -48,7 +48,7 @@ namespace Kunio.Game.Core.Flow
                 if (human != 0)
                 {
                     if (humans.Object(human) != HumanControl.None) Leave(humans, human);
-                    else if (state.Rules?.BotForSide(side) == BotSpeed.Prime) humans.Record(human).Clear();
+                    else if (state.Rules?.UsesBotPads == true) humans.Record(human).Clear();
                     humans.SetObject(human, obj);
                 }
             });
@@ -87,7 +87,7 @@ namespace Kunio.Game.Core.Flow
         // The change between the window's residents' records leaving the RAM slots and the new residents' going in, then the RAM's bytes.
         private static void Reseat(Span<byte> ram, HumanControl humans, MatchRules? rules, Action change)
         {
-            using (PrimeControls.ForStep(rules, ram, humans)) HumanWindow.Sync(ram, humans);
+            using (BotControls.ForStep(rules, ram, humans)) HumanWindow.Sync(ram, humans);
             change();
             for (int side = 0; side < 2; side++)
             {
@@ -96,8 +96,8 @@ namespace Kunio.Game.Core.Flow
                 humans.SetCaptain(side, Lowest(humans, side));
             }
 
-            using var prime = PrimeControls.ForStep(rules, ram, humans);
-            if ((ram[0x57] & 0x20) != 0) Kick(ram, humans);
+            using var bots = BotControls.ForStep(rules, ram, humans);
+            if (new ClassicFieldState(ram).Shootout) Kick(ram, humans);
             else Controls(ram, humans);
             HumanWindow.Put(ram, humans);
         }
@@ -112,33 +112,31 @@ namespace Kunio.Game.Core.Flow
         // Outside a shootout: HumanSetup's bytes, with a running set piece's forced AI (its taker, 01:BE88's keepers) kept.
         private static void Controls(Span<byte> ram, HumanControl humans)
         {
-            bool setPiece = ram[0x59] == 6;
-            int taker = ram[0x4D6];
-            Span<byte> forced = stackalloc byte[HumanControl.LastObject + 1];
-            for (int x = 0; x <= HumanControl.LastObject; x++)
-                forced[x] = (byte)(setPiece && (x == taker || x >= 0x0A) ? ram[0x650 + x] & 0x80 : 0);
+            var cpu = ClassicImage.From(ram);
+            bool setPiece = cpu.Subscreen == 6;
+            var window = new ClassicPadWindow(ram);
+            int taker = new ClassicFieldState(ram).LastOwner;
+            Span<bool> forced = stackalloc bool[ClassicFieldState.PlayerCount];
+            for (int x = 0; x < forced.Length; x++)
+                forced[x] = setPiece && (x == taker || x >= 0x0A) && window.IsCpu(x);
+
+            // Apply saves the regular keeper bits before any temporary overrides.
             HumanSetup.Apply(ram, humans);
             if (setPiece)
-            {
-                ram[0x68C] = (byte)(humans.HumanOf(0x0A) == 0 ? 0x80 : 0);
-                ram[0x68D] = (byte)(humans.HumanOf(0x0B) == 0 ? 0x80 : 0);
-                for (int x = 0; x <= HumanControl.LastObject; x++) ram[0x650 + x] |= forced[x];
-            }
+                for (int x = 0; x < forced.Length; x++)
+                    if (forced[x]) window.SetCpu(x, true);
         }
 
         // In a shootout: the kick's slots as Penalties sets them (the kicker's and keeper's humans), the other objects the AI's.
         private static void Kick(Span<byte> ram, HumanControl humans)
         {
-            int kicker = ram[0x5CC] & 0x0F, team = kicker & 1, keeper = (team ^ 1) | 0x0A;
-            ram.Slice(0x568, ClassicPadPoll.PadCount).Fill(HumanControl.None);
-            if (kicker <= HumanControl.LastObject && humans.HumanOf(kicker) != 0) ram[0x568 + team] = (byte)kicker;
-            if (humans.HumanOf(keeper) != 0) ram[0x568 + (team ^ 1)] = (byte)keeper;
-            for (int x = 0; x <= HumanControl.LastObject; x++)
-            {
-                bool human = false;
-                for (int slot = 0; slot < ClassicPadPoll.PadCount; slot++) human |= ram[0x568 + slot] == x;
-                ram[0x650 + x] = (byte)(ram[0x650 + x] & 0x7F | (human ? 0 : 0x80));
-            }
+            var cpu = ClassicImage.From(ram);
+            int kicker = cpu.ShootoutCounter & 0x0F, team = kicker & 1, keeper = (team ^ 1) | 0x0A;
+            var window = new ClassicPadWindow(ram);
+            window.Assignments.Fill(HumanControl.None);
+            if (kicker <= HumanControl.LastObject && humans.HumanOf(kicker) != 0) window.Assignments[team] = (byte)kicker;
+            if (humans.HumanOf(keeper) != 0) window.Assignments[(team ^ 1)] = (byte)keeper;
+            window.ApplyAssignments();
         }
     }
 }

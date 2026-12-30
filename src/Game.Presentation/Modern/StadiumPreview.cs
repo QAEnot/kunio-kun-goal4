@@ -38,7 +38,7 @@ namespace Kunio.Game.Presentation.Modern
                 const int width = FieldLayer.Width / 2;
                 for (int x = 0; x < FieldLayer.Width; x += width)
                 {
-                    state.ChrBanks[1] = (byte)(ram[0x5F2] + (x == 0 ? 4 : 2));
+                    state.ChrBanks[1] = (byte)(new ClassicMatchState(ram).GroundBank + (x == 0 ? 4 : 2));
                     field.Render(state, x, 0, width, FieldLayer.Height, half);
                     for (int y = 0; y < FieldLayer.Height; y++)
                         Array.Copy(half, y * width, _slots, y * FieldLayer.Width + x, width);
@@ -48,7 +48,7 @@ namespace Kunio.Game.Presentation.Modern
             };
             for (int step = 0; step < 80 && !stands; step++)
             {
-                if (step == 18) ram[0x59] = 7; // ClassicMatchFlow half-time entry
+                if (step == 18) new ClassicMatchEditor(ram).SetSubscreen(7); // ClassicMatchFlow half-time entry
                 presentation.Step(ram, rom, pads, _ =>
                 {
                     // The first stadium frame can still carry the previous pitch palette.

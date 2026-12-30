@@ -61,6 +61,29 @@ namespace Kunio.Game.Audio
         /// <summary>Apply the console's high-pass 90 Hz, high-pass 440 Hz and low-pass 14 kHz filters (default).</summary>
         public bool OutputFilters { get; set; } = true;
 
+        /// <summary>Copy playback state into an existing synth at the same rate. The destination
+        /// keeps its own DMC reader, which must supply the same sample data for exact continuation.</summary>
+        public void CopyStateFrom(ApuSynth source)
+        {
+            if (source == null) throw new ArgumentNullException(nameof(source));
+            if (_sampleRate != source._sampleRate)
+                throw new ArgumentException("APU sample rates must match.", nameof(source));
+
+            _fraction = source._fraction;
+            _frameCycle = source._frameCycle;
+            _fiveStep = source._fiveStep;
+            _apuCycle = source._apuCycle;
+            QuarterClocks = source.QuarterClocks;
+            HalfClocks = source.HalfClocks;
+            OutputFilters = source.OutputFilters;
+            Pulse1.CopyFrom(source.Pulse1);
+            Pulse2.CopyFrom(source.Pulse2);
+            Triangle.CopyFrom(source.Triangle);
+            Noise.CopyFrom(source.Noise);
+            Dmc.CopyFrom(source.Dmc);
+            _mixer.CopyFrom(source._mixer);
+        }
+
         public void Write(int address, byte value)
         {
             if (address < 0x4000 || address > 0x4017)

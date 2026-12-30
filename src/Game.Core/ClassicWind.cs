@@ -22,71 +22,72 @@ namespace Kunio.Game.Core
 
         public static void Update(Span<byte> ram, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
 
             // B316: level
             int y = 0;
-            ram[0x5FC] = 0;
+            cpu.WindLevel = 0;
             while (true)
             {
                 if (y > 0xFF) throw new InvalidOperationException("Wind level lookup did not terminate.");
-                if (ram[0x5FD] <= Bank04(rom, 0xB48E + y)) break;
-                ram[0x5FC]++;
+                if (cpu.WindStrength <= Bank04(rom, 0xB48E + y)) break;
+                cpu.WindLevel++;
                 y++;
             }
 
             // B32C: direction vector
-            y = (ram[0x5FE] & 0xE0) >> 3;
-            ram[0x2C] = Bank04(rom, 0xB492 + y);
-            ram[0x2D] = Bank04(rom, 0xB493 + y);
-            ram[0x2E] = Bank04(rom, 0xB494 + y);
-            ram[0x2F] = Bank04(rom, 0xB495 + y);
-            ram[0x600] = ram[0x5FF] = ram[0x602] = ram[0x601] = 0;
-            if (ram[0x5FD] != 0)
+            y = (cpu.WindDirection & 0xE0) >> 3;
+            cpu.Scratch[0x2C] = Bank04(rom, 0xB492 + y);
+            cpu.Scratch[0x2D] = Bank04(rom, 0xB493 + y);
+            cpu.Scratch[0x2E] = Bank04(rom, 0xB494 + y);
+            cpu.Scratch[0x2F] = Bank04(rom, 0xB495 + y);
+            cpu.WindXLow = cpu.WindXHigh = cpu.WindYLow = cpu.WindYHigh = 0;
+            if (cpu.WindStrength != 0)
             {
-                ram[0x1C] = ram[0x5FD];
+                cpu.Scratch[0x1C] = cpu.WindStrength;
                 do
                 {
-                    bool bit = (ram[0x1C] & 0x80) != 0;
-                    ram[0x1C] = (byte)(ram[0x1C] << 1);
+                    bool bit = (cpu.Scratch[0x1C] & 0x80) != 0;
+                    cpu.Scratch[0x1C] = (byte)(cpu.Scratch[0x1C] << 1);
                     if (bit)
                     {
-                        Add(ram, 0x600, 0x5FF, ram[0x2C] | ram[0x2D] << 8);
-                        Add(ram, 0x602, 0x601, ram[0x2E] | ram[0x2F] << 8);
+                        cpu.WindX.Add(cpu.Scratch[0x2C] | cpu.Scratch[0x2D] << 8);
+                        cpu.WindY.Add(cpu.Scratch[0x2E] | cpu.Scratch[0x2F] << 8);
                     }
 
-                    Halve(ram, 0x2C, 0x2D);
-                    Halve(ram, 0x2E, 0x2F);
-                } while (ram[0x1C] != 0);
+                    cpu.ScratchWord(0x2C).HalveSigned();
+                    cpu.ScratchWord(0x2E).HalveSigned();
+                } while (cpu.Scratch[0x1C] != 0);
             }
 
             // B396: tornado pull
-            if (ram[0x466] != 0x03) return;
+            if (cpu.WeatherEffect != 0x03) return;
             for (int x = 0; x < 0x0D; x++)
             {
                 int distance = ClassicAiMath.Distance(ram, x, Weather);
                 if (distance >= 0x80) continue;
                 int index = (distance >> 3) & 0x0C;
-                ram[0x1C] = (byte)index;
+                cpu.Scratch[0x1C] = (byte)index;
                 if (x == 0x0C) index += 2;
-                if ((ram[0x486 + x] & 0x80) != 0) index++;
+                if ((cpu.Slot(x).StateFlags & 0x80) != 0) index++;
                 index = (index << 1) & 0xFF;
-                ram[0x2C] = ram[0x2E] = Bank04(rom, 0xB44E + index);
-                ram[0x2D] = ram[0x2F] = Bank04(rom, 0xB44F + index);
+                cpu.Scratch[0x2C] = cpu.Scratch[0x2E] = Bank04(rom, 0xB44E + index);
+                cpu.Scratch[0x2D] = cpu.Scratch[0x2F] = Bank04(rom, 0xB44F + index);
 
-                int side = Compare(ram[0x327 + x], ram[0x314 + x], ram[0x327 + Weather], ram[0x314 + Weather]);
+                int side = Compare(cpu.Slot(x).XHigh, cpu.Slot(x).XLow, cpu.Slot(Weather).XHigh, cpu.Slot(Weather).XLow);
                 if (side != 0)
                 {
-                    if (side > 0) Negate(ram, 0x2C, 0x2D);
-                    Add(ram, 0x3E8 + x, 0x3F6 + x, ram[0x2C] | ram[0x2D] << 8);
+                    if (side > 0) cpu.ScratchWord(0x2C).Negate();
+                    cpu.Slot(x).VelocityXWord.Add(cpu.Scratch[0x2C] | cpu.Scratch[0x2D] << 8);
                 }
 
-                side = Compare(ram[0x360 + x], ram[0x34D + x], ram[0x360 + Weather], ram[0x34D + Weather]);
+                side = Compare(cpu.Slot(x).YHigh, cpu.Slot(x).YLow, cpu.Slot(Weather).YHigh, cpu.Slot(Weather).YLow);
                 if (side != 0)
                 {
-                    if (side > 0) Negate(ram, 0x2E, 0x2F);
-                    Add(ram, 0x404 + x, 0x412 + x, ram[0x2E] | ram[0x2F] << 8);
+                    if (side > 0) cpu.ScratchWord(0x2E).Negate();
+                    cpu.Slot(x).VelocityYWord.Add(cpu.Scratch[0x2E] | cpu.Scratch[0x2F] << 8);
                 }
             }
         }
@@ -96,27 +97,6 @@ namespace Kunio.Game.Core
         {
             if (hi != otherHi) return hi < otherHi ? -1 : 1;
             return lo == otherLo ? 0 : lo < otherLo ? -1 : 1;
-        }
-
-        private static void Add(Span<byte> ram, int lo, int hi, int value)
-        {
-            int v = (ram[lo] | ram[hi] << 8) + value;
-            ram[lo] = (byte)v;
-            ram[hi] = (byte)(v >> 8);
-        }
-
-        private static void Halve(Span<byte> ram, int lo, int hi)
-        {
-            int h = ram[hi];
-            ram[hi] = (byte)((h >> 1) | (h & 0x80));
-            ram[lo] = (byte)((ram[lo] >> 1) | ((h & 1) << 7));
-        }
-
-        private static void Negate(Span<byte> ram, int lo, int hi)
-        {
-            int v = (-(ram[lo] | ram[hi] << 8)) & 0xFFFF;
-            ram[lo] = (byte)v;
-            ram[hi] = (byte)(v >> 8);
         }
 
         private static byte Bank04(ClassicPrgRom rom, int address) =>

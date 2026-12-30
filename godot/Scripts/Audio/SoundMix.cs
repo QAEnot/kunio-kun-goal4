@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using Kunio.Game.Audio;
 using Kunio.Game.Content.Packs;
@@ -8,11 +9,36 @@ namespace Kunio.Client.Audio;
 
 // Keep the original hardware mix at default levels. For a replacement, replay only effect requests
 // on private driver RAM. Filtering APU channels would also let the original song's drums through.
-internal sealed class SoundMix : IDisposable
+internal sealed partial class SoundMix : IDisposable
 {
     private const int RepeatGoal = 1 << 17;
     internal static int Request(byte sound, bool music, byte field, bool goalReplays = false) =>
         int.MinValue | sound | (music ? 256 : 0) | (field << 9) | (goalReplays && sound == 0x0C ? RepeatGoal : 0);
+
+    // The smoke compares driver requests, independent of the field and replay metadata.
+    internal static bool IsRequest(int word) => (word & ~((RepeatGoal << 1) - 1)) == int.MinValue;
+    internal bool UsesCombinedApu => !MatchPaused && !Playing && _music == null;
+
+    // Local queue only. Keep the age separate from ordinary requests and their field metadata.
+    private const int ResumeTag = int.MinValue | (RepeatGoal << 1);
+    private const int MoreEffects = 1 << 16;
+    private const int Independent = 1 << 17;
+    internal static int ResumeEffect(byte sound, byte frames, bool more = false, bool independent = false) =>
+        ResumeTag | (independent ? Independent : 0) | (more ? MoreEffects : 0) | frames << 8 | sound;
+    // Boundary commands identify the single original request and where to
+    // insert the new effect. Its age and ID keep the regular trace layout.
+    private const int OriginalShift = 19, GapShift = 26, ExtraFirst = 1 << 28;
+    private const int BoundaryBits = (127 << OriginalShift) | (3 << GapShift) | ExtraFirst;
+    internal static int ResumeAtRequest(byte extra, byte age, byte original, int gap, bool first)
+    {
+        if (gap is < 0 or > 3) throw new ArgumentOutOfRangeException(nameof(gap));
+        return ResumeEffect(extra, age) | original << OriginalShift | gap << GapShift | (first ? ExtraFirst : 0);
+    }
+    internal static bool IsResumeEffect(int word) =>
+        (word & ~(((Independent << 1) - 1) | BoundaryBits)) == ResumeTag;
+    private readonly List<int> _late = new();
+    internal Action<int, string>? RecoveryDecision { get; set; }
+    internal int ResumedEffects { get; private set; }
 
     // Distinct from raw APU writes and from signed driver requests. Only local frame
     // queues carry these words. No sound controller runs on the render worker.
@@ -47,9 +73,30 @@ internal sealed class SoundMix : IDisposable
             Play(0);
         }
 
+        internal void CopyFrom(Voice source)
+        {
+            source._ram.CopyTo(_ram, 0);
+            source._apu.Registers.CopyTo(_apu.Registers, 0);
+            _synth.CopyStateFrom(source._synth);
+        }
+
         internal void Play(byte sound) => ClassicSoundDriver.Request(_ram, _rom, sound, _apu, _image);
-        // 00:8559 clears $0715 + channel at the end of each stream (effects 4..8).
-        internal bool HasEffect => (_ram[0x719] | _ram[0x71A] | _ram[0x71B] | _ram[0x71C] | _ram[0x71D]) != 0;
+        // Init80B0 marks $0715 + channel at stream start. 00:8559 clears it at the end.
+        private static int EffectChannels(ReadOnlySpan<byte> ram) => new ClassicMatchState(ram).EffectChannels;
+
+        internal bool HasEffect => EffectChannels(_ram) != 0;
+
+        internal bool CanAddIndependently(byte sound)
+        {
+            // Ask the loaded driver which streams a fresh voice would start.
+            Span<byte> probe = stackalloc byte[ClassicMatch.StateSize];
+            probe.Clear();
+            ClassicSoundDriver.Request(probe, _rom, 0, image: _image);
+            ClassicSoundDriver.Request(probe, _rom, sound, image: _image);
+            int requested = EffectChannels(probe);
+            return requested != 0 && (EffectChannels(_ram) & requested) == 0;
+        }
+
         internal void Render(Span<float> samples)
         {
             ClassicSoundDriver.Update(_ram, _rom, _apu, _image);
@@ -57,7 +104,7 @@ internal sealed class SoundMix : IDisposable
         }
     }
 
-    private readonly Voice _effects;
+    private Voice _effects;
     private Voice? _music;
     private readonly Func<Voice> _createVoice;
     private readonly bool _hasExtendedMusic;
@@ -120,9 +167,25 @@ internal sealed class SoundMix : IDisposable
 
     internal void Apply(int word)
     {
+        if (IsResumeEffect(word))
+        {
+            // All members are contiguous in one frame, even after queue compaction.
+            _late.Add(word);
+            if ((word & MoreEffects) != 0) return;
+            string result = Resume();
+            _history?.Clear();
+            if (RecoveryDecision != null)
+                foreach (int request in _late) RecoveryDecision(request, result);
+            _late.Clear();
+            return;
+        }
         if (word >= Replay && word <= Stadium + 3 + (int)StadiumSynth.Reaction.Goal)
         {
-            if (word <= Paused) BackgroundMusic = word == Replay;
+            if (word <= Paused)
+            {
+                BackgroundMusic = word == Replay;
+                _history?.BeginFrame(word is Running or Strike);
+            }
             if (word == Paused)
             {
                 if (!MatchPaused) _effects.Play(0);
@@ -136,6 +199,7 @@ internal sealed class SoundMix : IDisposable
             else Supporters?.React((StadiumSynth.Reaction)(word - Stadium - 3));
             return;
         }
+        _history?.BeforeRequest(_effects, word);
         byte sound = (byte)word;
         if ((word & 256) != 0)
         {
@@ -183,6 +247,56 @@ internal sealed class SoundMix : IDisposable
         if (_music != null || Playing || sound == 0 || MatchPaused && sound == 0x2D) _effects.Play(sound);
     }
 
+    // The hardware mix already follows the corrected registers. Only the independent
+    // effects driver needs to catch up. Discard elapsed samples, including the attack.
+    private string Resume()
+    {
+        if (MatchPaused) return "paused";
+        if (UsesCombinedApu) return "combined";
+        int elapsed = (byte)(_late[0] >> 8);
+        byte original = (byte)((_late[0] >> OriginalShift) & 127);
+        int originalAge = elapsed - ((_late[0] >> GapShift) & 3);
+        Voice? checkpoint = _history?.At(elapsed, original, originalAge);
+        if (original != 0 && checkpoint == null) return "no-request-history";
+        // Separate hits of one ID rely on exact history, including the quiet
+        // interval between them. A folded, evicted or missing frame is ambiguous.
+        if (checkpoint == null && _late.Count == 2 && (byte)_late[0] == (byte)_late[1]) return "no-repeat-history";
+        if ((_late[0] & Independent) != 0)
+        {
+            if (checkpoint == null || !checkpoint.HasEffect) return "no-active-history";
+            if (!checkpoint.CanAddIndependently((byte)_late[0])) return "channel-conflict";
+        }
+        if (checkpoint == null && _effects.HasEffect) return "busy";
+        var voice = checkpoint ?? _createVoice();
+        var pacer = checkpoint == null
+            ? new AudioPacer(ApuPlayer.MixRate, ApuPlayer.NesFrameRate, ApuPlayer.TargetSamples) : null;
+        // Feed one driver in original order. Only it can arbitrate shared channels.
+        int next = 0;
+        for (int age = elapsed; age > 0; age--)
+        {
+            // Replay the original only into the borrowed checkpoint. Preserve
+            // the confirmed order even when both effects compete for a channel.
+            bool boundary = original != 0 && age == originalAge;
+            bool extraFirst = (_late[0] & ExtraFirst) != 0;
+            if (boundary && !extraFirst) voice.Play(original);
+            while (next < _late.Count && (byte)(_late[next] >> 8) == age)
+                voice.Play((byte)_late[next++]);
+            if (boundary && extraFirst) voice.Play(original);
+            // At a verified request boundary the synthesizer can still have an
+            // audible tail after the driver cleared the last channel. Advance
+            // the complete checkpoint to preserve that tail without restarting.
+            if (original == 0 && next == _late.Count && !voice.HasEffect) return "expired";
+            int samples = pacer?.NextFrame(ApuPlayer.TargetSamples) ?? _history!.Samples(age);
+            voice.Render(_buffer.AsSpan(0, samples));
+        }
+        if (original == 0 && !voice.HasEffect) return "expired";
+        // A checkpoint is borrowed until Clear. Never make a ring slot the live voice.
+        if (checkpoint == null) _effects = voice;
+        else _effects.CopyFrom(voice);
+        ResumedEffects++;
+        return checkpoint == null ? "resumed" : "restored";
+    }
+
     internal void Render(Span<float> output)
     {
         if (MatchPaused)
@@ -213,11 +327,13 @@ internal sealed class SoundMix : IDisposable
         }
         if (!Playing && _music == null)
         {
+            _history?.Clear();
             // The first field frame can return to the combined hardware mix during the fade up.
             // That buffer also contains effects, so always use its unmodified preference.
             if (_musicGain != 1) for (int i = 0; i < output.Length; i++) output[i] *= _musicGain;
             return;
         }
+        _history?.Capture(_effects, output.Length);
         _effects.Render(output);
         for (int i = 0; i < output.Length; i++) output[i] *= _effectsGain;
         if (_online != null)
@@ -252,6 +368,7 @@ internal sealed class SoundMix : IDisposable
 
     public void Dispose()
     {
+        _history?.Clear();
         _nsf?.Dispose();
         _nsf = null;
         _online?.Dispose();

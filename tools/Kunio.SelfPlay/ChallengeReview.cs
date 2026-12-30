@@ -115,9 +115,7 @@ internal sealed class ChallengeReview
         review.Write(content, tape, first, second, outputDir);
     }
 
-    private static bool Open(ReadOnlySpan<byte> ram) => ram[0x58] == 0 && ram[0x59] == 2 && ram[0x5C] == 0;
-    private static int X(ReadOnlySpan<byte> ram) => ram[0x314] | ram[0x327] << 8;
-    private static int Owner(ReadOnlySpan<byte> ram) => (ram[0x492] & 64) != 0 && ram[0x4D6] < 12 ? ram[0x4D6] : -1;
+    private static bool Open(ClassicMatchState state) => state.OnField && state.Flags == 0;
 
     private void Simulate(ClassicPrgRom rom, Archive tape, MatchConfig first, MatchConfig second)
     {
@@ -164,11 +162,12 @@ internal sealed class ChallengeReview
             if (paused) { Array.Clear(suggested); _paused++; }
             else coach.Play(ram, match.Humans!, suggested);
             var input = tape.Pads.AsSpan(offset, HumanControl.Humans);
-            bool live = !paused && Open(ram);
-            int x = X(ram), move = ram[0x459] & 127;
+            var before = new ClassicMatchState(ram);
+            bool live = !paused && Open(before);
+            int x = before.Fields.Player(0).X, move = before.Movement(0) & 127;
             Decision? d = null;
             // Keep the frame immediately before the input. Omit menus and pause/countdown repeats.
-            if (!paused && ram[0x58] == 0 && ram[0x59] is 1 or 2 or 3 or 6 && (ram[0x320] | ram[0x333]) != 0)
+            if (!paused && before.Screen == 0 && before.Subscreen is 1 or 2 or 3 or 6 && before.Fields.Ball.X != 0)
             {
                 var frame = Fixture.Frame(ram);
                 if (live) d = new Decision(match.Steps + 1, _frames.Count, frame[1], frame[0], frame[4], input[0], suggested[0],
@@ -179,7 +178,7 @@ internal sealed class ChallengeReview
             prevCoach = suggested[0];
             match.Step(input);
             if (paused || match.Pause != 0) continue;
-            if (d != null) Measure(d, x, move, match.Ram, facts);
+            if (d != null) Measure(d, x, move, new ClassicMatchState(match.Ram), facts);
             else { _pass = null; _loose = null; }
         }
         if (!resumed || !match.Over || _frames.Count == 0 ||
@@ -187,7 +186,7 @@ internal sealed class ChallengeReview
             throw new InvalidDataException("Challenge failed full-match hash verification. Check the content pack and simulation.");
     }
 
-    private void Measure(Decision d, int x, int move, ReadOnlySpan<byte> after, List<MatchFact> facts)
+    private void Measure(Decision d, int x, int move, ClassicMatchState after, List<MatchFact> facts)
     {
         _all.Add(d);
         (d.Owner == 0 ? _carrying : _without).Add(d);
@@ -218,9 +217,10 @@ internal sealed class ChallengeReview
         }
 
         if (!Open(after)) { _pass = null; _loose = null; return; }
-        if (X(after) > x) _advanced++;
-        if (X(after) < x) _retreated++;
-        int next = after[0x459] & 127, owner = Owner(after);
+        int nextX = after.Fields.Player(0).X;
+        if (nextX > x) _advanced++;
+        if (nextX < x) _retreated++;
+        int next = after.Movement(0) & 127, owner = after.Fields.Carrier;
         if (next != move)
         {
             string? action = next switch

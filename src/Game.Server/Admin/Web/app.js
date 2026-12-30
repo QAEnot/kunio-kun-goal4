@@ -336,11 +336,11 @@
   const FIELDS = [
     ["mode", ["minibattle", "penaltyTournament", "penaltyTraining"]], ["winTarget", 1, 99, 1], ["goalReplays", "bool"],
     ["replaySeconds", [2, 3, 4, 5, 0]], ["replaySlowdown", 1, 4, 1], ["halfSeconds", 60, 600, 60], ["overtime", "bool"],
-    ["overtimeSeconds", 30, 600, 30], ["penalties", "bool"], ["botSpeed", ["normal", "medium", "hard", "prime"]], ["humidity", 0, 100, 20],
+    ["overtimeSeconds", 30, 600, 30], ["penalties", "bool"], ["botSpeed", ["normal", "medium", "hard", "r5", "prime"]], ["humidity", 0, 100, 20],
     ["rain", 0, 4, 1], ["wind", 0, 4, 1], ["surface", ["grass", "ground", "sand"]], ["lightning", 0, 3, 1], ["tornado", 0, 3, 1],
     ["autoban", "bool"], ["autobanCount", 0, 10, 1], ["captainMayMoveHumans", "bool"], ["allowSameTeam", "bool"],
     ["view", ["classic", "wide", "fill"]], ["shots", ["original", "hack"]], ["skills", ["original", "hack"]],
-    ["simulationFps", [20, 30, 60]],
+    ["simulationFps", [20, 30]],
   ];
   let settingsTouched = false;
 
@@ -354,7 +354,8 @@
       if (Array.isArray(a)) {
         input = el("select");
         for (const v of a) {
-          const label = name === "replaySeconds" && v === 0 ? t("opt.lastShot") : typeof v === "number" ? String(v) : t("opt." + v);
+          const label = name === "simulationFps" ? t("speed." + v) :
+            name === "replaySeconds" && v === 0 ? t("opt.lastShot") : typeof v === "number" ? String(v) : t("opt." + v);
           const o = el("option", label);
           o.value = v;
           input.append(o);
@@ -378,6 +379,17 @@
     for (const [name, a] of FIELDS) {
       const input = $("set-" + name), value = room.settings[name];
       if (!input) continue;
+      if (name === "simulationFps") {
+        // A server configured for a compatibility run may still report 60.
+        // Preserve it on unrelated edits without making it a selectable speed.
+        const current = input.querySelector("option[disabled]");
+        if (value === 60 && !current) {
+          const legacy = el("option", t("speed.60"));
+          legacy.value = 60;
+          legacy.hidden = legacy.disabled = true;
+          input.append(legacy);
+        } else if (value !== 60 && current) current.remove();
+      }
       if (a === "bool") input.checked = !!value; else input.value = String(value);
     }
     const why = refused("settings", last.status);

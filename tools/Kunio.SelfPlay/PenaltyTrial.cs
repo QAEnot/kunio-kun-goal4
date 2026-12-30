@@ -327,10 +327,7 @@ window.onhashchange=openHash;openHash();
             lineup0: Sheet(0, left), lineup1: Sheet(1, right), goalReplays: false);
     }
 
-    private static int X(ReadOnlySpan<byte> ram, int o) => ram[0x314 + o] | ram[0x327 + o] << 8;
-    private static int Y(ReadOnlySpan<byte> ram, int o) => ram[0x34D + o] | ram[0x360 + o] << 8;
-    private static int Z(ReadOnlySpan<byte> ram, int o) => Math.Max(0, (int)(short)(ram[0x386 + o] | ram[0x399 + o] << 8));
-    private static int Score(ReadOnlySpan<byte> r, int s) => (r[0x52E + s] >> 4) * 10 + (r[0x52E + s] & 15);
+    private static int Height(ClassicFieldObject obj) => Math.Max(0, (int)(short)obj.Z);
 
     private static Game Play(ClassicPrgRom rom, int left, int right, ushort seed, int mask, Tape? tape = null)
     {
@@ -352,50 +349,58 @@ window.onhashchange=openHash;openHash();
         while (!match.Over)
         {
             if (++step > 50000) throw new InvalidOperationException($"Series {left}/{right}, seed {seed}, mask {mask} stalled after {kicks.Count} attempts");
-            var r = match.Ram;
+            var before = new ClassicMatchState(match.Ram);
             Array.Clear(pads);
             for (int side = 0; side < 2; side++)
-                controllers[side].Play(r, match.Humans!, bots[side], pads, (r[0x57] & 0x20) != 0);
-            if (r[0x59] > 2 && step % 8 == 0) Array.Fill(pads, (byte)0x80);
-            bool playing = r[0x59] is 1 or 2 && (r[0x57] & 0x20) != 0;
+                controllers[side].Play(match.Ram, match.Humans!, bots[side], pads, before.Shootout);
+            if (before.Subscreen > 2 && step % 8 == 0) Array.Fill(pads, (byte)0x80);
+            bool playing = before.Subscreen is 1 or 2 && before.Shootout;
             int objK = current?.Kicker ?? 0;
             int keeper = 10 + (1 - (objK & 1));
-            int x = X(r, keeper), y = Y(r, keeper), z = Z(r, keeper);
+            var keeperBefore = before.Fields.Player(keeper);
+            int x = keeperBefore.X, y = keeperBefore.Y, z = Height(keeperBefore);
             if (playing && current != null)
             {
                 // After a foul the ball can already be live on screen 1.
                 // C57D starts routing input when the fade has finished.
-                if (current.Live < 0 && (r[0x59] == 2 || (r[0x5B2] >= 0x80 && (r[0x5C] & 0x20) != 0)))
+                if (current.Live < 0 && (before.Subscreen == 2 || (before.FadeFlags >= 0x80 && (before.Flags & 0x20) != 0)))
                 {
                     current.Live = step;
                     current.FirstPad = pads[keeper];
                 }
-                if (current.Pickup < 0 && (r[0x492] & 0x40) != 0 && r[0x4D6] == objK) current.Pickup = step;
+                if (current.Pickup < 0 && before.Held && before.LastOwner == objK) current.Pickup = step;
                 if (current.Shot < 0)
                 {
-                    current.MaxHeight = Math.Max(current.MaxHeight, Z(r, objK));
-                    current.MaxShift = Math.Max(current.MaxShift, Math.Abs(Y(r, objK) - 193));
+                    var kicker = before.Fields.Player(objK);
+                    current.MaxHeight = Math.Max(current.MaxHeight, Height(kicker));
+                    current.MaxShift = Math.Max(current.MaxShift, Math.Abs(kicker.Y - 193));
                 }
                 if (pads[keeper] != 0) current.Actions++;
             }
             tape?.Pads.AddRange(pads);
             match.Step(pads);
+            var after = new ClassicMatchState(match.Ram);
+            var ball = after.Fields.Ball;
+            var keeperAfter = after.Fields.Player(keeper);
             if (playing && current != null)
             {
-                var after = match.Ram;
-                int dx = X(after, keeper) - x;
-                if (current.Live >= 0 && current.FirstMove < 0 && (dx != 0 || Y(after, keeper) != y || Z(after, keeper) != z))
+                int dx = keeperAfter.X - x;
+                if (current.Live >= 0 && current.FirstMove < 0 && (dx != 0 || keeperAfter.Y != y || Height(keeperAfter) != z))
                 {
                     current.FirstMove = step - current.Live;
                     current.FirstX = Math.Sign(dx);
                 }
                 if (current.FirstX * dx < 0 && current.Shot < 0) current.Switched = true;
-                int action = after[0x459 + keeper] & 127;
+                int action = after.Movement(keeper) & 127;
                 current.Dive |= action is 0x3E or 0x3F;
                 current.Jump |= action == 0x52;
-                tape?.Frames.Add([step, kicks.Count - 1, X(after, objK), Y(after, objK), Z(after, objK),
-                    X(after, keeper), Y(after, keeper), Z(after, keeper), X(after, 12), Y(after, 12), Z(after, 12),
-                    pads[objK], pads[keeper], Score(after, 0), Score(after, 1)]);
+                if (tape != null)
+                {
+                    var kicker = after.Fields.Player(objK);
+                    tape.Frames.Add([step, kicks.Count - 1, kicker.X, kicker.Y, Height(kicker),
+                        keeperAfter.X, keeperAfter.Y, Height(keeperAfter), ball.X, ball.Y, Height(ball),
+                        pads[objK], pads[keeper], after.Scoreboard.Goals(0), after.Scoreboard.Goals(1)]);
+                }
             }
             foreach (var fact in match.Facts)
             {
@@ -409,9 +414,9 @@ window.onhashchange=openHash;openHash();
                     if (fact.Action == MatchAction.Shot && current.Shot < 0)
                     {
                         current.Shot = step;
-                        current.ShotY = Y(match.Ram, 12);
-                        current.ShotZ = Z(match.Ram, 12);
-                        current.KeeperDepth = 912 - X(match.Ram, keeper);
+                        current.ShotY = ball.Y;
+                        current.ShotZ = Height(ball);
+                        current.KeeperDepth = 912 - keeperAfter.X;
                     }
                     if (fact.Action == MatchAction.Goal) current.Goal = true;
                     if (fact.Action == MatchAction.Contact && fact.Player == keeper)
@@ -422,9 +427,10 @@ window.onhashchange=openHash;openHash();
                 }
             }
         }
+        var board = new ClassicScoreboard(match.Ram);
         for (int side = 0; side < 2; side++)
-            if (Score(match.Ram, side) != kicks.Count(k => k.Goal && k.Side == side))
+            if (board.Goals(side) != kicks.Count(k => k.Goal && k.Side == side))
                 throw new InvalidDataException("Penalty events disagree with the scoreboard.");
-        return new Game(left, right, seed, mask, step, match.Hash().ToString("X16"), Score(match.Ram, 0), Score(match.Ram, 1), kicks);
+        return new Game(left, right, seed, mask, step, match.Hash().ToString("X16"), board.Goals(0), board.Goals(1), kicks);
     }
 }

@@ -14,6 +14,55 @@ public sealed class SeriesTests
         s.FinishGame(winner);
     }
 
+    [Theory]
+    [InlineData(Series.DefaultHostInterval, "00110011")]
+    [InlineData(0, "00000000")]
+    [InlineData(1, "01010101")]
+    [InlineData(3, "00011100")]
+    public void HostingCountsFinishedGamesIncludingDraws(int interval, string hosts)
+    {
+        var series = new Series(17);
+        for (int i = 0; i < hosts.Length; i++)
+        {
+            series.SetWins(1, 5);
+            series.SetUsed(0, 3, true);
+            int next = hosts[i] - '0';
+            Assert.Equal(next, Series.HostForNextGame(series.Games, interval));
+            series = Series.Read(series.ToBytes());
+            Assert.Equal(next, Series.HostForNextGame(series.Games, interval));
+            Play(series, 1, 3, i % 3 - 1);
+        }
+        Assert.Equal(0, Series.HostForNextGame(new Series(18).Games, interval));
+    }
+
+    [Fact]
+    public void HostingAcceptsTheMaximumAndRejectsBadIntervals()
+    {
+        Assert.Equal(1, Series.HostForNextGame(99, Series.MaxHostInterval));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Series.HostForNextGame(0, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Series.HostForNextGame(0, 100));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Series.HostForNextGame(-1, 2));
+    }
+
+    [Fact]
+    public void EditsKeepBansAndOnlyFinishedMatchesIncreaseTheCount()
+    {
+        var series = new Series(17, allowSameTeam: true);
+        series.DrawBans(4);
+        var bans = Bans(series);
+        int look = Enumerable.Range(0, MatchConfig.TeamCount).First(t => !series.IsBanned(t));
+        series.SetWins(0, 2);
+        series.SetWins(1, 1);
+        series.SetUsed(0, look, true);
+        Assert.True(series.CanPick(0, look));
+        Assert.False(series.IsUsed(1, look));
+        Assert.Equal(0, series.Games);
+        Play(series, look, look, 1);
+        Assert.Equal((2, 2, 1), (series.Wins(0), series.Wins(1), series.Games));
+        Assert.Equal(bans, Bans(series));
+        Assert.All(bans, team => Assert.False(series.CanPick(0, team)));
+    }
+
     [Fact]
     public void ScoreCountsWinsWithoutALimitOfGames()
     {

@@ -5,6 +5,7 @@ using System.Linq;
 using Kunio.Game.Content.Statistics;
 using Godot;
 using Kunio.Client.Boot;
+using Kunio.Client.Loop;
 using Kunio.Game.Net.Authentication;
 using Kunio.Game.Net.Client;
 using Kunio.Game.Net.Messages;
@@ -72,6 +73,10 @@ public static partial class NetSession
         var prg = KunioSession.Prg ?? throw new InvalidOperationException("No game data loaded.");
         byte[] hash = Convert.FromHexString(GameplayHashText);
         var settings = new Kunio.Client.Settings.SettingsStore().Load();
+        // The compatibility smoke starts a legacy room directly. The ordinary
+        // 20/30 Hz smoke still drives the host's speed selector.
+        if (SmokeSeconds > 0 && System.Environment.GetEnvironmentVariable("KUNIO_SMOKE_MATCH_FPS") == "60")
+            settings.SimulationFps = 60;
         var text = Kunio.Client.Settings.ClientText.For(settings);
         var registry = KunioSession.Content?.Teams;
         var teams = registry?.Entries;
@@ -88,6 +93,7 @@ public static partial class NetSession
             RoomName = roomName,
             CareerRom = prg,
             CareerPath = relay || debug || SmokeSeconds > 0 ? null : ProjectSettings.GlobalizePath("user://network-career.bin"),
+            EarlierReports = stats != null ? (series, games) => ReviewEntry.EarlierReports(stats, series, games) : null,
             Referee = stats != null && registry != null ? (start, names, series) =>
                 new Kunio.Game.Content.Statistics.MatchReferee(stats, registry, text, start.Config, start.ModTeams, names,
                     series, start.Series.Games + 1, start.Squad != null) : null,
@@ -100,9 +106,9 @@ public static partial class NetSession
                 ? (config, seed, mod0, mod1) => ClassicNetMatch.Create(prg, config, seed, content.Teams.MatchRecords(config, prg, mod0, mod1))
                 : null,
             // The host's settings initialize the room's shot, skill and speed rules.
-            Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, viewRule: (Kunio.Game.Core.ClassicViewRule)settings.Screen, shotRule: settings.ShotRule, skillRule: settings.SkillRule, goalReplays: settings.GoalReplays,
+            Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, allowSameTeam: true, viewRule: (Kunio.Game.Core.ClassicViewRule)settings.Screen, shotRule: settings.ShotRule, skillRule: settings.SkillRule, goalReplays: settings.GoalReplays,
                 replaySeconds: settings.ReplaySeconds, replaySlowdown: settings.ReplaySlowdown, simulationFps: settings.SimulationFps),
-            KitTable = KunioSession.SpriteImage is { } image ? Kunio.Game.Net.Lobbies.KitTable.From(image) : null,   // E20.k: T358's kit table
+            KitTable = KunioSession.SpriteImage is { } image ? Kunio.Game.Net.Lobbies.KitTable.From(image) : Kunio.Game.Net.Lobbies.KitTable.ByIndex,   // E20.k: T358's kit table
             UpdateRate = ServerOptions.ListenUpdateRate,                        // E30.q: the packages come later (PrepareOwnUpdates)
         };
     }
@@ -281,7 +287,12 @@ public static partial class NetSession
                 return tap;
             }, token, role, Platform);
         var reports = new ReportReceiver();
-        client.MatchStarted += _ => { if (ReferenceEquals(client, Client)) CurrentReport = false; };
+        client.MatchStarted += _ =>
+        {
+            if (!ReferenceEquals(client, Client)) return;
+            CurrentReport = false;
+            if (client.LastStart?.Series.Games == 0) Reports.Clear();
+        };
         client.Log += line => AddLog($"{name}: {line}");
         client.Other += m =>                                                    // E7.w: the server's mods
         {
@@ -293,7 +304,10 @@ public static partial class NetSession
             {
                 if (Reports.Count > 0 && Reports[0].Report.SeriesId != review.Report.SeriesId) Reports.Clear();
                 if (Reports.All(e => e.Report.MatchId != review.Report.MatchId))
-                    Reports.Insert(0, new ReviewEntry(review));
+                {
+                    Reports.Add(new ReviewEntry(review));
+                    Reports.Sort((a, b) => b.Report.Game.CompareTo(a.Report.Game));
+                }
                 CurrentReport = true;
             }
             else if (m is ModChunk chunk && ReferenceEquals(client, s_downloadClient)) OnChunk(client, chunk);
@@ -339,22 +353,28 @@ public static partial class NetSession
 
     /// <summary>Ticks every client of this process with <paramref name="pad"/> for the own one (extras: the pilots' none), drains the
     /// host's log and steps the pilots.</summary>
-    public static void Tick(byte pad, Func<int, byte>? sample = null)
+    public static void Tick(byte pad, Func<int, byte>? sample = null) => Tick(pad, sample, null);
+
+    internal static void Tick(byte pad, Func<int, byte>? sample, CallbackProfile? timing)
     {
         if (sample == null) Client?.Tick(pad);
         else Client?.Tick(sample);
+        timing?.Mark(CallbackProfile.Phase.Client);
         for (int i = 0; i < Extra.Count; i++) Extra[i].Tick(SmokePad(i + 1));
+        timing?.Mark(CallbackProfile.Phase.Extras);
         TickBots();
         for (int i = 0; i < Pilots.Count; i++)
             if (i != 0 || !NetSmoke.HoldsOwnPilot) Pilots[i].Step();          // E20.n: the host's pilot acts in the Room only
         while (Host != null && Host.TryTakeLog(out string line)) AddLog("host: " + line);
+        timing?.Mark(CallbackProfile.Phase.Bots);
     }
 
     /// <summary>A changing pad for the smoke's clients (directions and A/B, never Start or Select).</summary>
     public static byte SmokePad(int client)
     {
         long t = Now / 400 + client * 7;
-        return (byte)(new byte[] { 0x01, 0x02, 0x08, 0x04, 0x81, 0x42, 0x00, 0x09 }[t % 8]);
+        ReadOnlySpan<byte> pads = [0x01, 0x02, 0x08, 0x04, 0x81, 0x42, 0x00, 0x09];
+        return pads[(int)(t % pads.Length)];
     }
 
     public static void AddLog(string line)

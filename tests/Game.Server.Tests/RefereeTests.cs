@@ -381,6 +381,30 @@ public sealed class RefereeTests : IDisposable
     }
 
     [Fact]
+    public void SnapshotTailAndStaleOrSentinelOwnerDoNotCountAsPossession()
+    {
+        var referee = Start();
+        _ram[0x52E] = 0x12;
+        _ram[0x530] = 0xFE;
+        _ram[0x4D6] = 0;
+        var snapshot = _ram.Concat(new byte[] { 0xFF, 0xFF }).ToArray();
+        referee.Record(snapshot, _humans, []);
+        snapshot[0x492] = 0x40;
+        snapshot[0x4D6] = 0xFF;
+        referee.Record(snapshot, _humans, []);
+        snapshot[0x4D6] = 0;
+        snapshot[0x5E6] = 0;
+        referee.Record(snapshot, _humans, []);
+
+        var report = Finish();
+        var left = report.GetProperty("teams")[0];
+        Assert.Equal(12, N(left, "score"));
+        Assert.Equal(2, N(left, "formation"));
+        Assert.Equal(1, N(Stats(report, 0), "possessionFrames"));
+        Assert.Equal(0, N(Stats(report, 1), "possessionFrames"));
+    }
+
+    [Fact]
     public void ClassicPadsFollowSelectAndShotsKeepTheirOriginalKicker()
     {
         var referee = Start();
@@ -527,15 +551,33 @@ public sealed class RefereeTests : IDisposable
         var referee = Start(config, rom);
         var m = observed.Match;
         m.Facts = [];
-        byte[] pads = new byte[12];
+        // Generate host inputs once, independently of the observer. Both matches
+        // consume the same commands and the same twelve controller bytes.
+        var host = plain.Match;
+        var bots = new BotPads(config, host.Teams!, host.Ram);
+        byte[] pads = new byte[HumanControl.Humans];
+        int breaks = 0;
         for (int step = 0; !m.Over && step < 12000; step++)
         {
+            if (plain.HeldBreak)
+            {
+                breaks++;
+                var end = MatchCommands.EndBreak(bots.Break(config, host.Ram));
+                plain.Apply(end);
+                observed.Apply(end);
+                Assert.Equal(plain.Hash(), observed.Hash());
+                bots = new BotPads(config, host.Teams!, host.Ram);
+            }
+            Array.Clear(pads);
+            bots.Play(host.Rules!, host.Ram, host.Humans!, pads, host.Pause != 0);
             observed.Step(pads);
             plain.Step(pads);
             referee.Record(m.Ram, m.Humans, m.Facts);
             Assert.Equal(plain.Hash(), observed.Hash());
         }
         Assert.True(m.Over);
+        Assert.True(host.Over);
+        Assert.Equal(mode == MatchMode.Minibattle ? 1 : 0, breaks);
         var report = Finish();
         var teams = report.GetProperty("teams");
         Assert.All(report.GetProperty("rows").EnumerateArray(), row => Assert.Equal(0, N(row.GetProperty("participant"), "human")));

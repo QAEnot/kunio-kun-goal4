@@ -1,3 +1,4 @@
+using Kunio.Game.Core;
 using System;
 using Kunio.Game.Core.Flow;
 
@@ -22,22 +23,23 @@ namespace Kunio.Game.Presentation.Modern
         {
             if (byObject.Length < HumanControl.LastObject + 1) throw new ArgumentException("Twelve entries are required.", nameof(byObject));
             byObject.Slice(0, HumanControl.LastObject + 1).Clear();
+            var image = new ClassicMatchState(ram);
             if (humans != null)
             {
                 // In a shootout a captain can temporarily keep goal. The RAM slots point at the
                 // current kicker and keeper while HumanControl retains their normal positions.
-                if (rules is { JapanCareer: false } && (ram[0x57] & 0x20) != 0)
+                if (rules is { JapanCareer: false } && image.Shootout)
                 {
                     for (int pad = 0; pad < 2; pad++)
                     {
-                        int obj = ram[0x568 + pad];
+                        int obj = image.AssignedObject(pad);
                         if (obj <= HumanControl.LastObject) byObject[obj] = Number(obj, rules, 0);
                     }
                     return;
                 }
                 for (int h = 1; h <= HumanControl.Humans; h++)
                 {
-                    if (humans.IsPrimePad(h)) continue;
+                    if (humans.IsBotPad(h)) continue;
                     byte obj = humans.Object(h);
                     if (obj <= HumanControl.LastObject) byObject[obj] = Number(obj, rules, h);
                 }
@@ -47,7 +49,7 @@ namespace Kunio.Game.Presentation.Modern
 
             for (int pad = 0; pad < padHumans.Length && pad < 4; pad++)
             {
-                int obj = ram[0x568 + pad];
+                int obj = image.AssignedObject(pad);
                 if (obj <= HumanControl.LastObject && padHumans[pad] != 0) byObject[obj] = Number(obj, rules, padHumans[pad]);
             }
         }

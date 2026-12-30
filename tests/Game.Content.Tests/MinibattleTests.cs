@@ -14,6 +14,86 @@ public sealed class MinibattleTests
             [new(0, 0, "a", "Alpha", 0, 1, new()), new(1, 1, "b", "Beta", 0, 0, new())], players);
 
     [Fact]
+    public void EarlierReportsFilterAbortedDuplicateAndUnrelatedFixtures()
+    {
+        string root = Directory.CreateTempSubdirectory().FullName;
+        var series = Guid.NewGuid();
+        void Write(int number, string status = "finished", Guid? other = null)
+        {
+            var report = Game(number) with
+            {
+                SeriesId = (other ?? series).ToString("N"), MatchId = Guid.NewGuid().ToString("N"), Status = status
+            };
+            string folder = Directory.CreateDirectory(Path.Combine(root, report.SeriesId, "20261229-100000-" + report.MatchId)).FullName;
+            File.WriteAllText(Path.Combine(folder, "summary.json"), JsonSerializer.Serialize(report, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+            File.WriteAllText(Path.Combine(folder, "events.jsonl"), "");
+        }
+        try
+        {
+            Write(2);
+            Write(1, "aborted");
+            Write(1);
+            Write(2, other: Guid.NewGuid());
+            Write(3);
+            Write(3);
+            Write(4, "aborted");
+            Write(5);
+            var games = ReviewEntry.EarlierReports(root, series, 4).Select(item => MatchReview.Decode(item.Bytes)!.Report.Game);
+            Assert.Equal(new[] { 1, 2 }, games);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void LocalSummaryCountsLogicalSidesAndExcludesShootoutKicks()
+    {
+        var first = Game(1);
+        first = first with { Teams = [first.Teams[0] with { Score = 2 }, first.Teams[1] with { Score = 1 }] };
+        var draw = Game(2) with
+        {
+            Teams = [first.Teams[1] with { Side = 0, Score = 3 }, first.Teams[0] with { Side = 1, Score = 3 }]
+        };
+        var kicks = Game(3) with
+        {
+            Shootout = true,
+            Teams = [
+                first.Teams[0] with { Score = 5, Stats = JsonSerializer.Deserialize<Counters>("""{"Goals":1,"PenaltyMode":{"Goals":4}}""")! },
+                first.Teams[1] with { Score = 6, Stats = JsonSerializer.Deserialize<Counters>("""{"Goals":1,"PenaltyMode":{"Goals":5}}""")! }]
+        };
+        var summary = new MinibattleSummary(3, "series", "match3",
+            [kicks, draw, first, first, first with { SeriesId = "other", MatchId = "old" },
+                draw with { Status = "aborted", MatchId = "early" }, draw with { Mode = "career", MatchId = "career" }]);
+        Assert.True(summary.Complete);
+        Assert.Equal(new MinibattleSummary.Pair(6, 5), summary.Goals);
+        Assert.Equal(new MinibattleSummary.Pair(3, 2), summary.Away);
+        Assert.Equal(new MinibattleSummary.Pair(5, 6), summary.Last);
+        Assert.True(summary.LastShootout);
+        var score = new Kunio.Game.Core.Flow.Series(7);
+        score.SetWins(0, 1);
+        score.SetWins(1, 1);
+        Assert.False(summary.Edited(score));
+        score.SetWins(0, 2);
+        Assert.True(summary.Edited(score));
+    }
+
+    [Fact]
+    public void GapsDoNotInventTotalsOrUseThePreviousSeries()
+    {
+        var missing = new MinibattleSummary(2, "series", "match2", [Game(2)]);
+        Assert.False(missing.Complete);
+        Assert.Null(missing.Goals);
+        Assert.Null(missing.Away);
+        Assert.Equal(new MinibattleSummary.Pair(1, 0), missing.Last);
+        Assert.Null(new MinibattleSummary(2, "series", "match2", [Game(1)]).Last);
+        Assert.Null(new MinibattleSummary(1, "other", "match1", [Game(1)]).Last);
+        Assert.Null(new MinibattleSummary(1, "series", "new", [Game(1)]).Last);
+        Assert.False(new MinibattleSummary(2, "series", "match2", [Game(1), Game(1) with { MatchId = "extra" }, Game(2)]).Complete);
+        var empty = new MinibattleSummary(0, null, null, [Game(1)]);
+        Assert.Null(empty.Last);
+        Assert.Equal(new MinibattleSummary.Pair(0, 0), empty.Goals);
+    }
+
+    [Fact]
     public void RoomPageUsesOnlyThisSeriesCountsAppearancesAndFlagsGaps()
     {
         string root = Directory.CreateTempSubdirectory("kunio-series-").FullName;

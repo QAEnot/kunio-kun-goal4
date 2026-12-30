@@ -38,6 +38,9 @@ namespace Kunio.Game.Net.Server
         /// -1 classic). Null: <see cref="MatchFactory"/> (mod teams play their look).</summary>
         public Func<MatchConfig, ushort, int, int, INetMatch>? TeamMatchFactory { get; set; }
 
+        /// <summary>Finished reports a peer missed before joining the current series, ordered by game.</summary>
+        public Func<Guid, int, IEnumerable<(int Game, byte[] Bytes)>>? EarlierReports { get; set; }
+
         /// <summary>Local host option. The names are indexed by match human number, 0 being the AI.</summary>
         public Func<Messages.Start, string[], Guid, Core.IMatchObserver>? Referee { get; set; }
 

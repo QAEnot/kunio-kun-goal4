@@ -139,5 +139,23 @@ namespace Kunio.Game.Audio
         }
 
         public int Output => Level;
+
+        internal void CopyFrom(ApuDmc source)
+        {
+            IrqEnabled = source.IrqEnabled;
+            Loop = source.Loop;
+            Rate = source.Rate;
+            Timer = source.Timer;
+            Level = source.Level;
+            SampleAddress = source.SampleAddress;
+            SampleLength = source.SampleLength;
+            CurrentAddress = source.CurrentAddress;
+            BytesRemaining = source.BytesRemaining;
+            Irq = source.Irq;
+            Buffer = source.Buffer;
+            ShiftRegister = source.ShiftRegister;
+            BitsRemaining = source.BitsRemaining;
+            Silence = source.Silence;
+        }
     }
 }

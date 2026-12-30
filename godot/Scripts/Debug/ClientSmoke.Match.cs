@@ -1,3 +1,4 @@
+using Kunio.Game.Core;
 using System;
 using System.IO;
 using System.Linq;
@@ -42,17 +43,18 @@ internal sealed partial class ClientSmoke
             Tap(PadBits.A);                                                     // ends the editor and moves on to bot speed
             bool own = !s.HalfRow.Editing && s.Minutes == 9 && s.Focused == s.BotRow;
             Tap(PadBits.Left);
-            if (s.ToConfig().BotSpeed != BotSpeed.R5 || s.BotRow == null || s.BotRow.Values[s.BotRow.Selected] != "R5")
-                throw new InvalidOperationException("R5 bot setting or localization.");
-            view.Redraw();
-            if (shots != null) view.SavePng(Path.Combine(shots, "e28g-r5.png"));
-            Tap(PadBits.Left);
-            if (s.ToConfig().BotSpeed != Kunio.Game.Core.Flow.BotSpeed.Prime || s.BotRow.X < 8 ||
+            if (s.ToConfig().BotSpeed != BotSpeed.Prime || s.BotRow == null ||
+                s.BotRow.X < (s.BotRow.MarkerAbove ? 0 : 8) ||
                 s.BotRow.X + s.BotRow.Width > Kunio.Client.Ui.UiCanvas.DefaultWidth)
                 throw new InvalidOperationException("Prime bot setting or row bounds.");
             view.Redraw();
             if (shots != null) view.SavePng(Path.Combine(shots, "e46k-prime.png"));
-            Taps(PadBits.Right, 3);                                             // Prime -> R5 -> Normal -> Medium
+            Tap(PadBits.Left);
+            if (s.ToConfig().BotSpeed != BotSpeed.R5 || s.BotRow.Values[s.BotRow.Selected] != "R5")
+                throw new InvalidOperationException("R5 bot setting or localization.");
+            view.Redraw();
+            if (shots != null) view.SavePng(Path.Combine(shots, "e28g-r5.png"));
+            Taps(PadBits.Right, 3);                                             // R5 -> Prime -> Normal -> Medium
             Tap(PadBits.Down); Taps(PadBits.Right, 2);
             Tap(PadBits.Start);
             var c = Kunio.Client.Ui.Screens.MatchSettingsView.NextMatch;
@@ -65,10 +67,32 @@ internal sealed partial class ClientSmoke
             back &= rowBack;
             if (!start || !one || !fits || !editing || !own || !config || !back)
                 throw new InvalidOperationException($"match settings: start={start} one={one} fits={fits} editing={editing} own={own} config={config} back={back}");
+            BotLevelSmoke();
             DuelSettingsSmoke(s.Text);
             GD.Print("KUNIO SMOKE MATCH SETTINGS ok");
         }
         finally { _host.RemoveChild(view); view.QueueFree(); }
+    }
+
+    private static void BotLevelSmoke()
+    {
+        BotSpeed[] levels = [BotSpeed.Normal, BotSpeed.Medium, BotSpeed.Hard, BotSpeed.R5, BotSpeed.Prime];
+        byte[] codes = [1, 2, 3, 5, 4];
+        var ru = Kunio.Game.Content.Text.Strings.Create("ru");
+        string[] labels = ["Обычные", "Средние", "Сложные", "R5", "Прайм"];
+        if (Screens.BotLevelMenu.OverrideCode(0) != 0 || Screens.BotLevelMenu.OverrideIndex(0) != 0)
+            throw new InvalidOperationException("A position lost its shared bot setting.");
+        for (int i = 0; i < levels.Length; i++)
+        {
+            var config = new MatchConfig(1, 1, botSpeed: levels[i]);
+            var local = new Screens.MatchSettingsScreen(ru, config);
+            var room = new Screens.RoomSettingsScreen(ru, config);
+            if (local.BotRow is not { } row || row.Selected != i || !row.Values.SequenceEqual(labels) ||
+                !row.MarkerAbove || row.X < 0 || row.X + row.Width > Kunio.Client.Ui.UiCanvas.DefaultWidth ||
+                local.ToConfig().BotSpeed != levels[i] || room.ToConfig().BotSpeed != levels[i] ||
+                Screens.BotLevelMenu.OverrideIndex(codes[i]) != i + 1 || Screens.BotLevelMenu.OverrideCode(i + 1) != codes[i])
+                throw new InvalidOperationException($"Bot menu mapping failed for {levels[i]}.");
+        }
     }
 
     private static void DuelSettingsSmoke(Kunio.Game.Content.Text.Strings text)
@@ -77,12 +101,12 @@ internal sealed partial class ClientSmoke
         void Tap(byte button) { duel.Update([button, 0, 0, 0]); duel.Update([0, 0, 0, 0]); }
         Tap(PadBits.A);
         Tap(PadBits.Left);
-        Tap(PadBits.Left);
         Tap(PadBits.Down);
         Tap(PadBits.Left);
+        Tap(PadBits.Left);
         duel.Relabel(Kunio.Game.Content.Text.Strings.Create("en", KunioSession.Content?.Text));
-        if (duel.Focused != duel.Team2Bots || duel.Team1Bots?.Selected != (int)BotSpeed.Prime ||
-            duel.Team2Bots?.Selected != (int)BotSpeed.R5)
+        if (duel.Focused != duel.Team2Bots || duel.Team1Bots?.Selected != 4 ||
+            duel.Team2Bots?.Selected != 3)
             throw new InvalidOperationException("CPU team rows after language change.");
         Tap(PadBits.Down);
         Tap(PadBits.B);
@@ -104,8 +128,7 @@ internal sealed partial class ClientSmoke
     private void WeatherSmoke()
     {
         using var _ = new Kunio.Client.Ui.Screens.MenuState();
-        Kunio.Client.Ui.Screens.MatchSettingsView.NextMatch = new Kunio.Game.Core.Flow.MatchConfig(1, 0, lineup1: new Kunio.Game.Core.Flow.TeamLineup(
-            Kunio.Game.Core.Flow.Formation.F221, new byte[] { 0, 1, 2, 3, 4, 5 }, new byte[6], 0));    // a computer team in its own formation: refused
+        Kunio.Client.Ui.Screens.MatchSettingsView.NextMatch = new MatchConfig(4, 1); // More humans than local pads.
         var view = GD.Load<PackedScene>(Kunio.Client.Ui.Screens.WeatherView.ScenePath).Instantiate<Kunio.Client.Ui.Screens.WeatherView>();
         view.ReadPads = false;
         _host.AddChild(view);
@@ -123,43 +146,48 @@ internal sealed partial class ClientSmoke
             Tap(PadBits.Down); Tap(PadBits.Right);                              // tornado: rare
             var c = s.ToConfig();
             bool rows = c.Rain == 4 && c.Wind == 2 && c.Surface == Kunio.Game.Core.Flow.FieldSurface.Grass && c.Lightning == 3 && c.Tornado == 1;
-            Tap(PadBits.A);                                                     // A on the last row starts; a computer team's formation: the engine refuses
+            Tap(PadBits.A);                                                     // A on the last row starts; five local humans are unsupported
             bool refused = s.Message != null;
             view.Redraw();
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
             if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e14e-weather.png")); }
 
             // A supported config (E28.a: with the Hard bots): MatchStarter's first step with the rules reaches play in the frame source (HUD, pause flow included).
-            var config = Kunio.Client.Ui.Screens.MatchConfigs.With(c, humans1: 1, botSpeed: Kunio.Game.Core.Flow.BotSpeed.Hard);
+            var config = Kunio.Client.Ui.Screens.MatchConfigs.With(c, humans0: 1, humans1: 1, botSpeed: Kunio.Game.Core.Flow.BotSpeed.Hard);
             var first = Kunio.Client.Ui.Screens.WeatherView.TryStart(config, out string? error);
             bool play = false;
             string reached = "";
             if (first != null)
             {
                 using var match = new Kunio.Client.Video.PpuFrameSource(KunioSession.Prg!, KunioSession.Chr!, first.Ram,
-                    Kunio.Game.Core.ClassicViewRule.Wide) { Rules = new Kunio.Game.Core.Flow.MatchRules(config) };
+                    Kunio.Game.Core.ClassicViewRule.Wide) { Rules = MatchRules.ForPlay(config), Humans = first.Humans(), Teams = first.Teams };
+                var bots = new Kunio.Game.Net.Simulation.BotPads(config, first.Teams, first.Ram);
                 if (KunioSession.Palette is { } system)
                 {
                     match.UseClassicArt(KunioSession.SpriteImage, system, KunioSession.Stadium);
                     match.Hud = ClientText.Hud(new SettingsStore().Load());
                     first.PadHumans.Slice(0, 4).CopyTo(match.Hud.PadHumans);
                 }
-                var press = new byte[4];
+                var press = new byte[HumanControl.Humans];
                 for (int i = 0; i < 1500 && !play; i++)
                 {
                     press[0] = press[1] = (byte)(i % 40 == 0 ? PadBits.A : 0);
+                    bots.Play(match.Rules!, match.Ram, match.Humans!, press, match.Paused);
                     match.Step(press);
                     match.DropQueued();
-                    play = match.Ram[0x58] == 0 && match.Ram[0x59] == 2;
-                    reached = $"{match.Ram[0x58]:X2}/{match.Ram[0x59]:X2}";
+                    var sample = match.ReadState();
+                    play = sample.OnField;
+                    reached = $"{sample.Screen:X2}/{sample.Subscreen:X2}";
                 }
                 for (int i = 0; i < 200 && play; i++)
                 {
                     match.DropQueued();
                     press[0] = press[1] = 0;
+                    bots.Play(match.Rules!, match.Ram, match.Humans!, press, match.Paused);
                     match.Step(press);
                 }
-                reached += $" ground {match.Ram[0x5FB]:X2}/{match.Ram[0x5F2]:X2}";
+                var ground = match.ReadState();
+                reached += $" ground {ground.Surface:X2}/{ground.GroundBank:X2}";
                 GD.Print($"KUNIO SMOKE WEATHER match {reached}, config surface {config.Surface}");
                 if (shots != null && KunioSession.Palette is { } pal)
                 {
@@ -248,7 +276,7 @@ internal sealed partial class ClientSmoke
             Tap(1, PadBits.A);
             bool play = chosen.Count == 1 && chosen[0] == Kunio.Client.Ui.Screens.LockerRoomScreen.Item.Play;
             var two = Kunio.Client.Ui.Screens.LockerRoomView.Captains(new Kunio.Game.Core.Flow.MatchConfig(1, 1, hostTeam: 1));
-            bool captains = two.Count == 2 && two[0] == (1, 0) && two[1] == (0, 1)
+            bool captains = two.Count == 2 && two[0] == (1, 1) && two[1] == (0, 0)
                 && Kunio.Client.Ui.Screens.LockerRoomView.Captains(new Kunio.Game.Core.Flow.MatchConfig(1, 0)).Count == 1
                 && Kunio.Client.Ui.Screens.LockerRoomView.Captains(new Kunio.Game.Core.Flow.MatchConfig(0, 0)).Count == 0;
             if (!owner || !moves || !disabled || !back || !play || !captains || !refused)
@@ -346,7 +374,8 @@ internal sealed partial class ClientSmoke
             {
                 var config = Kunio.Client.Ui.Screens.MatchConfigs.With(new Kunio.Game.Core.Flow.MatchConfig(1, 1), lineup0: done);
                 byte[] ram = Kunio.Game.Core.Flow.MatchStarter.Start(config, KunioSession.Prg!, 0x1234).Ram.ToArray();
-                start = ram[0x530] == 1 && ram[0x532] == 2;                      // team 0 = left: position 0 at $0532
+                var left = new ClassicMatchState(ram).Team(0);
+                start = (byte)left.Formation == 1 && left.RosterIndex(0) == 2;                      // team 0 = left: position 0 at $0532
             }
             if (!owner || !formation || !swap || done == null || !start)
                 throw new InvalidOperationException($"tactics: owner={owner} formation={formation} assign={swap} done={done != null} start={start}");

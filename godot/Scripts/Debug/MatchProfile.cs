@@ -42,7 +42,8 @@ internal sealed class MatchProfile
     {
         _host.Stop();
         _frames++;
-        int weather = match.Ram[0x466] & 0x7F;
+        var sample = match.ReadState();
+        int weather = sample.WeatherEffect & 0x7F;
         int gc0 = GC.CollectionCount(0) - _gc0;
         int gc1 = GC.CollectionCount(1) - _gc1;
         int gc2 = GC.CollectionCount(2) - _gc2;
@@ -70,14 +71,14 @@ internal sealed class MatchProfile
             _max = work;
             _maxAt = elapsedUsec / 1000;
             _maxSteps = match.Steps - stepsBefore;
-            _screen = match.Ram[0x58];
-            _subscreen = match.Ram[0x59];
+            _screen = sample.Screen;
+            _subscreen = sample.Subscreen;
             _queued = match.Queued;
         }
         if (work <= 8000) return;
         _over++;
         GD.Print($"KUNIO PERF SLOW t={elapsedUsec / 1000} work={work / 1000.0:F1} " +
-            $"steps={match.Steps - stepsBefore} frames={frames} screen={match.Ram[0x58]:X2}/{match.Ram[0x59]:X2} " +
+            $"steps={match.Steps - stepsBefore} frames={frames} screen={sample.Screen:X2}/{sample.Subscreen:X2} " +
             $"queued={match.Queued} gc={gc0}/{gc1}/{gc2} gcpause={gcMs:F1} " +
             $"wait={wait / 1000.0:F1} upload={upload / 1000.0:F1}");
     }

@@ -132,27 +132,82 @@ public static class KunioSession
         try { HeldCareerObserver?.End(false); }
         catch (System.Exception e) { Godot.GD.PrintErr($"Referee stopped: {e.Message}"); }
         HeldCareerObserver = null;
-        StadiumChoice.Reset();
-        HeldMatch?.Dispose();
-        HeldMatch = null;
-        Config = null;
-        StartState = null;
-        StartTeams = null;
+        ClearFixture();
         TeamChoice.Clear();
-        VersusState = null;
-        StartHumans = null;
-        PadHumans = new byte[] { 1, 2, 3, 4 };
-        PowerOn = false;
-        MatchKitChoice.Reset();
+        Kunio.Client.Ui.Screens.TeamSelectView.Retry = null;
         MatchKitChoice.ClearPicks();
         Kunio.Client.Ui.Screens.MainMenuView.Chosen = null;
+        Kunio.Client.Ui.Screens.MainMenuView.HostInterval = Kunio.Game.Core.Flow.Series.DefaultHostInterval;
         Kunio.Client.Ui.Screens.MainMenuView.WinTarget = Kunio.Client.Ui.Screens.MainMenuScreen.DefaultTarget;
         Kunio.Client.Video.HighlightSession.Local.Clear();
+        Kunio.Client.Ui.Screens.ResultsView.EndedEarly = false;
         Kunio.Client.Ui.Screens.ResultsView.Recording = null;
         Kunio.Client.Ui.Screens.TeamSelectView.Series = null;
         Kunio.Client.Ui.Screens.TeamSelectView.NextMatch = null;
         Kunio.Client.Ui.Screens.MatchSettingsView.NextMatch = null;
         Kunio.Client.Ui.Screens.ResultsView.Last = null;
+    }
+
+    // The start RAM and controller snapshots are only read by OpenMatch. The lobby
+    // config and tactics, however, may have changed since that first kickoff.
+    internal static Game.Core.Flow.MatchConfig? OpeningConfig;
+    internal static bool Restarting { get; set; }
+
+    internal static void RestartMatch()
+    {
+        HeldMatch?.Dispose();
+        HeldMatch = null;
+        Config = OpeningConfig!;
+        VersusState = null;
+        Restarting = true;
+        Ui.Screens.LockerRoomView.Half = 1;
+        Ui.Screens.LockerRoomView.Turn = 0;
+        var opening = new ClassicMatchState(StartState!);
+        Ui.Screens.LockerRoomView.Music = opening.FieldTune;
+        for (int team = 0; team < 2; team++)
+            Ui.Screens.TacticsView.Plans[team] = opening.Team(team ^ Config.HostTeam).Tactics;
+        Video.HighlightSession.Local.DiscardGame(Ui.Screens.TeamSelectView.Series!.Games + 1);
+    }
+
+    internal static bool EndMinibattle()
+    {
+        if (Ui.Screens.TeamSelectView.Series is not { Games: > 0 } series)
+        {
+            ResetGame();
+            return false;
+        }
+
+        // Last and Recording still identify the most recent full-time result.
+        ClearFixture();
+        series.ClearPick(0);
+        series.ClearPick(1);
+        Video.HighlightSession.Local.DiscardGame(series.Games + 1);
+        Ui.Screens.ResultsView.EndedEarly = true;
+        return true;
+    }
+
+    internal static void ReturnToTeams()
+    {
+        Kunio.Client.Ui.Screens.TeamSelectView.RetryGame(Config!);
+        ClearFixture();
+        Kunio.Client.Video.HighlightSession.Local.DiscardGame(Kunio.Client.Ui.Screens.TeamSelectView.Series!.Games + 1);
+    }
+
+    private static void ClearFixture()
+    {
+        StadiumChoice.Reset();
+        HeldMatch?.Dispose();
+        HeldMatch = null;
+        Config = null;
+        OpeningConfig = null;
+        Restarting = false;
+        StartState = null;
+        StartTeams = null;
+        VersusState = null;
+        StartHumans = null;
+        PadHumans = new byte[] { 1, 2, 3, 4 };
+        PowerOn = false;
+        MatchKitChoice.Reset();
         Kunio.Client.Ui.Screens.LockerRoomView.Half = 1;
         Kunio.Client.Ui.Screens.LockerRoomView.Turn = 0;
         Kunio.Client.Ui.Screens.LockerRoomView.Music = 0;

@@ -48,23 +48,24 @@ namespace Kunio.Game.Core.Flow
         {
             if (_pending || Playing) return;
             _pending = true;
-            int player = ram[0x4D6];
+            int player = new ClassicFieldState(ram).LastOwner;
             if (player > HumanControl.LastObject) return;
             if (humans != null)
             {
                 int human = humans.HumanOf(player);
-                if (human != 0 && !humans.IsPrimePad(human)) Owner = human;
+                if (human != 0 && !humans.IsBotPad(human)) Owner = human;
             }
             else
                 for (int pad = 0; pad < ClassicPadPoll.PadCount; pad++)
-                    if (ram[0x568 + pad] == player) { Owner = pad + 1; break; }
+                    if (ClassicPadWindow.Assigned(ram, pad) == player) { Owner = pad + 1; break; }
         }
 
         internal void BeginStep(ReadOnlySpan<byte> ram, ClassicStepState state)
         {
-            if (ram[0x58] == 0 && ram[0x59] == 0) Clear();
-            _captureStep = ram[0x58] == 0 && !state.FieldPaused(ram) &&
-                (_pending ? IsLastShot && ram[0x59] == 3 : ram[0x59] == 1 || ram[0x59] == 2 || ram[0x59] == 6);
+            var cpu = ClassicImage.From(ram);
+            if (cpu.Screen == 0 && cpu.Subscreen == 0) Clear();
+            _captureStep = cpu.Screen == 0 && !state.FieldPaused(ram) &&
+                (_pending ? IsLastShot && cpu.Subscreen == 3 : cpu.Subscreen == 1 || cpu.Subscreen == 2 || cpu.Subscreen == 6);
         }
 
         // At dispatch the high bit is clear only on entry. Movement 05 starts a shot
@@ -72,17 +73,18 @@ namespace Kunio.Game.Core.Flow
         // Keep the preceding second even when a new kick follows a rebound immediately.
         internal void BeforeBallMovement(ReadOnlySpan<byte> ram)
         {
+            var cpu = ClassicImage.From(ram);
             if (!IsLastShot || !_captureStep || _pending || _cursor <= LeadFrames) return;
-            int movement = ram[0x465];
+            int movement = cpu.Ball.Movement;
             bool kick = movement == 4 || movement == 5;
             // Bound history during a dribble. Deflections ($10) preserve the flight.
-            bool carried = (ram[0x492] & 0x40) != 0 && (movement & 0x7F) != 0x10;
+            bool carried = (cpu.Ball.StateFlags & 0x40) != 0 && (movement & 0x7F) != 0x10;
             if (kick || carried) _cursor = LeadFrames;
         }
 
         // Celebration calls StartOut (07:C6F4) before this step's first picture.
         internal bool PrepareCapture(ReadOnlySpan<byte> ram) =>
-            _captureStep && (!IsLastShot || !_pending || (ram[0x5B2] & 0x40) == 0);
+            _captureStep && (!IsLastShot || !_pending || (ClassicImage.From(ram).FadeFlags & 0x40) == 0);
 
         internal void Recorded()
         {
@@ -103,7 +105,7 @@ namespace Kunio.Game.Core.Flow
         {
             if (_elapsed >= Length * Slowdown) return false;
             if (Owner == 0) return true;
-            int press = humans == null ? ram[0x08 + Owner - 1] : humans.Record(Owner)[1];
+            int press = humans == null ? ClassicPadWindow.Pressed(ram, Owner - 1) : humans.Record(Owner)[1];
             return (press & 0x90) == 0; // A or Start, edge only
         }
 

@@ -14,9 +14,10 @@ namespace Kunio.Game.Core
     {
         public static void RunHandler(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, objectIndex);
             int x = objectIndex;
-            byte movement = ram[0x459 + x];
+            byte movement = cpu.Slot(x).Movement;
             switch (movement & 0x7F)
             {
                 case 8:
@@ -24,7 +25,7 @@ namespace Kunio.Game.Core
                     break;
                 case 1:
                     if (movement < 0x80) StartGrounded(ram, x, movement, clearAnimation: false);
-                    if (ram[0x130 + x] >= 2) { ClassicBallMotion.Stop(ram, x); Tail(ram, x, rom); }
+                    if (cpu.Slot(x).Surface >= 2) { ClassicBallMotion.Stop(ram, x); Tail(ram, x, rom); }
                     else Roll(ram, x, rom);
                     break;
                 case 7:
@@ -37,7 +38,7 @@ namespace Kunio.Game.Core
                     ClassicMotionIntegrator.Integrate(ram, x);
                     ClassicBallMotion.DecayPower(ram);
                     ClassicBallCollision.FindContact(ram, x, rom);
-                    if (ram[0x399 + x] >= 0x80) ClassicBallPass.UpdateSurface(ram, x, rom);
+                    if (cpu.Slot(x).ZHigh >= 0x80) ClassicBallPass.UpdateSurface(ram, x, rom);
                     ClassicBallPass.Land(ram, x, rom);
                     break;
                 default:
@@ -51,74 +52,77 @@ namespace Kunio.Game.Core
         /// </summary>
         public static void ApplyFriction(Span<byte> ram, int objectIndex, byte a, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, objectIndex);
             int x = objectIndex;
-            ram[0x1E] = a;
+            cpu.Scratch[0x1E] = a;
             bool carry = false;
-            int sum = ClassicCpuSpace.Adc((a << 1) & 0xFF, ram[0x1E], ref carry);
-            sum = ClassicCpuSpace.Adc(sum, ram[0x13C], ref carry);
-            ram[0x1E] = (byte)sum;
-            ram[0x2C] = ram[0x2E] = ram[0x30] = ram[0x31] = ram[0x32] = ram[0x33] = 0;
-            ram[0x2D] = ram[0x3F6 + x];
-            if (ram[0x2D] >= 0x80) ram[0x2C] = 0xFF;
-            ram[0x1C] = ram[0x3E8 + x];
-            ram[0x2F] = ram[0x412 + x];
-            if (ram[0x2F] >= 0x80) ram[0x2E] = 0xFF;
-            ram[0x1D] = ram[0x404 + x];
-            int y = (ram[0x1E] << 1) & 0xFF;
-            if (ram[0x50D] >= 0x80) y++;
-            ram[0x1E] = ClassicCpuSpace.Bank06(rom, 0x95EB + y);
-            while (ram[0x1E] != 0)
+            int sum = ClassicCpuSpace.Adc((a << 1) & 0xFF, cpu.Scratch[0x1E], ref carry);
+            sum = ClassicCpuSpace.Adc(sum, cpu.Ball.Surface, ref carry);
+            cpu.Scratch[0x1E] = (byte)sum;
+            cpu.Scratch[0x2C] = cpu.Scratch[0x2E] = cpu.Scratch[0x30] = cpu.Scratch[0x31] = cpu.Scratch[0x32] = cpu.Scratch[0x33] = 0;
+            cpu.Scratch[0x2D] = cpu.Slot(x).VelocityXHigh;
+            if (cpu.Scratch[0x2D] >= 0x80) cpu.Scratch[0x2C] = 0xFF;
+            cpu.Scratch[0x1C] = cpu.Slot(x).VelocityXLow;
+            cpu.Scratch[0x2F] = cpu.Slot(x).VelocityYHigh;
+            if (cpu.Scratch[0x2F] >= 0x80) cpu.Scratch[0x2E] = 0xFF;
+            cpu.Scratch[0x1D] = cpu.Slot(x).VelocityYLow;
+            int y = (cpu.Scratch[0x1E] << 1) & 0xFF;
+            if (cpu.WetTimer >= 0x80) y++;
+            cpu.Scratch[0x1E] = ClassicCpuSpace.Bank06(rom, 0x95EB + y);
+            while (cpu.Scratch[0x1E] != 0)
             {
-                bool bit = (ram[0x1E] & 1) != 0;
-                ram[0x1E] >>= 1;
+                bool bit = (cpu.Scratch[0x1E] & 1) != 0;
+                cpu.Scratch[0x1E] >>= 1;
                 if (bit)
                 {
-                    int fx = (ram[0x30] | ram[0x31] << 8) + (ram[0x2D] | ram[0x2C] << 8);
-                    ram[0x30] = (byte)fx; ram[0x31] = (byte)(fx >> 8);
-                    int fy = (ram[0x32] | ram[0x33] << 8) + (ram[0x2F] | ram[0x2E] << 8);
-                    ram[0x32] = (byte)fy; ram[0x33] = (byte)(fy >> 8);
+                    int fx = (cpu.Scratch[0x30] | cpu.Scratch[0x31] << 8) + (cpu.Scratch[0x2D] | cpu.Scratch[0x2C] << 8);
+                    cpu.Scratch[0x30] = (byte)fx; cpu.Scratch[0x31] = (byte)(fx >> 8);
+                    int fy = (cpu.Scratch[0x32] | cpu.Scratch[0x33] << 8) + (cpu.Scratch[0x2F] | cpu.Scratch[0x2E] << 8);
+                    cpu.Scratch[0x32] = (byte)fy; cpu.Scratch[0x33] = (byte)(fy >> 8);
                 }
-                int sx = (ram[0x1C] | ram[0x2D] << 8 | ram[0x2C] << 16) << 1;
-                ram[0x1C] = (byte)sx; ram[0x2D] = (byte)(sx >> 8); ram[0x2C] = (byte)(sx >> 16);
-                int sy = (ram[0x1D] | ram[0x2F] << 8 | ram[0x2E] << 16) << 1;
-                ram[0x1D] = (byte)sy; ram[0x2F] = (byte)(sy >> 8); ram[0x2E] = (byte)(sy >> 16);
+                int sx = (cpu.Scratch[0x1C] | cpu.Scratch[0x2D] << 8 | cpu.Scratch[0x2C] << 16) << 1;
+                cpu.Scratch[0x1C] = (byte)sx; cpu.Scratch[0x2D] = (byte)(sx >> 8); cpu.Scratch[0x2C] = (byte)(sx >> 16);
+                int sy = (cpu.Scratch[0x1D] | cpu.Scratch[0x2F] << 8 | cpu.Scratch[0x2E] << 16) << 1;
+                cpu.Scratch[0x1D] = (byte)sy; cpu.Scratch[0x2F] = (byte)(sy >> 8); cpu.Scratch[0x2E] = (byte)(sy >> 16);
             }
-            Reduce(ram, 0x3E8 + x, 0x3F6 + x, ram[0x30] | ram[0x31] << 8);
-            Reduce(ram, 0x404 + x, 0x412 + x, ram[0x32] | ram[0x33] << 8);
+            Reduce(cpu.Slot(x).VelocityXWord, cpu.Scratch[0x30] | cpu.Scratch[0x31] << 8);
+            Reduce(cpu.Slot(x).VelocityYWord, cpu.Scratch[0x32] | cpu.Scratch[0x33] << 8);
         }
 
         /// <summary>954E..959B / 959C..95E9 for one component.</summary>
-        private static void Reduce(Span<byte> ram, int lo, int hi, int amount)
+        private static void Reduce(ClassicWord velocity, int amount)
         {
-            int v = ram[lo] | ram[hi] << 8;
-            if (ram[hi] == 0)
+            int v = velocity.Value;
+            if (velocity.High == 0)
             {
                 v = (v - 0x10) & 0xFFFF;
                 if (v >= 0x8000) v = 0;
             }
-            else if (ram[hi] == 0xFF)
+            else if (velocity.High == 0xFF)
             {
                 v = (v + 0x10) & 0xFFFF;
                 if (v < 0x8000) v = 0;
             }
             else v = (v - amount) & 0xFFFF;
-            ram[lo] = (byte)v; ram[hi] = (byte)(v >> 8);
+            velocity.Low = (byte)v; velocity.High = (byte)(v >> 8);
         }
 
         /// <summary>Initialization prefix of 8FC8/8FEE.</summary>
         private static void StartGrounded(Span<byte> ram, int x, byte movement, bool clearAnimation)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.InitializeMovement(ram, x, movement);
             ClassicBallMotion.ResetPower(ram);
-            if (clearAnimation) ram[0x74 + x] &= 0x83;
-            ram[0x42E + x] = ram[0x420 + x] = ram[0x44A + x] = ram[0x43C + x] = 0;
+            if (clearAnimation) cpu.Slot(x).Animation &= 0x83;
+            cpu.Slot(x).VelocityZHigh = cpu.Slot(x).VelocityZLow = cpu.Slot(x).GravityHigh = cpu.Slot(x).GravityLow = 0;
         }
 
         /// <summary>900F: an extra friction pass when both velocity high bytes are 0 or $FF.</summary>
         private static void Roll(Span<byte> ram, int x, ClassicPrgRom rom)
         {
-            int vx = ram[0x3F6 + x], vy = ram[0x412 + x];
+            var cpu = ClassicImage.From(ram);
+            int vx = cpu.Slot(x).VelocityXHigh, vy = cpu.Slot(x).VelocityYHigh;
             if (vx >= 0x80) vx ^= 0xFF;
             if (vx == 0)
             {
@@ -142,32 +146,33 @@ namespace Kunio.Game.Core
         // 905F
         private static void Bounce(Span<byte> ram, int x, byte movement, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             if (movement < 0x80)
             {
                 ClassicActionTransition.InitializeMovement(ram, x, movement);
                 ClassicSoundEffects.Request(ram, 0x3D, rom);
                 ApplyFriction(ram, x, 1, rom);
             }
-            int y = (ram[0x13C] << 2) & 0xFF;
-            if (ram[0x50D] >= 0x80) { ram[0x74 + x] = 6; y = (y + 2) & 0xFF; }
-            int hi = ram[0x42E + x], lo = ram[0x420 + x];
+            int y = (cpu.Ball.Surface << 2) & 0xFF;
+            if (cpu.WetTimer >= 0x80) { cpu.Slot(x).Animation = 6; y = (y + 2) & 0xFF; }
+            int hi = cpu.Slot(x).VelocityZHigh, lo = cpu.Slot(x).VelocityZLow;
             int newHi = (hi >> 1) | 0x80, newLo = (lo >> 1) | ((hi & 1) << 7);   // SEC, ROR, ROR
             int low = (newLo ^ 0xFF) - ClassicCpuSpace.Bank06(rom, 0x90CA + y);
             int borrow = low < 0 ? 1 : 0;
-            ram[0x420 + x] = (byte)low;
+            cpu.Slot(x).VelocityZLow = (byte)low;
             int high = (newHi ^ 0xFF) - ClassicCpuSpace.Bank06(rom, 0x90CB + y) - borrow;
-            ram[0x42E + x] = (byte)high;
+            cpu.Slot(x).VelocityZHigh = (byte)high;
             if (high < 0)
             {
-                ram[0x420 + x] = ram[0x42E + x] = 0;
-                ram[0x459 + x] = 7;
+                cpu.Slot(x).VelocityZLow = cpu.Slot(x).VelocityZHigh = 0;
+                cpu.Slot(x).Movement = 7;
             }
-            else if (ram[0x459 + x] >= 0x80)
+            else if (cpu.Slot(x).Movement >= 0x80)
             {
                 ClassicBallMotion.PredictFlightTimer(ram, x);
                 ClassicMotionIntegrator.Integrate(ram, x);
                 ClassicBallMotion.ResetPower(ram);
-                ram[0x459 + x] = 6;
+                cpu.Slot(x).Movement = 6;
             }
             ClassicBallCollision.FindContact(ram, x, rom);                        // B1D3
         }

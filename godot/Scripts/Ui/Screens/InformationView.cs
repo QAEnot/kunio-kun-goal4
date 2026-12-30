@@ -13,8 +13,12 @@ public partial class InformationView : UiScreenView
     public static int Pad { get; internal set; }
 
     /// <summary>"00-00": the score of the held match, or none yet.</summary>
-    public static string Score() =>
-        KunioSession.HeldMatch is { } held ? $"{held.Ram[0x52E]:X2}-{held.Ram[0x52F]:X2}" : "00-00";
+    public static string Score()
+    {
+        if (KunioSession.HeldMatch is not { } held) return "00-00";
+        var sample = held.ReadState();
+        return $"{sample.LeftBcd:X2}-{sample.RightBcd:X2}";
+    }
 
     protected override byte Tune => 0;                                          // the locker room's tune goes on
 

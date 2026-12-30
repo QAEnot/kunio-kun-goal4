@@ -336,14 +336,15 @@ namespace Kunio.Game.Core.Sprites
         /// <summary>The facing byte the hack's OAM builder mirrors by (0C:$9D29 into $7B70,X): bit 7 set = not mirrored.</summary>
         public static int Facing(ReadOnlySpan<byte> ram, int x)
         {
-            int state = ram[0x486 + x];
-            if ((state & 0x40) != 0 && ((state & 0x80) != 0 || (state & 0x08) == 0) && (ram[0x465] & 0x7F) == 9)
+            var cpu = ClassicImage.From(ram);
+            int state = cpu.Slot(x).StateFlags;
+            if ((state & 0x40) != 0 && ((state & 0x80) != 0 || (state & 0x08) == 0) && (cpu.Ball.Movement & 0x7F) == 9)
             {
-                int ball = ram[0x314 + 12] | ram[0x327 + 12] << 8, me = ram[0x314 + x] | ram[0x327 + x] << 8;
+                int ball = cpu.Ball.X, me = cpu.Slot(x).X;
                 return ((ball - me) & 0x8000) != 0 ? 0x80 : 0;
             }
 
-            return ram[0x4A3 + x] & 0x80;
+            return cpu.Slot(x).Facing & 0x80;
         }
 
         /// <summary>The pieces of player frame <paramref name="m"/> (object types 0 and 4): bank 20:$807C[m / 64], pointer

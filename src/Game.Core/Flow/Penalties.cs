@@ -28,9 +28,10 @@ namespace Kunio.Game.Core.Flow
         /// outside his zone (`$067C+X` = $80): field contexts and field contact, so he shoots instead of catching the ball.</summary>
         internal static void KickingKeeper(Span<byte> ram)
         {
-            if ((ram[0x57] & 0x20) == 0) return;
-            int kicker = ram[0x5CC] & 0x0F;
-            if (kicker == 0x0A || kicker == 0x0B) ram[0x67C + kicker] = 0x80;
+            var cpu = ClassicImage.From(ram);
+            if (!new ClassicFieldState(ram).Shootout) return;
+            int kicker = cpu.ShootoutCounter & 0x0F;
+            if (kicker == 0x0A || kicker == 0x0B) cpu.Team(kicker).Direction = 0x80;
         }
 
         /// <summary>Kicks before the first comparison of the scores (T358: compared at <c>$05CC</c> = $0C).</summary>
@@ -67,36 +68,58 @@ namespace Kunio.Game.Core.Flow
             return kick == LastKick ? (byte)(Kicks) : (byte)(kick + 1);
         }
 
+        // 00:BBF2..BC19. Both routes clear the flags even on a tie. Compare
+        // the original score bytes before selecting the winning field side.
+        internal static bool TryFinishPair(Span<byte> ram)
+        {
+            var cpu = ClassicImage.From(ram);
+            new ClassicTeamEditor(ram, 0).SetSideFlags(0);
+            new ClassicTeamEditor(ram, 1).SetSideFlags(0);
+            var score = new ClassicScoreboard(ram);
+            if (score.Tied) return false;
+            int winner = score.RightBcd > score.LeftBcd ? 1 : 0;
+            new ClassicTeamEditor(ram, winner).SetSideFlags(1);
+            cpu.Subscreen = 9;
+            cpu.Mode &= 0xDF;
+            cpu.ShootoutCounter = 0;
+            return true;
+        }
+
+        // 00:BC82..BC99. Only a continuing series draws the next random byte.
+        internal static void PrepareKick(Span<byte> ram)
+        {
+            var cpu = ClassicImage.From(ram);
+            cpu.PenaltyPhase = 0;
+            cpu.PenaltyAim = NesRandom.Next(ram);
+            cpu.Scratch[0x2E] = 0xFA; // 00:BDF8 = .word BDFA
+            cpu.Scratch[0x2F] = 0xBD;
+            cpu.HalfIndex = 0;
+        }
+
         /// <summary>00:BBE7 with rules: the decision after a pair, or the kicker, keeper, pads and clock of kick <see cref="ClassicStepState.Kick"/>.
         /// Pads $0568.. hold the objects of the match's positions (00:BDB9) on entry.</summary>
         internal static void Setup(Span<byte> ram, MatchRules rules, ClassicStepState state)
         {
+            var cpu = ClassicImage.From(ram);
             int kick = state.Kick;
-            if (!rules.EndlessShootout && kick >= Kicks && (kick & 1) == 0)
+            if (!rules.EndlessShootout && kick >= Kicks && (kick & 1) == 0 && TryFinishPair(ram))
             {
-                ram[0x52A] = ram[0x52B] = 0;
-                if (ram[0x52F] != ram[0x52E])
-                {
-                    ram[0x52A + (ram[0x52F] > ram[0x52E] ? 1 : 0)] = 1;          // as BBF5..BC19
-                    ram[0x59] = 9;
-                    ram[0x57] &= 0xDF;
-                    ram[0x5CC] = 0;
-                    state.Kick = 0;
-                    return;
-                }
+                state.Kick = 0;
+                return;
             }
 
+            var window = new ClassicPadWindow(ram);
             int team = kick & 1;
             int keeper = (team ^ 1) | 0x0A;
             int kicker;
-            if (state.Humans is { } control) kicker = Extended(ram, control, team, kick >> 1, keeper);
+            if (state.Humans is { } control) kicker = Extended(window.Assignments, control, team, kick >> 1, keeper);
             else
             {
                 Span<int> humans = stackalloc int[ClassicPadPoll.PadCount];
                 int count = 0;
                 for (int pad = 0; pad < ClassicPadPoll.PadCount; pad++)
                 {
-                    int obj = ram[0x568 + pad];
+                    int obj = window.Assignments[pad];
                     if (obj < 0x0C && (obj & 1) == team) humans[count++] = obj;
                 }
 
@@ -105,40 +128,30 @@ namespace Kunio.Game.Core.Flow
                 // The defending keeper: the pad of that position, else the defending team's lowest pad (E13.i).
                 int keeperPad = -1;
                 for (int pad = 0; pad < ClassicPadPoll.PadCount && keeperPad < 0; pad++)
-                    if (ram[0x568 + pad] == keeper) keeperPad = pad;
+                    if (window.Assignments[pad] == keeper) keeperPad = pad;
                 for (int pad = 0; pad < ClassicPadPoll.PadCount && keeperPad < 0; pad++)
                 {
-                    int obj = ram[0x568 + pad];
+                    int obj = window.Assignments[pad];
                     if (obj < 0x0C && (obj & 1) != team) keeperPad = pad;
                 }
 
                 for (int pad = 0; pad < ClassicPadPoll.PadCount; pad++)
                 {
-                    if (pad == keeperPad) ram[0x568 + pad] = (byte)keeper;
-                    else if (ram[0x568 + pad] != kicker) ram[0x568 + pad] = 0xFF;
+                    if (pad == keeperPad) window.Assignments[pad] = (byte)keeper;
+                    else if (window.Assignments[pad] != kicker) window.Assignments[pad] = 0xFF;
                 }
             }
 
-            ram[0x5CC] = (byte)kicker;
+            cpu.ShootoutCounter = (byte)kicker;
             state.Facts?.Add(new MatchFact(MatchAction.ShootoutKick, kicker, kick, other: keeper));
 
-            for (int x = 0; x < 0x0C; x++)
-            {
-                bool human = false;
-                for (int pad = 0; pad < ClassicPadPoll.PadCount; pad++) human |= ram[0x568 + pad] == x;
-                ram[0x650 + x] = (byte)(ram[0x650 + x] & 0x7F | (human ? 0 : 0x80));
-            }
+            window.ApplyAssignments();
 
-            ram[0x68E] = 0;                                                     // BC79.. as the original
-            ram[0x68F] = NesRandom.Next(ram);
-            ram[0x2E] = 0xFA;
-            ram[0x2F] = 0xBD;
-            ram[0x559] = 0;
+            PrepareKick(ram);
             if (rules.EndlessShootout)
             {
                 // T358 (PK training): digits 0, $FF, 0, 0; the first tick borrows through every digit to 9:59.
-                ram[0x5BE] = ram[0x5C0] = ram[0x5C1] = 0;
-                ram[0x5BF] = 0xFF;
+                ClassicScoreboard.EditRegulation(ram).ResetForKick(0xFF);
             }
             else MatchStarter.SetClock(ram, KickSeconds);
         }
@@ -147,7 +160,7 @@ namespace Kunio.Game.Core.Flow
         /// of their numbers; the slots hold the kicker's object (slot <paramref name="team"/>) and the keeper's (slot team ^ 1) when a human
         /// drives them (the keeper's: <see cref="KeeperHuman"/>), every other slot `$FF`. <see cref="HumanWindow"/> lends a slot's record to the human of its object for the kick,
         /// so every other human rests (their objects are the AI's).</summary>
-        private static int Extended(Span<byte> ram, HumanControl control, int team, int teamKick, int keeper)
+        private static int Extended(Span<byte> assignments, HumanControl control, int team, int teamKick, int keeper)
         {
             Span<int> humans = stackalloc int[TeamLineup.Positions];
             int count = 0;
@@ -158,9 +171,9 @@ namespace Kunio.Game.Core.Flow
             }
 
             int kicker = Kicker(team, teamKick, humans.Slice(0, count));
-            ram.Slice(0x568, ClassicPadPoll.PadCount).Fill(HumanControl.None);
-            if (control.HumanOf(kicker) != 0) ram[0x568 + team] = (byte)kicker;
-            if (KeeperHuman(control, team ^ 1) != 0) ram[0x568 + (team ^ 1)] = (byte)keeper;
+            assignments.Fill(HumanControl.None);
+            if (control.HumanOf(kicker) != 0) assignments[team] = (byte)kicker;
+            if (KeeperHuman(control, team ^ 1) != 0) assignments[(team ^ 1)] = (byte)keeper;
             return kicker;
         }
 
@@ -177,9 +190,9 @@ namespace Kunio.Game.Core.Flow
         /// <summary>T358 6E20 (00:BD40): the kicking team's goalkeeper object stands on the spot.</summary>
         internal static void Spot(Span<byte> ram)
         {
-            int x = (ram[0x5CC] & 0x01) | 0x0A;
-            ram[0x314 + x] = 0xE8;
-            ram[0x327 + x] = 0x02;
+            var cpu = ClassicImage.From(ram);
+            int x = (cpu.ShootoutCounter & 0x01) | 0x0A;
+            new ClassicFieldEditor(ram).SetX(x, 0x02E8);
         }
     }
 }

@@ -28,13 +28,15 @@ namespace Kunio.Client.Loop;
 public partial class MatchRunner : Node
 {
     private StepTrace? _trace;
+    private CallbackProfile? _timing;
     private MatchDisplay _display = null!;
 
     private readonly NesClock _clock = new();
     private readonly byte[] _pads = new byte[4];
     private readonly byte[] _humanPads = new byte[HumanControl.Humans];       // E6.h: the steps' bytes by human number (extended line-ups)
+    private readonly byte[] _classicPads = new byte[PadBindings.Pads];
     private byte[]? _localHumans;                                             // E6.h: the human of each local pad
-    private PrimePads? _prime;
+    private BotPads? _botPads;
     private PadReader _reader = null!;
     private int _smokePlayer = -1, _smokeStartX, _smokeRightPolls;
     private PpuFrameSource? _match;
@@ -53,7 +55,19 @@ public partial class MatchRunner : Node
     private bool _audioReported;
     private Label _status = null!;
     private long _elapsedUsec, _nextStatus;
+    private ulong _readyAt;
+    private bool _fixedRate;
     private string? _stopped;
+
+    internal bool CanReturn => !_versus && _stopped == null && _match != null && !MatchRules.IsOver(_match.Ram);
+
+    internal void StopForReturn()
+    {
+        _stopped = "cancelled";
+        _warmup?.Cancel();
+        _match?.Dispose();
+        _match = null;
+    }
     private MatchProfile? _profile;
 
     public override void _Input(InputEvent e)
@@ -95,6 +109,7 @@ public partial class MatchRunner : Node
         if (KunioSession.SmokeMatchSeconds > 0 && int.TryParse(Environment.GetEnvironmentVariable("KUNIO_SMOKE_MATCH_FPS"), out int fps)
             && MatchRate.IsValid(fps)) settings.SimulationFps = fps;
         _trace = StepTrace.Open("offline", settings.SimulationFps);
+        _timing = CallbackProfile.Open("offline", settings.SimulationFps);
         if (_trace != null && KunioSession.SmokeMatchSeconds > 0) StepTrace.CheckDisplay(KunioSession.Prg, chr);
         if (KunioSession.SmokeScreen is { } smokeScreen) settings.Screen = smokeScreen;
         // The input smoke presses the default Right key, so it must not depend on the player's own bindings (E4.9).
@@ -124,6 +139,12 @@ public partial class MatchRunner : Node
                 replaySeconds: settings.ReplaySeconds, replaySlowdown: settings.ReplaySlowdown);
         if (KunioSession.HeldMatch == null && KunioSession.Config is { } match && match.SimulationFps != settings.SimulationFps)
             KunioSession.Config = Kunio.Client.Ui.Screens.MatchConfigs.With(match, simulationFps: settings.SimulationFps);
+        if (KunioSession.Restarting && KunioSession.OpeningConfig is { } original)
+        {
+            KunioSession.Restarting = false;
+            KunioSession.Config = original;
+            _view = view = original.ViewRule;
+        }
         _settings = settings;
         if (KunioSession.HeldMatch is { } held)
         {
@@ -188,10 +209,15 @@ public partial class MatchRunner : Node
         {
             // Synthetic Right on pad 0's default key: the same path as a real key press (event -> PadReader -> Core).
             Godot.Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.Right, Keycode = Key.Right, Pressed = true });
-            _smokePlayer = _match.Ram[0x568];
-            if (_smokePlayer < 12) _smokeStartX = _match.Ram[0x314 + _smokePlayer] | _match.Ram[0x327 + _smokePlayer] << 8;
+            var opening = _match.ReadState();
+            _smokePlayer = opening.AssignedObject(0);
+            if (_smokePlayer < 12) _smokeStartX = opening.Object(_smokePlayer).X;
         }
         _elapsedUsec = 0;
+        // Godot consumes --fixed-fps before exposing OS.GetCmdlineArgs().
+        _fixedRate = !string.IsNullOrEmpty(Engine.GetWriteMoviePath()) ||
+            Environment.GetCommandLineArgs().TakeWhile(arg => arg != "--" && arg != "++").Contains("--fixed-fps");
+        _readyAt = Time.GetTicksUsec();
     }
 
     /// <summary>E22.f: Godot frames this runner has processed (the smoke checks a pause stops them).</summary>
@@ -205,7 +231,15 @@ public partial class MatchRunner : Node
         if (_match is null || _stopped is not null) return;
         // Godot's frame delta: the measured frame time when playing, exactly 1/fps in Movie Maker mode (--write-movie).
         long micros = (long)(delta * 1_000_000);
+        _timing?.Begin(micros, _match.Steps, _match.BreakHeld);
         ulong t0 = Time.GetTicksUsec();
+        if (Ticks == 1)
+        {
+            long sinceReady = (long)(t0 - _readyAt);
+            long initial = NesClock.FirstLocalInterval(micros, sinceReady, _fixedRate);
+            if (_startupLog) GD.Print($"KUNIO STARTUP deltaUs={micros} sinceReadyUs={sinceReady} firstIntervalUs={initial} fixed={_fixedRate}");
+            micros = initial;
+        }
         _elapsedUsec += micros;
         var profile = _elapsedUsec > 1_000_000 ? _profile : null;
         profile?.BeginFrame();
@@ -225,6 +259,7 @@ public partial class MatchRunner : Node
         _reader.Sample();
         long stepsBefore = _match.Steps;
         ulong wait = 0;                                                         // time blocked on the step's worker (E11.f)
+        _timing?.Mark(CallbackProfile.Phase.Input);
         try
         {
             for (int i = 0; i < frames; i++)
@@ -245,10 +280,10 @@ public partial class MatchRunner : Node
                         if (KunioSession.Coach is { } coach) coach.EndBreak(_match, KunioSession.Config!);
                         else
                         {
-                            if (_prime != null)
+                            if (_botPads != null)
                             {
-                                KunioSession.Config = _prime.Break(KunioSession.Config!, _match.Ram);
-                                _prime = null;
+                                KunioSession.Config = _botPads.Break(KunioSession.Config!, _match.Ram);
+                                _botPads = null;
                             }
                             if (_match.Rules?.LocalCpuVsCpu != true) { HoldBreak(); return; }
                             Kunio.Client.Ui.Screens.LockerRoomView.EndBreak(_match, KunioSession.Config!);
@@ -260,24 +295,27 @@ public partial class MatchRunner : Node
                     // E8.g: the match ended in the last step: the results now, before another step (several run in one host frame).
                     if (!_versus && KunioSession.Config is { } ended && MatchRules.IsOver(_match.Ram)) { Finish(ended); return; }
                     if (_auto != null) _auto.Next(_pads); else _reader.Read(_pads, _match.Paused);
-                    if (_auto != null && s_shotsDir != null && _match.Ram[0x58] == 0 && _match.Ram[0x59] is 0x08 or 0x0C or 0x0A) Array.Clear(_pads);   // E18.r, E22.b
+                    if (_auto != null && s_shotsDir != null && _match.ReadState() is { Screen: 0, Subscreen: 0x08 or 0x0C or 0x0A }) Array.Clear(_pads);   // E18.r, E22.b
                     if ((_pads[0] & PadBits.Right) != 0) _smokeRightPolls++;
                     _match.Begin(StepPads(), _elapsedUsec, profile);
                     _trace?.BeginOfflineStep(_match.Steps - 1, _pads[0], stepsBefore);
                 }
                 profile?.Wait.Stop();
                 wait += Time.GetTicksUsec() - w0;
+                _timing?.Mark(CallbackProfile.Phase.Draw);
                 _trace?.Queue(_match.Queued);
                 if (_match.ConsumeFrame(_writes) && _versus) _versusFrames++;
                 profile?.Audio.Start();
                 _audio!.PushFrame(_writes);
                 profile?.Audio.Stop();
+                _timing?.Mark(CallbackProfile.Phase.Audio);
                 if (KunioSession.SmokeMatchSeconds > 0 && !_audioReported && _audio.Frames == 60)
                 {
                     _audioReported = true;
                     if (EditorTest.Active) GD.Print($"EDITOR TEST NSF playing={_audio.Mix.Playing} stands={_audio.Mix.Supporters != null}");
                     GD.Print($"KUNIO SMOKE AUDIO samples={_audio.Samples} frames={_audio.Frames} writes={_audio.Writes} " +
                         $"peak={_audio.Peak:F3} dmc_missing={_audio.DmcMissing}");
+                    _timing?.Mark(CallbackProfile.Phase.Smoke);
                 }
             }
         }
@@ -294,7 +332,9 @@ public partial class MatchRunner : Node
         ulong u0 = Time.GetTicksUsec();
         var buffer = _display.Buffer;
         int previousWidth = buffer.CanvasWidth, previousHeight = buffer.CanvasHeight;
-        if (_display.Present(versus: _versus ? _versusArt : null, versusFrame: _versusFrames - 1, profile: profile))
+        bool presented = _display.Present(versus: _versus ? _versusArt : null, versusFrame: _versusFrames - 1, profile: profile);
+        _timing?.Mark(CallbackProfile.Phase.Present);
+        if (presented)
         {
             BlankFrame = _display.Blank;
             if (KunioSession.SmokeMatchSeconds > 0 && (previousWidth != buffer.CanvasWidth || previousHeight != buffer.CanvasHeight))
@@ -302,6 +342,7 @@ public partial class MatchRunner : Node
             SmokeShot();
             ScoreboardShot();
             _trace?.Upload(_match, _elapsedUsec);
+            _timing?.Mark(CallbackProfile.Phase.Smoke);
         }
         ulong upload = Time.GetTicksUsec() - u0;
         ulong work = Time.GetTicksUsec() - t0;
@@ -313,27 +354,31 @@ public partial class MatchRunner : Node
         profile?.EndFrame(_match, _elapsedUsec, frames, stepsBefore, work, wait, upload);
         // --audio-log also reports host frames that took long (work) or came late (delta): E4.11.
         if (_audio!.Log && (work > 8000 || micros > 25000))
-            GD.Print($"KUNIO HITCH t={_elapsedUsec / 1000} delta={micros / 1000.0:F1} work={work / 1000.0:F1} frames={frames} steps={_match.Steps - stepsBefore} queued={_match.Queued} screen={_match.Ram[0x58]:X2}/{_match.Ram[0x59]:X2} pause={_match.Ram[0x5C] >> 7}");
+        {
+            var sample = _match.ReadState();
+            GD.Print($"KUNIO HITCH t={_elapsedUsec / 1000} delta={micros / 1000.0:F1} work={work / 1000.0:F1} frames={frames} steps={_match.Steps - stepsBefore} queued={_match.Queued} screen={sample.Screen:X2}/{sample.Subscreen:X2} pause={sample.Flags >> 7}");
+        }
         // The diagnostic label and OS window title do not need a native update on every video frame.
         if (_elapsedUsec >= _nextStatus)
         {
             _nextStatus = _elapsedUsec + 250_000;
-            var ram = _match.Ram;
+            var sample = _match.ReadState();
             if (KunioSession.Coach is { } challenge)
             {
                 _status.Text = challenge.Replay != null ? challenge.Title :
-                    ram[0x59] == 1 && (ram[0x5C] & 1) != 0 && ram[0x4D6] == 0 ? challenge.KickoffHint : "";
+                    sample.Subscreen == 1 && (sample.Flags & 1) != 0 && sample.LastOwner == 0 ? challenge.KickoffHint : "";
                 GetWindow().Title = "Kunio — " + challenge.Title;
             }
             else
             {
-                string text = $"step {_match.Steps}  screen {ram[0x58]}/{ram[0x59]:X2}  dropped frames {_clock.Dropped}" +
+                string text = $"step {_match.Steps}  screen {sample.Screen}/{sample.Subscreen:X2}  dropped frames {_clock.Dropped}" +
                     $"  audio drops {_audio!.DroppedFrames}/{_audio.Underruns}" +
                     (_palette == null ? "  (debug view: no palette in the content pack)" : "");
                 _status.Text = text;
                 GetWindow().Title = "Kunio — " + text;
             }
         }
+        _timing?.End(CallbackProfile.Phase.Ui);
         if (KunioSession.SmokeMatchSeconds > 0 && _elapsedUsec >= (long)(KunioSession.SmokeMatchSeconds * 1e6)) SmokeEnd();
         else if (_versus) { if (MatchStarter.VersusOver(_match.Ram)) EndVersus(); }
         else if (KunioSession.Config is { } config && MatchRules.IsOver(_match.Ram)) Finish(config);
@@ -356,7 +401,7 @@ public partial class MatchRunner : Node
         long steps = match.Steps - KunioSession.SmokeSkipSteps;
         if (KunioSession.SmokeInput)
         {
-            int x = _smokePlayer < 12 ? match.Ram[0x314 + _smokePlayer] | match.Ram[0x327 + _smokePlayer] << 8 : -1;
+            int x = _smokePlayer < 12 ? match.ReadState().Object(_smokePlayer).X : -1;
             bool ok = _smokePlayer < 12 && _smokeRightPolls == steps && x > _smokeStartX;
             GD.Print($"KUNIO SMOKE INPUT pad0 object {_smokePlayer} x {_smokeStartX} -> {x}, Right in {_smokeRightPolls}/{steps} polls: {(ok ? "OK" : "FAILED")}");
             if (!ok) { GetTree().Quit(1); return; }
@@ -388,7 +433,8 @@ public partial class MatchRunner : Node
             GD.Print($"KUNIO SMOKE WORKER {(difference == null ? $"OK: 2600 steps equal, {matchSteps} in play" : "FAILED: " + difference)}");
             if (difference != null) { GetTree().Quit(1); return; }
         }
-        GD.Print($"KUNIO SMOKE MATCH steps={steps} seconds={seconds:F2} rate={steps / seconds:F1}/s dropped={_clock.Dropped} screen={match.Ram[0x58]:X2}/{match.Ram[0x59]:X2}");
+        var final = match.ReadState();
+        GD.Print($"KUNIO SMOKE MATCH steps={steps} seconds={seconds:F2} rate={steps / seconds:F1}/s dropped={_clock.Dropped} screen={final.Screen:X2}/{final.Subscreen:X2}");
         GetTree().Quit(0);
     }
 
@@ -405,6 +451,7 @@ public partial class MatchRunner : Node
 
     public override void _ExitTree()
     {
+        if (_timing != null) GD.Print(_timing.Report());
         _trace?.Report(_clock.Dropped, _match == null ? 0 : _match.Queued + _match.WaitingForDisplay);
         SettingsOverlay.Applied -= ApplyLocalOptions;
         _warmup?.Cancel();
@@ -445,7 +492,8 @@ public partial class MatchRunner : Node
     private void ScoreboardShot()
     {
         if (_match == null || s_shotsDir is not { } dir) return;
-        int screen = _match.Ram[0x58] << 8 | _match.Ram[0x59];
+        var sample = _match.ReadState();
+        int screen = sample.Screen << 8 | sample.Subscreen;
         if (screen != _scoreboard) { _scoreboard = screen; _scoreboardFrames = 0; }
         // E22.b: also the goal screen 00/05 and the victory scene 00/0A (T358 draws both anew: E22.c, E22.d).
         ++_scoreboardFrames;
@@ -455,7 +503,7 @@ public partial class MatchRunner : Node
             _display.Picture.SavePng(System.IO.Path.Combine(dir, $"flow-match-000A-{_scoreboardFrames:D3}.png"));
             return;
         }
-        if (screen == 0x0003 && (_match.Ram[0x5C] & 0x02) != 0 && _scoreboardFrames == 12 && s_scoreboards.Add(0x0103))   // 12 shown: sub-screen 3 is short
+        if (screen == 0x0003 && (sample.Flags & 0x02) != 0 && _scoreboardFrames == 12 && s_scoreboards.Add(0x0103))   // 12 shown: sub-screen 3 is short
         {
             System.IO.Directory.CreateDirectory(dir);                       // E22.c: the GOAL! band after a goal
             _display.Picture.SavePng(System.IO.Path.Combine(dir, "flow-match-0003-goal.png"));
@@ -471,21 +519,28 @@ public partial class MatchRunner : Node
     // The local pads, or with an extended line-up the twelve bytes by human number (LocalHumans: the humans in number order).
     private byte[] StepPads()
     {
-        if (_match?.Humans == null) return _pads;
+        if (_match?.Humans == null)
+        {
+            if (_versus || KunioSession.Career != null ||
+                KunioSession.Config is not { Mode: MatchMode.Minibattle, HostTeam: 1 } swapped) return _pads;
+            _localHumans ??= LocalHumans.Map(swapped) ?? new byte[PadBindings.Pads];
+            LocalHumans.ClassicPads(_pads, _localHumans, KunioSession.PadHumans, _classicPads);
+            return _classicPads;
+        }
         if (KunioSession.Coach is { } coach)
         {
             coach.Play(_match, _humanPads, _pads[0]);
             return _humanPads;
         }
-        if (_match.Rules is { UsesPrime: true } rules)
+        if (_match.Rules is { UsesBotPads: true } rules)
         {
             var setup = KunioSession.Config!;
             _localHumans ??= LocalHumans.Map(setup) ?? new byte[4];
             LocalHumans.Spread(_pads, _localHumans, _humanPads);
-            _prime ??= new PrimePads(setup, _match.Teams!, _match.Ram);
-            _prime.Play(rules, _match.Ram, _match.Humans, _humanPads, _match.Paused);
+            _botPads ??= new BotPads(setup, _match.Teams!, _match.Ram);
+            _botPads.Play(rules, _match.Ram, _match.Humans, _humanPads, _match.Paused);
             // Only spectators may skip the goal sequence. Never pass their inputs to the field.
-            if (rules.LocalCpuVsCpu && (_match.Ram[0x59] is 3 or 5 || _match.PlayingReplay))
+            if (rules.LocalCpuVsCpu && (_match.ReadState().Subscreen is 3 or 5 || _match.PlayingReplay))
                 for (int pad = 0; pad < _pads.Length; pad++)
                     _humanPads[pad] = (byte)(_pads[pad] & (PadBits.A | PadBits.Start));
             return _humanPads;
@@ -548,6 +603,7 @@ public partial class MatchRunner : Node
     private void OpenMatch()
     {
         if (KunioSession.Config != null) s_fieldOpened = true;
+        KunioSession.OpeningConfig = KunioSession.Config;
         byte[] chr = KunioSession.Chr!;
         _match = KunioSession.PowerOn ? PpuFrameSource.PowerOn(KunioSession.Prg!, chr, _view) : new PpuFrameSource(KunioSession.Prg!, chr, KunioSession.StartState!, _view);
         _match.SmoothCamera = _settings.SmoothCamera;
@@ -567,7 +623,7 @@ public partial class MatchRunner : Node
         // E14.e: a match of the new menus. E14.n: its breaks wait for the human captains' half settings.
         if (KunioSession.Config is { } config)
         {
-            _match.Rules = new MatchRules(config, PrimePads.Enabled(config) || Kunio.Client.Ui.Screens.LockerRoomView.Captains(config).Count > 0);
+            _match.Rules = MatchRules.ForPlay(config, holdsBreaks: true);
             _match.Teams = KunioSession.StartTeams;                             // E7.j
             if (config.Mode == MatchMode.Minibattle && Kunio.Client.Ui.Screens.TeamSelectView.Series is { } series)
                 HighlightSession.Local.Start(_match, _palette, series.Games + 1, _settings.SeriesHighlights);
@@ -637,9 +693,9 @@ public partial class MatchRunner : Node
         _match = null;                                                          // not disposed with this scene
         _stopped = "half time";
         KunioSession.HeldMatch = match;
-        Kunio.Client.Ui.Screens.LockerRoomView.Half = match.Ram[0x559] + 1;
+        Kunio.Client.Ui.Screens.LockerRoomView.Half = match.ReadState().HalfIndex + 1;
         Kunio.Client.Ui.Screens.LockerRoomView.Turn = 0;
-        GD.Print($"Half time: the locker room before half {match.Ram[0x559] + 1}");
+        GD.Print($"Half time: the locker room before half {match.ReadState().HalfIndex + 1}");
         GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.LockerRoomView.ScenePath);
     }
 
@@ -648,8 +704,8 @@ public partial class MatchRunner : Node
     private void Finish(MatchConfig config)
     {
         if (EditorTest.Active) { GetTree().Quit(); return; }
-        ReadOnlySpan<byte> ram = _match!.Ram;
-        int left = ram[0x52E], right = ram[0x52F];                              // BCD: the order of the values is the order of the scores
+        var board = _match!.ReadState().Scoreboard;
+        int left = board.LeftBcd, right = board.RightBcd;                              // BCD: the order of the values is the order of the scores
         if (KunioSession.Coach is { } coach)
         {
             if (coach.Replay is { } replay && _match.Steps != replay.Steps)
@@ -672,14 +728,13 @@ public partial class MatchRunner : Node
         }
         int engineWinner = left > right ? 0 : right > left ? 1 : -1;
         int winner = engineWinner < 0 ? -1 : engineWinner == 0 ? config.HostTeam : config.HostTeam ^ 1;
+        var goals = new int[2];
+        goals[config.HostTeam] = board.Goals(0);
+        goals[config.HostTeam ^ 1] = board.Goals(1);
         Kunio.Client.Ui.Screens.TeamSelectView.Series?.FinishGame(winner);
         GD.Print($"Match over: {left:X}-{right:X}, winner team {winner + 1}");
         _stopped = "over";
         // E14.g: the results between games, then the next pick.
-        static int Bcd(int b) => (b >> 4) * 10 + (b & 0x0F);
-        var goals = new int[2];
-        goals[config.HostTeam] = Bcd(left);
-        goals[config.HostTeam ^ 1] = Bcd(right);
         Kunio.Client.Ui.Screens.ResultsView.Last = (config, goals, winner);
         Kunio.Client.Ui.Screens.ResultsView.Recording = _match.Recording;
         GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.ResultsView.ScenePath);

@@ -65,7 +65,7 @@ public static class MatchKitChoice
         {
             if (picks[ct] != null) continue;
             KitPick other = picks[ct ^ 1] ?? KitPick.Default(ct == config.HostTeam ? 1 : 0);
-            picks[ct] = KitPick.RandomAgainst(image, other.Field, seed + (uint)ct * 0x9E3779B9u);
+            picks[ct] = KitPick.RandomAgainst(image, other, seed + (uint)ct * 0x9E3779B9u);
         }
         for (int ct = 0; ct < 2; ct++) Picks[ct] = (config.Team(ct), picks[ct]!.Value);
         return new[] { picks[0]!.Value, picks[1]!.Value };
@@ -77,7 +77,7 @@ public static class MatchKitChoice
     {
         if (config is null) throw new ArgumentNullException(nameof(config));
         return KunioSession.SpriteImage is { } image && Picks[0] is { } a && Picks[1] is { } b && a.Team == config.Team(0) && b.Team == config.Team(1)
-            && KitPick.Clashes(image, a.Pick.Field, b.Pick.Field);
+            && KitPick.Clashes(image, a.Pick, b.Pick);
     }
 
     /// <summary>E20.g: after config team <paramref name="changed"/>'s pick changed, a computer opponent whose pick now clashes takes a
@@ -87,7 +87,7 @@ public static class MatchKitChoice
         if (config is null) throw new ArgumentNullException(nameof(config));
         int other = changed ^ 1;
         if (config.Humans(other) > 0 || !Clash(config) || KunioSession.SpriteImage is not { } image) return false;
-        Picks[other] = (config.Team(other), KitPick.RandomAgainst(image, Picks[changed]!.Value.Pick.Field, seed));
+        Picks[other] = (config.Team(other), KitPick.RandomAgainst(image, Picks[changed]!.Value.Pick, seed));
         return true;
     }
 

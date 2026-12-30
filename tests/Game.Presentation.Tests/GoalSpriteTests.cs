@@ -59,6 +59,7 @@ public sealed class GoalSpriteTests(ITestOutputHelper output)
 
     [SkippableTheory]
     [InlineData(20, 5, true)]
+    [InlineData(20, 5, true, true, true)]
     [InlineData(30, 5, true)]
     [InlineData(60, 5, true)]
     [InlineData(20, 8, true)]
@@ -67,7 +68,7 @@ public sealed class GoalSpriteTests(ITestOutputHelper output)
     [InlineData(30, 12, false)]
     [InlineData(20, 10, false)]
     [InlineData(20, 5, true, false)]
-    public void SmoothStadiumPhasesKeepTheMatchAndPoseClock(int fps, int scene, bool themed, bool camera = true)
+    public void SmoothStadiumPhasesKeepTheMatchAndPoseClock(int fps, int scene, bool themed, bool camera = true, bool opposite = false)
     {
         var pack = Pack();
         var config = new MatchConfig(1, 1, team0: scene == 10 ? 0 : 3, team1: 5, simulationFps: fps);
@@ -79,6 +80,7 @@ public sealed class GoalSpriteTests(ITestOutputHelper output)
             {
                 Field = new FieldLayer(), Stadium = themed ? MatchBannerTests.Art(pack) : null,
                 SmoothMotion = smooth, SmoothCamera = camera, ConsoleFieldLines = false,
+                LocalFieldSize = (WideView.Width, WideView.FieldLines),
                 Sprites = new SpriteLayer { Players = themed
                     ? T358Players.WithDefaultKits(T358SpriteImage.Parse(pack.SpriteImage!), pack.SystemPalette!) : null }
             };
@@ -97,6 +99,7 @@ public sealed class GoalSpriteTests(ITestOutputHelper output)
         bool entered = false;
         int stadium = 0, pitch = 0, pans = 0, regularPans = 0, moving = 0;
         int? lastX = null, lastRegular = null;
+        var runner = new List<int>();
         var previous = new byte[PpuFrame.Width * PpuFrame.Height];
         var endpoint = new byte[previous.Length];
         for (int step = 0; step < 450 && stadium < 120; step++)
@@ -109,7 +112,7 @@ public sealed class GoalSpriteTests(ITestOutputHelper output)
                     if (scene == 5)
                     {
                         // Keep the net and the moving ball in view at both ends.
-                        bool left = fps == 30;
+                        bool left = fps == 30 || opposite;
                         ram[0x320] = left ? (byte)0x60 : (byte)0xA0;
                         ram[0x333] = left ? (byte)0 : (byte)3;
                         ram[0xF0] = left ? (byte)0x40 : (byte)0xC0;
@@ -161,6 +164,16 @@ public sealed class GoalSpriteTests(ITestOutputHelper output)
                 if (index++ > 0 && !previous.AsSpan().SequenceEqual(f.Pixels)) moving++;
                 f.Pixels.CopyTo(previous, 0);
                 stadium++;
+                if (scene == 5 && themed && fps == 20 && camera && stadium is >= 57 and <= 60)
+                {
+                    // Same T358 running pose throughout this step. Measure the
+                    // visible left edge so changes of animation cannot mask a reversal.
+                    int edge = PpuFrame.Width;
+                    for (int p = 0; p < f.Pixels.Length; p++)
+                        if (f.Pixels[p] >= T358Players.FirstColour) edge = Math.Min(edge, p % PpuFrame.Width);
+                    Assert.True(edge < PpuFrame.Width);
+                    runner.Add(edge);
+                }
             });
             Assert.Equal(0, calls);
             Assert.True(a.AsSpan().SequenceEqual(b), $"Match RAM differs at step {step}");
@@ -173,6 +186,12 @@ public sealed class GoalSpriteTests(ITestOutputHelper output)
         }
         output.WriteLine($"scene={scene} themed={themed} fps={fps} pitch={pitch} frames={stadium} changes={moving} pans={regularPans}->{pans}");
         Assert.True(stadium >= 60);
+        if (scene == 5 && themed && fps == 20 && camera)
+        {
+            Assert.Equal(4, runner.Count);
+            int travel = runner.Zip(runner.Skip(1), (a, b) => Math.Abs(b - a)).Sum();
+            Assert.True(travel == Math.Abs(runner[^1] - runner[0]), $"Runner reversed at {string.Join(",", runner)}");
+        }
         if (fps == 60) return;
         if (scene == 5) Assert.True(pitch > 0);
         Assert.True(moving > 0);

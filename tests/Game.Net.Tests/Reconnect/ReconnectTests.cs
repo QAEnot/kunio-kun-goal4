@@ -152,7 +152,7 @@ public sealed class ReconnectTests
         run.Pump(3000);
         Assert.Equal(HealthState.Active, run.Core.HealthOf(peer.Number));
         var match = run.Core.Match!;
-        if (humans == 12 && match.PositionOf(peer.Number) < 0)
+        if (match.PositionOf(peer.Number) < 0)
         {
             Assert.True(Listed(players[0], peer.Handshake.PlayerId)!.Value.Waiting);
             Pause(run, players[0], true);
@@ -163,7 +163,7 @@ public sealed class ReconnectTests
         int after = run.Core.NextStep;
         long pressed = run.Network.Now;
         peer.Hold = 0x02;
-        for (int i = 0; i < 200 && run.Core.History[^1].Inputs[peer.Number - 1] != peer.Hold; i++)
+        for (int i = 0; i < 200 && (run.Core.NextStep == after || run.Core.History[^1].Inputs[peer.Number - 1] != peer.Hold); i++)
             run.Pump(10);
         long elapsed = run.Network.Now - start;
         long inputMs = run.Network.Now - pressed;
@@ -214,12 +214,12 @@ public sealed class ReconnectTests
         Assert.Null(Listed(ps[0], oldId));
         Assert.DoesNotContain(run.Core.Sessions.All, s => s.Dropped);
         Assert.Contains(run.Log, l => l.Contains("slot of human 2 freed"));
-        // This two-pad match reaches a kickoff owned by the absent second human.
-        // Confirm the server actually transmitted a pass and went back to neutral.
+        // A released number carries bot commands. It cannot pause, switch or acquire a human seat.
         var holds = run.Core.History.Skip(200).Select(s => s.Inputs[1]).ToArray();
-        Assert.Contains((byte)0x80, holds);
-        Assert.All(holds, pad => Assert.True(pad == 0 || pad == 0x80));
-        Assert.DoesNotContain(Enumerable.Range(1, holds.Length - 1), i => holds[i] != 0 && holds[i - 1] != 0);
+        Assert.Contains(holds, pad => (pad & 15) != 0);
+        Assert.Contains(holds, pad => (pad & 0xC0) != 0);
+        Assert.All(holds, pad => Assert.Equal(0, pad & 0x30));
+        Assert.Equal(-1, run.Core.Match!.PositionOf(2));
         Assert.Equal(0, ps[0].Desyncs);
         Assert.Contains(run.Log, l => l.Contains("half break held"));                        // h1's client waited in it (no prediction past it)
         Assert.Null(ps[0].Left);
@@ -245,6 +245,94 @@ public sealed class ReconnectTests
         Peer late = run.Join("h2", Link, token, 2);
         Assert.Equal(CloseReason.NotAllowed, late.Rejected);
         Assert.Equal(0, run.Core.Lobby.HolderOf(2));
+    }
+
+    [SkippableFact]
+    public void PauseHoldNeedsAPositionInTheLiveLineup()
+    {
+        (Run run, List<Peer> ps) = Setup(2);
+        PumpTo(run, 200);
+        var match = Assert.IsType<ClassicNetMatch>(run.Core.Match);
+        Assert.NotNull(match.Match.Humans);
+        Pause(run, ps[0], true);
+        var hold = new Kunio.Game.Net.Client.PauseHold();
+        Assert.Null(hold.Update(0, 1, match.PositionOf(1), true, false, 32));
+        Assert.True(hold.Available);
+        var release = hold.Update(10000, 1, match.PositionOf(1), true, false, 32);
+        Assert.NotNull(release);
+        ps[0].Send(new CommandRequest(release));
+        run.Pump(500);
+        Assert.Equal(-1, match.PositionOf(1));
+        Assert.Null(hold.Update(11000, 1, match.PositionOf(1), true, false, 0));
+        Assert.Null(hold.Update(21000, 1, match.PositionOf(1), true, false, 32));
+        Assert.False(hold.Available);
+        Assert.Equal(32, hold.Filter(32));
+    }
+
+    [SkippableFact]
+    public void PauseHoldByTheLastHumanOnAPadDoesNotStrandTheRoom()
+    {
+        (Run run, List<Peer> ps) = Setup(5);
+        PumpTo(run, 200);
+        var match = Assert.IsType<ClassicNetMatch>(run.Core.Match);
+        int obj = match.PositionOf(4);
+        Pause(run, ps[3], true);
+        int owner = PauseFlow.Owner(match.Match.Pause);
+        Assert.Equal(4, HumanWindow.Resident(match.Match.Ram, match.Match.Humans!, owner));
+        run.Pump(10000);
+        ps[3].Send(new CommandRequest(MatchCommands.SetController(obj & 1, obj >> 1, 0)));
+        run.Pump(500);
+        Assert.Equal(0, match.HumanAt(obj));
+        Assert.Equal(0, HumanWindow.Resident(match.Match.Ram, match.Match.Humans!, owner));
+        Assert.Equal(-1, PauseFlow.Owner(match.Match.Pause));
+        Pause(run, ps[0], false);
+        Assert.Equal(0, match.HumanAt(obj));
+    }
+
+    [SkippableFact]
+    public void PauseHoldTransfersOnlyTheOwnersPositionAndReturnsOnNewInput()
+    {
+        (Run run, List<Peer> ps) = Setup(12);
+        PumpTo(run, 200);
+        var match = run.Core.Match!;
+        int obj = match.PositionOf(3);
+        Assert.InRange(obj, 0, 11);
+        Pause(run, ps[0], true);
+        var hold = new Kunio.Game.Net.Client.PauseHold();
+        long start = run.Network.Now;
+        Assert.Null(hold.Update(start, 3, obj, true, false, 32));
+        ps[2].Hold = hold.Filter(32);
+        ps[1].Send(new CommandRequest(MatchCommands.SetController(obj & 1, obj >> 1, 0)));
+        run.Pump(9999);
+        Assert.Equal(3, match.HumanAt(obj));
+        Assert.Equal(HealthState.Active, run.Core.HealthOf(2));
+        Assert.Null(hold.Update(run.Network.Now, 3, obj, match.Changeable, false, 32));
+        run.Pump(1);
+        var request = hold.Update(run.Network.Now, 3, obj, match.Changeable, false, 32);
+        Assert.NotNull(request);
+        ps[2].Send(new CommandRequest(request));
+        run.Pump(500);
+        Assert.Equal(HealthState.Away, run.Core.HealthOf(3));
+        Assert.Equal(0, match.HumanAt(obj));
+        Assert.Equal(0, PauseFlow.Owner(((ClassicNetMatch)match).Match.Pause));
+        Assert.Null(hold.Update(run.Network.Now, 3, -1, true, false, 0));
+        ps[2].Hold = hold.Filter(0);
+        Pause(run, ps[0], false);
+        run.Pump(500);
+        Assert.Equal(HealthState.Away, run.Core.HealthOf(3));
+        ps[2].Hold = hold.Filter(1);
+        run.Pump(500);
+        Assert.Equal(HealthState.Active, run.Core.HealthOf(3));
+        Assert.Equal(0, match.HumanAt(obj));
+        Assert.True(Listed(ps[0], run.Core.Lobby.HolderOf(3))!.Value.Waiting);
+        Pause(run, ps[0], true);
+        run.Pump(500);
+        Assert.Equal(3, match.HumanAt(obj));
+        Pause(run, ps[0], false);
+        ps[2].Hold = hold.Filter(2);
+        run.Pump(500);
+        Assert.Equal(3, match.HumanAt(obj));
+        Assert.Equal(0, ps[2].Desyncs);
     }
 
     [SkippableFact]

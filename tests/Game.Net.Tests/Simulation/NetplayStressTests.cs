@@ -1,3 +1,4 @@
+using Kunio.Game.Presentation.Modern;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Kunio.Game.Core;
@@ -5,6 +6,7 @@ using Kunio.Game.Core.Flow;
 using Kunio.Game.Net.Client;
 using Kunio.Game.Net.Client.Rollback;
 using Kunio.Game.Net.Messages;
+using Kunio.Game.Net.Server;
 using Kunio.Game.Net.Simulation;
 using Kunio.Game.Net.Transport;
 using Kunio.Nes.Oracle;
@@ -79,7 +81,7 @@ public sealed class NetplayStressTests
 
         public Recorder(ClassicNetMatch inner) => _inner = inner;
 
-        public readonly Dictionary<int, (ulong Hash, int[] Pos)> Latest = new();
+        public readonly Dictionary<int, (ulong Hash, byte[] Ram)> Latest = new();
         public readonly List<int> Depths = new();
 
         public int Frames => _inner.Frames;
@@ -90,6 +92,7 @@ public sealed class NetplayStressTests
         public string Check(Command command) => _inner.Check(command);
         public void Apply(Command command) => _inner.Apply(command);
         public ulong Hash() => _inner.Hash();
+        public int LocalObject(byte[] ram, int human) => FieldCorrection.LocalObject(ram, _inner.Match.Humans, _inner.PadHumans, human);
         public int PositionOf(int human) => _inner.PositionOf(human);
         public int HumanAt(int obj) => _inner.HumanAt(obj);
 
@@ -119,14 +122,7 @@ public sealed class NetplayStressTests
         {
             _inner.Step(inputs);
             ReadOnlySpan<byte> ram = _inner.Match.Ram;
-            var pos = new int[Objects * 2];
-            for (int o = 0; o < Objects; o++)
-            {
-                pos[o * 2] = ram[0x314 + o] | ram[0x327 + o] << 8;
-                pos[o * 2 + 1] = ram[0x34D + o] | ram[0x360 + o] << 8;
-            }
-
-            Latest[_next] = (_inner.Hash(), pos);
+            Latest[_next] = (_inner.Hash(), ram.ToArray());
             Latest.Remove(_next - 300);
             _next++;
         }
@@ -151,10 +147,13 @@ public sealed class NetplayStressTests
         private long _lastAdvance;
         private bool _hooked;
         private bool _counted;                                                              // the first step after Start is not a gap
-        private readonly Dictionary<int, (ulong Hash, int[] Pos)> _shown = new();
+        private readonly Dictionary<int, (ulong Hash, byte[] Ram)> _shown = new();
 
         public int Repeats, Dropped, Skipped, Mispredicted, ShownSteps, Jumps8, MaxJump, MaxGapMs, Gaps100;
         public long JumpSum;
+        public int Drawn8, MovingPans, EligibleCorrections;
+        private readonly FieldCorrection _correction = new();
+        private readonly byte[] _image = new byte[ClassicMatch.StateSize], _prior = new byte[ClassicMatch.StateSize];
 
         public Host(Peer peer, Recorder recorder, long now, int phase)
         {
@@ -221,20 +220,115 @@ public sealed class NetplayStressTests
             Skipped += due - n;
             for (int step = s.Present - n; step < s.Present; step++)
             {
-                if (Recorder.Latest.TryGetValue(step, out var run)) _shown[step] = run;
-                _queued += 3;
+                int frames = Recorder.Frames;
+                if (Recorder.Latest.TryGetValue(step, out var run))
+                {
+                    _shown[step] = run;
+                    var current = new ClassicMatchState(run.Ram);
+                    frames = Math.Max(1, (int)current.FramesPerStep);
+                    if (current.OnField && Recorder.Latest.TryGetValue(step - 1, out var prior)
+                        && MovingWithCamera(new ClassicMatchState(prior.Ram), current)) MovingPans++;
+                }
+                _queued += frames;
                 ShownSteps++;
             }
 
             _drawn = s.Present;
         }
 
+        // Use the latest consecutive predictions, so a change to an older
+        // prediction by itself does not count as ordinary player movement.
+        private static bool MovingWithCamera(ClassicMatchState before, ClassicMatchState after)
+        {
+            int pan = after.CameraX - before.CameraX;
+            if (!before.OnField || pan == 0 || Math.Abs(pan) > 16) return false;
+            for (int i = 0; i < ClassicFieldState.PlayerCount; i++)
+            {
+                var a = before.Fields.Player(i);
+                var b = after.Fields.Player(i);
+                int dx = b.X - a.X;
+                if (a.Active && b.Active && dx * pan > 0 && Math.Abs(dx) <= 32) return true;
+            }
+            return false;
+        }
+
+        private static int Distance(ClassicFieldObject a, ClassicFieldObject b) =>
+            Math.Max(Math.Abs((int)(short)(a.X - b.X)), Math.Abs((int)(short)(a.Y - b.Y)));
+
+        private static int Jump(byte[] a, byte[] b)
+        {
+            var before = new ClassicFieldState(a);
+            var after = new ClassicFieldState(b);
+            int jump = 0;
+            for (int i = 0; i < Recorder.Objects; i++)
+            {
+                var p = before.Object(i);
+                var q = after.Object(i);
+                jump = Math.Max(jump, Math.Max(Math.Abs(p.X - q.X), Math.Abs(p.Y - q.Y)));
+            }
+            return jump;
+        }
+
+        // A whole-frame peak can belong to the local player, a cut, a restart
+        // or a correction above the 24 px limit. Check every eligible object too.
+        private static int RemoteCorrections(byte[] shown, byte[] final, int local)
+        {
+            var a = new ClassicFieldState(shown);
+            var b = new ClassicFieldState(final);
+            if (!a.OnField || !b.OnField || a.PauseFlag || b.PauseFlag || a.Shootout || b.Shootout) return 0;
+            int mask = 0;
+            for (int i = 0; i < Recorder.Objects; i++)
+            {
+                if (i == local || i == ClassicFieldState.BallIndex && (a.Carrier >= 0 || b.Carrier >= 0)) continue;
+                var p = a.Object(i);
+                var q = b.Object(i);
+                if (p.Active && q.Active && Distance(p, q) is > 8 and <= 24) mask |= 1 << i;
+            }
+            return mask;
+        }
+
+        // Isolate each measured correction. Hold normal movement fixed and
+        // include all four frames so a deferred snap cannot pass this metric.
+        private int DrawnJump(int step, byte[] shown, byte[] final)
+        {
+            int local = Recorder.LocalObject(final, Peer.Match!.Session.Human);
+            int mask = RemoteCorrections(shown, final, local);
+            _correction.Reset();
+            _correction.Remember(step, shown);
+            _correction.Begin(step + 1, final, local);
+            shown.CopyTo(_prior, 0);
+            int peak = 0;
+            for (int frame = 0; frame < 4; frame++)
+            {
+                final.CopyTo(_image, 0);
+                _correction.Apply(_image);
+                if (local >= 0)
+                {
+                    var expected = new ClassicFieldState(final).Player(local);
+                    var actual = new ClassicFieldState(_image).Player(local);
+                    Assert.Equal((expected.X, expected.Y), (actual.X, actual.Y));
+                }
+                for (int i = 0; i < Recorder.Objects; i++)
+                {
+                    if ((mask & (1 << i)) == 0) continue;
+                    if (frame == 0) EligibleCorrections++;
+                    var a = new ClassicFieldState(_prior).Object(i);
+                    var b = new ClassicFieldState(_image).Object(i);
+                    Assert.InRange(Distance(a, b), 0, 6); // at most 24 pixels in four frames
+                }
+                peak = Math.Max(peak, Jump(_prior, _image));
+                _image.CopyTo(_prior, 0);
+            }
+            Assert.True(_image.AsSpan().SequenceEqual(final));
+            return peak;
+        }
+
         private void OnConfirmed(int step, ulong hash)
         {
             if (!_shown.Remove(step, out var shown)) return;
             if (shown.Hash == hash || !Recorder.Latest.TryGetValue(step, out var final)) return;
-            int jump = 0;
-            for (int i = 0; i < shown.Pos.Length; i++) jump = Math.Max(jump, Math.Abs(shown.Pos[i] - final.Pos[i]));
+            int jump = Jump(shown.Ram, final.Ram);
+            if (DrawnJump(step, shown.Ram, final.Ram) > 8) Drawn8++;
             if (jump == 0) return;                                                              // corrected, but nothing moved
             Mispredicted++;
             JumpSum += jump;
@@ -243,10 +337,11 @@ public sealed class NetplayStressTests
         }
     }
 
-    private void Stress(string title, int humans, Func<int, LinkConditions> link)
+    private void Stress(string title, int humans, Func<int, LinkConditions> link, int fps = 20, int steps = Steps)
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
-        var run = new Run(new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr));
+        var run = new Run(new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr),
+            new MatchConfig(0, 0, simulationFps: fps));
         var recorders = new Dictionary<Peer, Recorder>();
         run.Wrap = (p, m) => recorders[p] = new Recorder((ClassicNetMatch)m);
         List<Peer> players = StartMatch(run, humans, 0, link);
@@ -258,7 +353,8 @@ public sealed class NetplayStressTests
 
         run.Pump(1);
         var hosts = players.Select((p, i) => new Host(p, recorders[p], run.Network.Now, i * 5 % 16)).ToList();
-        while (run.Core.NextStep < Steps && run.Core.Match != null)
+        long deadline = run.Network.Now + steps * 100L + 5000;
+        while (run.Core.NextStep < steps && run.Core.Match != null && run.Network.Now < deadline)
         {
             run.Network.Advance(1);
             run.Core.Tick();
@@ -275,9 +371,11 @@ public sealed class NetplayStressTests
                 if (run.Network.Now >= h.NextFrame) h.Frame(run.Network.Now, run.Begin);
         }
 
-        Assert.True(run.Core.NextStep >= Steps, $"the match stopped at {run.Core.NextStep}");
+        Assert.True(run.Core.NextStep >= steps, $"the match stopped at {run.Core.NextStep}");
         Dictionary<int, ulong> truth = run.ServerHashes.ToDictionary(x => x.Step, x => x.Hash);
-        _output.WriteLine($"{title}: server {run.Core.NextStep} steps, late inputs {run.Core.LateInputs}");
+        Assert.True(truth.Count >= steps / ServerCore.HashInterval);
+        _output.WriteLine($"{title} at {fps} Hz: server {run.Core.NextStep} steps, late inputs {run.Core.LateInputs}, " +
+            $"server hashes {truth.Count}, predicted steps with player and camera moving together {hosts.Sum(h => h.MovingPans)}");
         _output.WriteLine("  peer  RTT jit d lead | held maxgap >100 rebase | rb  depth max | shown moved%  jump>8 maxjump avgjump | " +
             "repeat drop skip");
         long mis = 0, shownAll = 0;
@@ -285,6 +383,8 @@ public sealed class NetplayStressTests
         {
             Peer p = h.Peer;
             MatchClient m = p.Match!;
+            Assert.Equal(fps, p.Start!.Config.SimulationFps);
+            Assert.True(h.MovingPans > 0, $"{p.Name}: no player moved with the camera");
             int compared = 0;
             foreach ((int step, ulong hash) in p.Hashes)
             {
@@ -304,12 +404,42 @@ public sealed class NetplayStressTests
                 $"{(h.Mispredicted == 0 ? 0 : (double)h.JumpSum / h.Mispredicted),7:0.0} | {h.Repeats,6} {h.Dropped,4} {h.Skipped,4}");
         }
 
+        int raw = hosts.Sum(h => h.Jumps8), drawn = hosts.Sum(h => h.Drawn8);
+        _output.WriteLine($"  correction >8 raw={raw} drawn={drawn} per-client={hosts.Min(h => h.Drawn8)}..{hosts.Max(h => h.Drawn8)}");
+        int eligible = hosts.Sum(h => h.EligibleCorrections);
+        _output.WriteLine($"  eligible remote corrections checked={eligible}");
+        Assert.True(eligible > 0);
+        Assert.True(drawn < raw, $"Expected fewer large corrections, raw={raw} drawn={drawn}");
+        // Keep the original aggregate target on the full 2,000-step workload.
+        // Short runs can spend much of their time in set pieces and kickoff.
+        if (steps == Steps && humans == 12 && hosts.Any(h => h.Peer.Timing.Rtt >= 100))
+            Assert.True(drawn * 2 < raw, $"Expected fewer large corrections, raw={raw} drawn={drawn}");
         _output.WriteLine($"  all: shown steps corrected later {100.0 * mis / Math.Max(1, shownAll):0.0} %");
+    }
+
+    // Same lobby, pad seeds and host phases for each pair. The short runs
+    // cover twelve hash intervals before draining the last confirmations.
+    [SkippableTheory]
+    [InlineData(2, 20)]
+    [InlineData(2, 30)]
+    [InlineData(2, 60)]
+    [InlineData(12, 20)]
+    [InlineData(12, 30)]
+    [InlineData(12, 60)]
+    public void MovingFieldAtBothLinkQualities(int humans, int fps)
+    {
+        const int steps = 12 * ServerCore.HashInterval;
+        Stress($"{humans} humans, RTT 36-40", humans, _ => new LinkConditions(18, 2), fps, steps);
+        Stress($"{humans} humans, RTT 100-120, loss 0-10 %", humans,
+            i => new LinkConditions(50, 10, 0.10 * i / (humans - 1)), fps, steps);
     }
 
     /// <summary>The developer's case: two humans at RTT 36-40 ms.</summary>
     [SkippableFact]
     public void TwoHumansAtPing36To40() => Stress("2 humans, RTT 36-40", 2, i => new LinkConditions(18, 2, 0.01));
+
+    [SkippableFact]
+    public void TwoHumansAtPing120() => Stress("2 humans, RTT 120", 2, _ => new LinkConditions(60, 0, 0));
 
     /// <summary>Twelve humans at RTT 36-40 ms, loss 0-2 %.</summary>
     [SkippableFact]

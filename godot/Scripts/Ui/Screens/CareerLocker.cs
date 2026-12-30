@@ -1,3 +1,4 @@
+using Kunio.Game.Core;
 using System;
 using Kunio.Game.Content.Packs;
 using Kunio.Game.Core.Flow;
@@ -70,7 +71,7 @@ internal sealed partial class CareerScreen
                 else if (start || choose && _cursor == 0)
                 {
                     byte[] ram = Run.StartHalf(_opponent);
-                    if (_tune != 0) ram[0x55A] = _tune;
+                    if (_tune != 0) new ClassicMatchEditor(ram).SetFieldTune(_tune);
                     Kickoff?.Invoke(ram);
                 }
                 else if (choose && _cursor == 1) Open(Page.Squad);

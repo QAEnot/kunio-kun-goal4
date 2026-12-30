@@ -8,6 +8,23 @@ public sealed class HighlightTests
     private static SeriesHighlights.Picture Picture(int frame) => new(1, 1, [(byte)frame, (byte)(frame >> 8), 42]);
 
     [Fact]
+    public void DiscardOnlyTheUnfinishedGameBeforeReusingItsNumber()
+    {
+        using var series = new SeriesHighlights();
+        series.Add(new(1, 200, false, 3), Picture);
+        series.Add(new(2, 100, false, 2), Picture);
+        series.Add(new(2, 777, true, 3), Picture);
+        series.DiscardGame(2);
+        series.DiscardGame(2);
+        Assert.Equal(1, series.Count);
+        Assert.Equal(Picture(2).Rgb, series.Read(0, 2, []).Rgb);
+        series.Add(new(2, 300, false, 2), Picture);
+        Assert.Equal(2, series.Count);
+        Assert.Equal(300, series[1].Step);
+        Assert.Equal(Picture(1).Rgb, series.Read(1, 1, []).Rgb);
+    }
+
+    [Fact]
     public void AllGoalsSurviveGameBoundariesAndRandomAccess()
     {
         using var series = new SeriesHighlights();

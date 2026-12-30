@@ -31,7 +31,7 @@ namespace Kunio.Game.Core.Flow
         /// when the counter is 1 or 2, so 1 keeps that meaning.</summary>
         public const int ShotPresses = 1;
 
-        private const int Ball = 12, None = 0xFF;
+        private const int Ball = ClassicFieldState.BallIndex, None = 0xFF;
         private readonly byte[] _presses = new byte[4];
         private readonly byte[] _guard = new byte[2];
         private byte _restart, _setPiece;
@@ -110,16 +110,17 @@ namespace Kunio.Game.Core.Flow
         /// </summary>
         internal void Tick(Span<byte> ram)
         {
-            byte state = ram[0x5C];
+            var cpu = ClassicImage.From(ram);
+            byte state = cpu.MatchFlags;
             if (state == 0x48) _restart = 5;
             if ((state & 0x0C) != 0) _setPiece = 5;
-            if (state == 0x44 || state == 0x48) _guard[ram[0x4D6] & 1] = 4;
+            if (state == 0x44 || state == 0x48) _guard[new ClassicFieldState(ram).LastOwner & 1] = 4;
             if (state >= 0x80) return;
             if (_restart != 0) _restart--;
             if (_setPiece != 0) _setPiece--;
             for (int side = 0; side < 2; side++)
                 if (_guard[side] != 0) _guard[side]--;
-            if ((ram[0x300] & 3) != 0) return;                                   // the counter's pace: one in 4 frames
+            if ((cpu.Frame & 3) != 0) return;                                   // the counter's pace: one in 4 frames
             if (ClassicStepState.Current?.Humans is { } humans)
             {
                 // E6.c: a counter per human (HumanControl record byte 9), by the same rule.
@@ -134,16 +135,18 @@ namespace Kunio.Game.Core.Flow
                 return;
             }
 
-            for (int pad = 0; pad < 4; pad++)
+            var pads = new ClassicPadWindow(ram);
+            for (int pad = 0; pad < ClassicPadPoll.PadCount; pad++)
             {
-                if (ram[0x08 + pad] != 0) continue;
-                if ((ram[0x04 + pad] & 0x80) == 0) _presses[pad] = 0;
+                if (pads.Presses[pad] != 0) continue;
+                if ((pads.Holds[pad] & 0x80) == 0) _presses[pad] = 0;
                 else if (_presses[pad] < 0x0F) _presses[pad]++;
             }
         }
 
         /// <summary>0D:BEF0: the passer counts as a human (`$0650` bit 7 clear) unless its side's `$7BBE` runs.</summary>
-        internal bool Human(Span<byte> ram, int owner) => ram[0x650 + owner] < 0x80 && _guard[owner & 1] == 0;
+        internal bool Human(ReadOnlySpan<byte> ram, int owner) =>
+            !ClassicPadWindow.IsCpuAtOwnerOffset(ram, (byte)owner) && _guard[owner & 1] == 0;
 
         /// <summary>0D:A385: the result of the teammate search.</summary>
         internal void Searched(int target) => Target = (byte)target;
@@ -151,14 +154,17 @@ namespace Kunio.Game.Core.Flow
         /// <summary>16:9D92 in place of the original's 06:A47D: the profile ($2B) and the speed multiplier ($2C/$2D).</summary>
         internal void Profile(Span<byte> ram, int x, ClassicPrgRom rom)
         {
-            Set(ram, 0x34, (ram[0x38] | ram[0x39] << 8) >> 4);
-            Set(ram, 0x36, (ram[0x3A] | ram[0x3B] << 8) >> 4);
-            int sum = (ram[0x34] + ram[0x36]) & 0xFF;
+            var cpu = ClassicImage.From(ram);
+            cpu.ScratchWord(0x34).Write((cpu.Scratch[0x38] | cpu.Scratch[0x39] << 8) >> 4);
+            cpu.ScratchWord(0x36).Write((cpu.Scratch[0x3A] | cpu.Scratch[0x3B] << 8) >> 4);
+            int sum = (cpu.Scratch[0x34] + cpu.Scratch[0x36]) & 0xFF;
             int z = (sum < 0x12 ? sum : 0x12) & 0x1E;
             int y = (z < 0x0E ? z : 0x0E) & 0x0E;
             _distance = z;
-            bool ground = ram[0x386 + x] == 0 || ram[0x386 + x] >= 0x80;
-            if (ram[0x57] == 0x22 || ram[0x57] == 0x62) { Original(ram, rom, y); return; }
+            var field = new ClassicFieldState(ram);
+            int height = field.Object(x).HeightLow;
+            bool ground = height == 0 || height >= 0x80;
+            if (cpu.Mode == 0x22 || cpu.Mode == 0x62) { Original(ram, rom, y); return; }
             if (_setPiece != 0)
             {
                 Original(ram, rom, y < 5 && ground ? 0x10 : y);
@@ -166,14 +172,14 @@ namespace Kunio.Game.Core.Flow
             }
 
             if (Target == None) { Original(ram, rom, y); return; }
-            if (z < 7 && ram[0x492] < 0x80 && ground)
+            if (z < 7 && field.Ball.StateFlags < 0x80 && ground)
             {
-                ram[0x2B] = 0x10;
+                cpu.Scratch[0x2B] = 0x10;
                 Multiplier(ram, Ground[z >> 1]);
                 return;
             }
 
-            ram[0x2B] = (byte)y;
+            cpu.Scratch[0x2B] = (byte)y;
             Multiplier(ram, Lofted[z >> 1]);
         }
 
@@ -183,11 +189,14 @@ namespace Kunio.Game.Core.Flow
         /// </summary>
         internal void AfterSetup(Span<byte> ram)
         {
+            var cpu = ClassicImage.From(ram);
             Lead(ram);
             Float = 0;
-            if (ram[0x5C] != 0 || _restart != 0 || RestartCall != 0) return;     // no held-A conversion on a restart
-            if (ram[0x459 + Ball] != 0x84) return;
-            int owner = ram[0x4D6], presses, hold;
+            if (cpu.MatchFlags != 0 || _restart != 0 || RestartCall != 0) return;     // no held-A conversion on a restart
+            var field = new ClassicFieldState(ram);
+            if (field.Ball.Movement != 0x84) return;
+            byte owner = field.LastOwner;
+            int presses, hold;
             if (ClassicStepState.Current?.Humans is { } humans)
             {
                 // E6.c: the owner's human, its counter and its hold.
@@ -198,12 +207,10 @@ namespace Kunio.Game.Core.Flow
             }
             else
             {
-                int pad = -1;
-                for (int p = 0; p < 4; p++)
-                    if (ram[0x568 + p] == owner) { pad = p; break; }
+                int pad = ClassicPadWindow.FirstSlot(ram, owner);
                 if (pad < 0) return;
                 presses = _presses[pad];
-                hold = ram[0x04 + pad];
+                hold = new ClassicPadWindow(ram).Holds[pad];
             }
 
             int direction = hold & 0x0F;
@@ -212,26 +219,24 @@ namespace Kunio.Game.Core.Flow
                 // E32.j: read A at contact. The four-step counter can miss a release during the short hop.
                 // With no aim use the same facing fallback as ClassicPassSetup.
                 if ((hold & 0x80) == 0) return;
-                if (direction == 0) direction = ram[0x4A3 + owner] >= 0x80 ? 2 : 1;
+                if (direction == 0) direction = field.LastOwnerSlot.Facing >= 0x80 ? 2 : 1;
             }
             else if (presses < ShotPresses) return;
-            int preset = (ram[0x4B0 + owner] >= 0x80 ? DownOrLeft : UpOrRight)[direction];
+            int preset = (field.LastOwnerSlot.NewAngle >= 0x80 ? DownOrLeft : UpOrRight)[direction];
             if (preset >= 0x80) return;
             int at = (preset >> 3) * 7;
-            ram[0x3F6 + Ball] = Presets[at];
-            ram[0x3E8 + Ball] = Presets[at + 1];
-            ram[0x412 + Ball] = Presets[at + 2];
-            ram[0x404 + Ball] = Presets[at + 3];
-            ram[0x42E + Ball] = Presets[at + 4];
-            ram[0x420 + Ball] = Presets[at + 5];
+            var ball = ram.Slice(Ball);
+            FieldWord.VelocityX.WriteHighFirst(ball, Presets[at], Presets[at + 1]);
+            FieldWord.VelocityY.WriteHighFirst(ball, Presets[at + 2], Presets[at + 3]);
+            FieldWord.VelocityZ.WriteHighFirst(ball, Presets[at + 4], Presets[at + 5]);
             Spin = Presets[at + 6];
-            ram[0x43C + Ball] = 0x80;
-            ram[0x459 + Ball] = 0x85;
+            cpu.Slot(Ball).GravityLow = 0x80;
+            new ClassicFieldEditor(ram).SetMovement(Ball, 0x85);
             Float = 0x10;
         }
 
         /// <summary>0C:6B52: the pass goes the ground pass's way ($2B = $10) unless it became the held-pass shot.</summary>
-        internal bool Flat(Span<byte> ram) => ram[0x2B] == 0x10 && Float == 0;
+        internal bool Flat(Span<byte> ram) => ClassicImage.From(ram).Scratch[0x2B] == 0x10 && Float == 0;
 
         /// <summary>06:9856 (the ball's power reset), as the hack's 3D:6439: no held-pass shot any more.</summary>
         internal void Reset() => Float = 0;
@@ -240,32 +245,32 @@ namespace Kunio.Game.Core.Flow
         /// 06:96DA for the ball while the held-pass shot flies (3D:6B2F: no shot timer `$04C9`, `$078F` running): 16:8400 instead of
         /// the original's curl. The caller has checked 96DA's own gates (no super subtype, a human owner, a held direction).
         /// </summary>
-        internal bool Curls(Span<byte> ram, int x) => x == Ball && ram[0x4C9] == 0 && Float != 0;
+        internal bool Curls(Span<byte> ram, int x) => x == Ball && ClassicImage.From(ram).Ball.ActionTimer == 0 && Float != 0;
 
         /// <summary>16:8400 (angles: Up $00, Right $40, Down $80, Left $C0): Up or Down bends a sideways or diagonal shot (Y speed by
         /// $50, a diagonal's by $30 with its X speed), Right or Left an upward or downward one (`$0794` bit 7: X speed by $50).</summary>
         internal void Curl(Span<byte> ram, int owner)
         {
-            int angle = ram[0x4B0 + owner];
+            int angle = new ClassicFieldState(ram).OwnerSlot((byte)owner).NewAngle;
             if (angle == 0x00 || angle == 0x80)
             {
                 if (Spin >= 0x80) return;
                 if (Spin == 0x1F || Spin == 0x2D)
                 {
                     Vertical(ram, angle, 0x30);
-                    if (angle == 0) Faster(ram, 0x3E8, 0x30); else Slower(ram, 0x3E8, 0x30);
+                    if (angle == 0) Faster(ram, FieldWord.VelocityX, 0x30); else Slower(ram, FieldWord.VelocityX, 0x30);
                 }
                 else if (Spin == 0x0F || Spin == 0x3D)
                 {
                     Vertical(ram, angle, 0x30);
-                    if (angle != 0) Faster(ram, 0x3E8, 0x30); else Slower(ram, 0x3E8, 0x30);
+                    if (angle != 0) Faster(ram, FieldWord.VelocityX, 0x30); else Slower(ram, FieldWord.VelocityX, 0x30);
                 }
                 else Vertical(ram, angle, 0x50);
             }
             else if (angle == 0x40 || angle == 0xC0)
             {
                 if (Spin < 0x80) return;
-                if (angle == 0x40) Faster(ram, 0x3E8, 0x50); else Slower(ram, 0x3E8, 0x50);
+                if (angle == 0x40) Faster(ram, FieldWord.VelocityX, 0x50); else Slower(ram, FieldWord.VelocityX, 0x50);
             }
         }
 
@@ -275,16 +280,18 @@ namespace Kunio.Game.Core.Flow
         /// </summary>
         internal bool KeepsShot(Span<byte> ram)
         {
+            var cpu = ClassicImage.From(ram);
             if (Float == 0) return false;
-            int height = ram[0x386 + Ball];
-            if (ram[0x5C] != 0 || ram[0x459 + Ball] != 0x85 || height == 0 || height >= 0x80)
+            var ball = new ClassicFieldState(ram).Ball;
+            int height = ball.HeightLow;
+            if (cpu.MatchFlags != 0 || ball.Movement != 0x85 || height == 0 || height >= 0x80)
             {
                 Float = 0;
                 return false;
             }
 
             Float--;
-            if (ram[0x50D] >= 0x80) Float--;
+            if (cpu.WetTimer >= 0x80) Float--;
             return true;
         }
 
@@ -292,58 +299,55 @@ namespace Kunio.Game.Core.Flow
         private void Lead(Span<byte> ram)
         {
             if (_setPiece != 0 || Target == None || _distance >= 7) return;
-            int vx = ram[0x3F6 + Target], vy = ram[0x412 + Target];
+            var target = ram.Slice(Target);
+            int vx = FieldWord.VelocityX.ReadHigh(target), vy = FieldWord.VelocityY.ReadHigh(target);
             vx = vx < 0x80 ? (vx > 2 ? 2 : vx) : (vx < 0xFD ? 0xFD : vx);
             vy = vy < 0x80 ? (vy > 2 ? 2 : vy) : (vy < 0xFE ? 0xFE : vy);
-            ram[0x3F6 + Ball] = (byte)(ram[0x3F6 + Ball] + vx);
-            ram[0x412 + Ball] = (byte)(ram[0x412 + Ball] + vy);
+            var ball = ram.Slice(Ball);
+            FieldWord.VelocityX.WriteHigh(ball, FieldWord.VelocityX.ReadHigh(ball) + vx);
+            FieldWord.VelocityY.WriteHigh(ball, FieldWord.VelocityY.ReadHigh(ball) + vy);
         }
 
         // 16:84B0: Down (angle $80) adds to the Y speed up to +5, Up ($00) subtracts down to -4.
         private static void Vertical(Span<byte> ram, int angle, int step)
         {
-            if (angle != 0) Faster(ram, 0x404, step);
-            else Slower(ram, 0x404, step);
+            if (angle != 0) Faster(ram, FieldWord.VelocityY, step);
+            else Slower(ram, FieldWord.VelocityY, step);
         }
 
         // 16:84FD / 84BE: + step unless the high byte is already 5 or more.
-        private static void Faster(Span<byte> ram, int low, int step)
+        private static void Faster(Span<byte> ram, FieldWord velocity, int step)
         {
-            int hi = ram[low + 14 + Ball];
+            var ball = ram.Slice(Ball);
+            int hi = velocity.ReadHigh(ball);
             if (hi < 0x80 && hi >= 5) return;
-            int v = (ram[low + Ball] | hi << 8) + step;
-            ram[low + Ball] = (byte)v;
-            ram[low + 14 + Ball] = (byte)(v >> 8);
+            velocity.Write(ball, (velocity.ReadLow(ball) | hi << 8) + step);
         }
 
         // 16:8519 / 84DA: - step unless the high byte is already below -4.
-        private static void Slower(Span<byte> ram, int low, int step)
+        private static void Slower(Span<byte> ram, FieldWord velocity, int step)
         {
-            int hi = ram[low + 14 + Ball];
+            var ball = ram.Slice(Ball);
+            int hi = velocity.ReadHigh(ball);
             if (hi >= 0x80 && hi < 0xFC) return;
-            int v = (ram[low + Ball] | hi << 8) - step;
-            ram[low + Ball] = (byte)v;
-            ram[low + 14 + Ball] = (byte)(v >> 8);
+            velocity.Write(ball, (velocity.ReadLow(ball) | hi << 8) - step);
         }
 
         private static void Original(Span<byte> ram, ClassicPrgRom rom, int index)
         {
-            ram[0x2B] = (byte)index;
-            ram[0x2C] = rom.ReadByte(ClassicRomAddress.Source(6, (ushort)(0xA4C6 + index)));
-            ram[0x2D] = rom.ReadByte(ClassicRomAddress.Source(6, (ushort)(0xA4C7 + index)));
+            var cpu = ClassicImage.From(ram);
+            cpu.Scratch[0x2B] = (byte)index;
+            cpu.Scratch[0x2C] = rom.ReadByte(ClassicRomAddress.Source(6, (ushort)(0xA4C6 + index)));
+            cpu.Scratch[0x2D] = rom.ReadByte(ClassicRomAddress.Source(6, (ushort)(0xA4C7 + index)));
         }
 
         private static void Multiplier(Span<byte> ram, int value)
         {
-            ram[0x2C] = (byte)value;
-            ram[0x2D] = (byte)(value >> 8);
+            var cpu = ClassicImage.From(ram);
+            cpu.Scratch[0x2C] = (byte)value;
+            cpu.Scratch[0x2D] = (byte)(value >> 8);
         }
 
-        private static void Set(Span<byte> ram, int low, int value)
-        {
-            ram[low] = (byte)value;
-            ram[low + 1] = (byte)(value >> 8);
-        }
 
         // 16:9E45 (lofted, by the distance index Z / 2) and 16:9E85 (ground, Z < 7).
         private static readonly int[] Lofted = { 0x300, 0x300, 0x400, 0x400, 0x500, 0x500, 0x600, 0x600, 0x700, 0x700 };

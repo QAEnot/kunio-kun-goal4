@@ -397,4 +397,46 @@ public sealed class T358SkillsTests
         Assert.True(T358Skills.HitboxByte(0x73F8 + 3, out byte b) && b == 0x20);
         Assert.False(T358Skills.HitboxByte(0x73FD, out _));
     }
+
+    [Fact]
+    public void JuggleUsesTheCapturedOwnerAndFirstPendingPad()
+    {
+        var ram = new byte[ClassicMatch.StateSize];
+        const int owner = 6;
+        ram[0x4D6] = 1; // A new contact has already changed the last owner.
+        ram[0x52A] = 0x80;
+        ram[0x459 + owner] = 1;
+        ram[0x569] = ram[0x56B] = owner;
+        ram[0x574 + 3] = 0x20;
+        Assert.False(T358Skills.FinishingJuggle(ram, owner));
+        ram[0x574 + 1] = 0x40;
+        ram[0x578 + 1] = T358Skills.PairWindow - 1;
+        Assert.True(T358Skills.FinishingJuggle(ram, owner));
+        ram[0x578 + 1]++;
+        Assert.False(T358Skills.FinishingJuggle(ram, owner));
+        ram[0x569] = 0xFF;
+        Assert.True(T358Skills.FinishingJuggle(ram, owner));
+    }
+
+    [Fact]
+    public void BufferedKickWaitsForTheFallingBallAtReachHeight()
+    {
+        var ram = new byte[ClassicMatch.StateSize];
+        var skills = new T358Skills();
+        ram[0x465] = 0x8A;
+        ram[0x4D6] = 4;
+        ram[0x570 + 2] = 0x24;
+        ram[0x392] = T358Skills.ReachHeight;
+        ram[0x3A5] = 1;
+        ram[0x43A] = 0x80;
+        skills.FollowUp(ram, 2, 4);
+        Assert.Equal(4, ram[0x570 + 2]);
+        ram[0x3A5] = 0;
+        ram[0x43A] = 0x7F;
+        skills.FollowUp(ram, 2, 4);
+        Assert.Equal(4, ram[0x570 + 2]);
+        ram[0x43A] = 0x80;
+        skills.FollowUp(ram, 2, 4);
+        Assert.Equal(0x24, ram[0x570 + 2]);
+    }
 }

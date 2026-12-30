@@ -154,7 +154,11 @@ namespace Kunio.Game.Presentation.Modern
                 if (element is Effect effect && effect.Strike) DrumStrike = true;
             }
             if (!changed) return false;
-            if (_pitchOverlay != null) Array.Clear(_pitchOverlay, 0, _pitchOverlay.Length);
+            if (_pitchOverlay != null)
+            {
+                FieldVersion++;
+                Array.Clear(_pitchOverlay, 0, _pitchOverlay.Length);
+            }
             if (_standOverlay != null) Array.Clear(_standOverlay, 0, _standOverlay.Length);
             foreach (var element in _overlays) if (element.Visible) element.Draw();
             return true;

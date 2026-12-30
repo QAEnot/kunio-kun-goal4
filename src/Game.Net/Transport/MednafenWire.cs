@@ -20,6 +20,11 @@ namespace Kunio.Game.Net.Transport
         private Socket? _socket;
         private readonly Stopwatch _time = Stopwatch.StartNew();
         private long _lastFrame, _lastWrite;
+        // First observations in ms from opening the wire. A listen server
+        // can be polled by a different thread from the one reporting a failed wait.
+        private volatile int _connectedMs = -1, _loginMs = -1, _receivedMs = -1;
+        internal int ElapsedMs => (int)_time.ElapsedMilliseconds;
+        internal string LoginProgress => $"tcp={_connectedMs} login={_loginMs} rx={_receivedMs}";
         private readonly byte[] _input = new byte[MaxBody + 5];
         private int _filled;
         private readonly Queue<byte[]> _output = new Queue<byte[]>();
@@ -78,6 +83,8 @@ namespace Kunio.Game.Net.Transport
                 _offset += n;
                 if (_offset != p.Length) return;
                 _output.Dequeue();
+                // The login is always the first packet, even when sent in pieces.
+                if (_loginMs < 0) _loginMs = (int)_lastWrite;
                 _offset = 0;
             }
         }
@@ -96,6 +103,7 @@ namespace Kunio.Game.Net.Transport
                 _socket = _client.Client;
                 _socket.NoDelay = true;
                 _socket.Blocking = false;
+                _connectedMs = ElapsedMs;
             }
             if (_output.Count == 0 && now - _lastWrite >= 2000) Enqueue(new byte[1]);
             Flush();
@@ -105,6 +113,7 @@ namespace Kunio.Game.Net.Transport
                 int n = _socket.Receive(_input, _filled, _input.Length - _filled, SocketFlags.None, out SocketError error);
                 if (error == SocketError.WouldBlock) return;
                 if (error != SocketError.Success || n == 0) throw new SocketException((int)error);
+                if (_receivedMs < 0) _receivedMs = ElapsedMs;
                 _filled += n;
                 int pos = 0;
                 while (_filled - pos >= 5 && !_disposed)

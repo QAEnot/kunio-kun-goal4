@@ -1,3 +1,4 @@
+using Kunio.Game.Core;
 using System;
 using System.IO;
 using System.Linq;
@@ -12,9 +13,59 @@ namespace Kunio.Client.Boot;
 
 internal sealed partial class ClientSmoke
 {
+    private static void SeriesEditorSmoke()
+    {
+        foreach (var language in new[] { "ru", "en" })
+        {
+            var text = Kunio.Game.Content.Text.Strings.Create(language);
+            var series = new Series(107, true);
+            var screen = new Screens.TeamSelectScreen(text, new MatchConfig(0, 0, allowSameTeam: true, winTarget: 5), series,
+                rows: [new(0), new(0, "mirror", "Club"), new(1)]);
+            byte[] pads = new byte[4];
+            void Tap(byte bits)
+            {
+                pads[0] = bits; screen.Update(pads);
+                pads[0] = 0; screen.Update(pads);
+            }
+            Tap(PadBits.A); // no bans
+            screen.Summary = new Kunio.Game.Content.Statistics.MinibattleSummary(0, null, null, []);
+            var saved = series.ToBytes();
+            Tap(PadBits.Select);
+            if (!screen.EditingSeries) throw new InvalidOperationException("No series editor");
+            Tap(PadBits.A); Tap(PadBits.Down); Tap(PadBits.A); Tap(PadBits.B);
+            if (screen.EditingSeries || !saved.SequenceEqual(series.ToBytes()))
+                throw new InvalidOperationException("Series draft leaked");
+            Tap(PadBits.Select);
+            Tap(PadBits.Select); // lower bound
+            for (int i = 0; i < 6; i++) Tap(PadBits.A);
+            Tap(PadBits.Select); Tap(PadBits.Select); // target 5, max 4, back to 2
+            Tap(PadBits.Right); Tap(PadBits.A);
+            Tap(PadBits.Down); Tap(PadBits.Down); Tap(PadBits.A); // mod row, side 2
+            Tap(PadBits.Start);
+            if (series.Wins(0) != 2 || series.Wins(1) != 1 || series.IsUsed(0, 0)
+                || !series.IsUsed(1, 0) || !series.CanPick(1, 0) || series.Games != 0)
+                throw new InvalidOperationException("Series edit failed");
+            if (!screen.Summary.Edited(series) || screen.Summary.Last != null)
+                throw new InvalidOperationException("Manual wins fabricated a match");
+            Tap(PadBits.Select); Tap(PadBits.B);
+            Tap(PadBits.A); Tap(PadBits.A);
+            if (series.Pick(0) < 0 || series.Pick(1) < 0) throw new InvalidOperationException("CPU picks after edit");
+            series.FinishGame(1);
+            if (series.Wins(0) != 2 || series.Wins(1) != 2 || series.Games != 1)
+                throw new InvalidOperationException("Real result lost after manual score");
+            var remote = new Screens.TeamSelectScreen(text, new MatchConfig(1, 1), series);
+            remote.UseNet(0, host: true);
+            pads[0] = PadBits.Select; remote.Update(pads);
+            if (remote.Summary != null) throw new InvalidOperationException("Local archive in room");
+            if (remote.EditingSeries) throw new InvalidOperationException("Server series editable");
+        }
+        GD.Print("KUNIO SMOKE SERIES EDITOR ok");
+    }
+
     /// <summary>E14.c: team select with synthetic input: autoban, both lists (player 1 chooses for a CPU side), take back, used mark, the config.</summary>
     private void TeamSelectSmoke()
     {
+        SeriesEditorSmoke();
         using var _ = new Kunio.Client.Ui.Screens.MenuState();
         Kunio.Client.Ui.Screens.MainMenuView.Chosen = new Kunio.Game.Core.Flow.MatchConfig(1, 0);
         Kunio.Client.Ui.Screens.TeamSelectView.Series = new Kunio.Game.Core.Flow.Series(7);
@@ -36,8 +87,31 @@ internal sealed partial class ClientSmoke
             Tap(0, PadBits.A);
             int banned = Kunio.Client.Ui.Screens.TeamSelectScreen.Order.Count(series.IsBanned);
             bool bans = !s.Autoban && banned == 3 && s.Visible().Count == 11 && s.Visible().All(t => !series.IsBanned(t));
+            var unedited = series.ToBytes();
+            Tap(0, PadBits.Select);
+            Tap(0, PadBits.Down);
+            view.Redraw();
+            if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } folder)
+            {
+                Directory.CreateDirectory(folder);
+                view.SavePng(Path.Combine(folder, "e47-editor.png"));
+            }
+            Tap(0, PadBits.B);
+            if (!unedited.SequenceEqual(series.ToBytes())) throw new InvalidOperationException("Autoban changed by editor");
             int statsTeam = s.Under(0);                                            // E22.i: the stats tab keeps the team
             Tap(0, PadBits.Right); Tap(0, PadBits.Down); Tap(0, PadBits.A);
+            if (s.Summary is not { Complete: true, Last: null, Goals.First: 0, Goals.Second: 0 })
+                throw new InvalidOperationException("Unplayed Minibattle inherited a previous result");
+            view.Redraw();
+            if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } statsDir)
+            {
+                view.SavePng(Path.Combine(statsDir, "e47-stats.png"));
+                var savedText = s.Text;
+                s.Relabel(Kunio.Game.Content.Text.Strings.Create("en"));
+                view.Redraw();
+                view.SavePng(Path.Combine(statsDir, "e47-stats-en.png"));
+                s.Relabel(savedText);
+            }
             bool stats = s.Tab == 1 && s.Under(0) == statsTeam && series.Pick(0) < 0;
             Tap(0, PadBits.Left);
             stats &= s.Tab == 0;
@@ -102,6 +176,29 @@ internal sealed partial class ClientSmoke
             bool clash = true;
             if (s.Kits != null)
             {
+                var menu = new Screens.MainMenuScreen(s.Text).ToConfig();
+                if (!menu.AllowSameTeam) throw new InvalidOperationException("Mirror picks disabled in new games");
+                var mirror = new Screens.TeamSelectScreen(s.Text, Screens.MatchConfigs.With(menu, humans0: 1, humans1: 1),
+                    new Series(17, menu.AllowSameTeam), s.Kits);
+                void Mirror(int pad, byte bits) { pads[pad] = bits; mirror.Update(pads); pads[pad] = 0; mirror.Update(pads); }
+                Mirror(0, PadBits.A);
+                Mirror(1, PadBits.Up);
+                for (int p = 0; p < 2; p++)
+                {
+                    Mirror(p, PadBits.A);
+                    for (int role = 0; role < 2; role++)
+                    {
+                        if (p == 1)
+                            for (int k = 0; k < 16 && s.Kits.ShirtClashes(mirror.KitOf(1).For(role == 1), mirror.KitOf(0)); k++)
+                                Mirror(1, PadBits.Right);
+                        Mirror(p, PadBits.A);
+                    }
+                }
+                MatchConfig? mirrored = null;
+                mirror.Done += result => mirrored = result;
+                Mirror(0, PadBits.Start);
+                if (mirrored == null || mirrored.Team(0) != mirrored.Team(1) || mirror.Clash)
+                    throw new InvalidOperationException("Same team with distinct kits did not start");
                 var three = new Kunio.Client.Ui.Screens.TeamSelectScreen(Kunio.Game.Content.Text.Strings.Create("ru"), new Kunio.Game.Core.Flow.MatchConfig(1, 1),
                     new Kunio.Game.Core.Flow.Series(11), s.Kits);
                 void Tap3(int pad, byte bits) { pads[pad] = bits; three.Update(pads); pads[pad] = 0; three.Update(pads); }
@@ -118,9 +215,18 @@ internal sealed partial class ClientSmoke
                 Tap3(0, PadBits.A); Tap3(0, PadBits.Start);
                 bool blocked = done3 && three.Clash && starts == 0;
                 Tap3(1, PadBits.B); Tap3(1, PadBits.B);
-                Tap3(1, PadBits.Right);
+                for (int i = 0; i < 16 && s.Kits.ShirtClashes(three.KitOf(1).Field, three.KitOf(0)); i++)
+                    Tap3(1, PadBits.Right);
+                Tap3(1, PadBits.A);
+                // Force the remaining conflict to be keeper against outfield, regardless of saved kits.
+                for (int i = 0; i < 16 && (three.KitOf(1).Keeper & 15) != (three.KitOf(0).Field & 15); i++)
+                    Tap3(1, PadBits.Right);
+                Tap3(1, PadBits.A); Tap3(0, PadBits.Start);
+                blocked &= three.Clash && starts == 0;
+                Tap3(1, PadBits.B);
+                for (int i = 0; i < 16 && three.Clash; i++) Tap3(1, PadBits.Right);
                 bool changed = !three.Clash;
-                Tap3(1, PadBits.A); Tap3(1, PadBits.A); Tap3(0, PadBits.A);
+                Tap3(1, PadBits.A); Tap3(0, PadBits.A);
                 clash = shown && blocked && changed && starts == 1;
                 if (!clash) throw new InvalidOperationException($"team select clash: shown={shown} done={done3} blocked={blocked} changed={changed} starts={starts} stages {three.StageOf(0)}/{three.StageOf(1)}");
             }
@@ -188,7 +294,7 @@ internal sealed partial class ClientSmoke
             TeamChoice.Set(done, s.PickedId(0), s.PickedId(1));
             var records = TeamChoice.Records(done!, KunioSession.Prg!);
             var match = records != null ? Kunio.Game.Core.Flow.MatchStarter.Start(done!, KunioSession.Prg!, 0x1357, records) : null;
-            bool played = match != null && Enumerable.Range(0, 6).All(i => match.Ram[0x4E4 + 2 * i] == 0x77) && match.Ram[0x4E5] != 0x77;
+            bool played = match != null && Enumerable.Range(0, 6).All(i => new ClassicMatchState(match.Ram).Health(2 * i) == 0x77) && new ClassicMatchState(match.Ram).Health(1) != 0x77;
             bool named = TeamChoice.Name(text, done!, 0) == KunioSession.Content.Teams.Find("smoke/wolves")!.Name(text)
                 && TeamChoice.Name(text, done!, 1) == text[$"team.{done!.Team(1)}"];
             if (!offered || !hidden || !under || !picked || !played || !named)

@@ -61,7 +61,7 @@ public partial class StadiumEditor
         var bannerSeams = new HashSet<int>();
         for (int step = 0; step < 80 && !changed; step++)
         {
-            if (step == 18) ram[0x59] = 7;
+            if (step == 18) new ClassicMatchEditor(ram).SetSubscreen(7);
             p.Step(ram, rom, pads, frame =>
             {
                 bool kickoff = step == 14 && p.FieldViewRendered && !field;

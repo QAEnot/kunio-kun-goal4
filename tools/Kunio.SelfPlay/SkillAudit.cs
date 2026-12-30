@@ -43,9 +43,10 @@ internal sealed class SkillAudit
 
     public void Before(ReadOnlySpan<byte> ram, CoachTeam[] coaches, ShotAudit audit)
     {
+        var state = new ClassicMatchState(ram);
         for (int s = 0; s < 2; s++)
         {
-            _hp[s] = ram[0x4E4 + 10 + s];
+            _hp[s] = state.Health(10 + s);
             _spent[s] = coaches[s].LooksSpent;
             for (int p = 0; p < 6; p++)
             {
@@ -74,15 +75,16 @@ internal sealed class SkillAudit
     public void After(ReadOnlySpan<byte> ram, List<MatchFact> facts, ShotAudit audit, int frame,
         List<(int Index, int Object, string Move)> highlights)
     {
+        var state = new ClassicMatchState(ram);
         foreach (var fact in facts)
         {
             if (fact.Action == MatchAction.Goal && fact.Detail is 0 or 1)
-                Goals.Add(new Goal(fact.Detail, ram[0x559] + 1, audit.Step));
+                Goals.Add(new Goal(fact.Detail, state.Scoreboard.Half, audit.Step));
             if (fact.Action == MatchAction.Goal && fact.Detail is 0 or 1 &&
                 _tested[fact.Detail] is { Outcome: "goal" } scored && scored.EndStep == audit.Step)
                 Teams[fact.Detail].TestsScored++;
         }
-        if (ram[0x59] != 2 || ram[0x58] != 0 || ram[0x5C] != 0)
+        if (!state.OnField || state.Flags != 0)
         {
             _shooter[0] = _shooter[1] = -1;
             Array.Clear(_high);
@@ -101,7 +103,7 @@ internal sealed class SkillAudit
         }
         for (int obj = 0; obj < 12; obj++)
         {
-            int move = ram[0x459 + obj] & 127;
+            int move = state.Movement(obj) & 127;
             if (_moves[obj] == move) continue;
             _moves[obj] = move;
             if (move == 0x57) _high[obj] = audit.Step;
@@ -147,7 +149,7 @@ internal sealed class SkillAudit
                 Mark(obj, "Страховка ворот");
             }
             if (obj < 10 || fact.Detail != 0x0F) continue;
-            int loss = _hp[s] - ram[0x4E4 + obj];
+            int loss = _hp[s] - state.Health(obj);
             string kind = attempt?.Kind ?? "other";
             string cost = _hp[s] == 0 ? "empty" : loss > 0 ? "loss" : "stable";
             Add(Teams[s].Catches, kind + "." + cost);
@@ -172,9 +174,10 @@ internal sealed class SkillAudit
                 }
             }
         }
-        if ((ram[0x492] & 64) != 0 && ram[0x4D6] < 12)
+        int carrier = state.Fields.Carrier;
+        if (carrier >= 0)
             for (int obj = 0; obj < 12; obj++)
-                if (obj != ram[0x4D6]) _jump[obj] = _follow[obj] = _high[obj] = 0;
+                if (obj != carrier) _jump[obj] = _follow[obj] = _high[obj] = 0;
         _step++;
     }
 }

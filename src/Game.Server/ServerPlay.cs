@@ -51,16 +51,17 @@ public static class ServerPlay
         var pads = new List<byte[]>();
         var input = new SeededPads(options.Seed, Enumerable.Range(0, Math.Min(humans, 4)).ToArray());
         var screens = new List<string>();
+        var image = new ClassicMatchState(match.Ram);
         try
         {
             bool finalScore = false;
-            while (match.Steps < steps && !Over(match.Ram, finalScore))
+            while (match.Steps < steps && !Over(image, finalScore))
             {
-                finalScore |= match.Ram[0x58] == 0 && (match.Ram[0x59] & 0x7F) == 0x0A;
+                finalScore |= image.Screen == 0 && (image.Subscreen & 0x7F) == 0x0A;
                 byte[] p = input.AtStep((int)match.Steps).ToArray();
                 match.Step(p);
                 pads.Add(p);
-                string screen = $"{match.Ram[0x58]:X2}/{match.Ram[0x59] & 0x7F:X2}";
+                string screen = $"{image.Screen:X2}/{image.Subscreen & 0x7F:X2}";
                 if (screens.Count == 0 || screens[^1].Split('@')[0] != screen) screens.Add(screen + "@" + match.Steps);
             }
         }
@@ -71,8 +72,8 @@ public static class ServerPlay
         }
         var replay = ClassicReplay.Record(rom.Prg, Convert.FromHexString(rom.Sha256), start, pads);
         if (outPath.Length > 0) File.WriteAllBytes(outPath, replay.Serialize());
-        int s0 = Bcd(match.Ram[0x52E]), s1 = Bcd(match.Ram[0x52F]);
-        bool finished = match.Steps < steps || Over(match.Ram, true) && match.Ram[0x58] != 0;
+        int s0 = image.Scoreboard.Goals(0), s1 = image.Scoreboard.Goals(1);
+        bool finished = match.Steps < steps || Over(image, true) && image.Screen != 0;
         output.WriteLine($"score {s0}-{s1}");
         output.WriteLine($"{match.Steps} steps{(finished ? ", match finished" : ", step limit reached")}, final hash {match.Hash():X16}");
         output.WriteLine("screens " + string.Join(" ", screens.Count > 40 ? screens.Take(20).Concat(new[] { "…" }).Concat(screens.TakeLast(20)) : screens));
@@ -82,10 +83,8 @@ public static class ServerPlay
     // The match is over once the game leaves the match screen after its final score screen (match sub-screen $0A, after
     // $09): to the menus ($58 = 2) or the results screen ($58 = 3; finished at its sub-screen $0A as in
     // HeadlessMatchRunTests). The half-time menu (02/04 after 00/07..08) comes back to the match.
-    private static bool Over(ReadOnlySpan<byte> ram, bool finalScoreSeen) =>
-        (ram[0x58] == 3 && ram[0x59] == 0x0A) || (finalScoreSeen && ram[0x58] == 2);
-
-    private static int Bcd(byte value) => (value >> 4) * 10 + (value & 0x0F);    // $052E + team, BCD (ClassicBallBounds)
+    private static bool Over(ClassicMatchState image, bool finalScoreSeen) =>
+        (image.Screen == 3 && image.Subscreen == 0x0A) || (finalScoreSeen && image.Screen == 2);
 
     private static bool TryParse(string[] args, out string rom, out string outPath, out Dictionary<string, int> values, out string message)
     {

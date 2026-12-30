@@ -40,16 +40,18 @@ namespace Kunio.Game.Core
                 throw new NotSupportedException($"RNG state ${options.Seed:X4} after power-on is not reachable: 07:FDFF..FE04 sets bits $25 of both bytes.");
             var route = Route(rom, options);
             byte[] ram = new byte[ClassicMatch.StateSize];
+            var cpu = ClassicImage.From(ram);
+            var menu = new ClassicMenuState(ram);
             ClassicPowerOn.Run(ram, rom);
-            ram[0x45] = (byte)options.Seed;
-            ram[0x46] = (byte)(options.Seed >> 8);
+            cpu.RandomLow = (byte)options.Seed;
+            cpu.RandomHigh = (byte)(options.Seed >> 8);
             var host = new ClassicHeadlessHost();
             bool pressed = false;
             int index = 0;
-            for (int step = 0; !(ram[0x58] == 0 && ram[0x59] == 0); step++)
+            for (int step = 0; !(cpu.Screen == 0 && cpu.Subscreen == 0); step++)
             {
                 if (step >= StepLimit)
-                    throw new NotSupportedException($"The menu route for these options did not reach the match in {StepLimit} steps (stuck at screen {ram[0x58]:X2}/{ram[0x59]:X2} state {ram[0x5C9]}, cursor {ram[0x5CA]:X2}, team {ram[0x5CC]}, $5B {ram[0x5B]:X2}, $57 {ram[0x57]:X2}, action {index}).");
+                    throw new NotSupportedException($"The menu route for these options did not reach the match in {StepLimit} steps (stuck at screen {cpu.Screen:X2}/{cpu.Subscreen:X2} state {menu.State}, cursor {menu.Cursor:X2}, team {menu.Team}, $5B {cpu.NextSubscreen:X2}, $57 {cpu.Mode:X2}, action {index}).");
                 host.Pads[0] = host.Pads[1] = 0;
                 if (pressed) pressed = false;
                 else
@@ -58,7 +60,7 @@ namespace Kunio.Game.Core
                     {
                         Action a = route[index];
                         if (a.Till != null && a.Till(ram)) { index++; continue; }
-                        bool match = (a.Screen < 0 || ram[0x58] == a.Screen) && (a.Sub < 0 || (ram[0x59] & 0x7F) == a.Sub) && (a.State < 0 || ram[0x5C9] == a.State);
+                        bool match = (a.Screen < 0 || cpu.Screen == a.Screen) && (a.Sub < 0 || (cpu.Subscreen & 0x7F) == a.Sub) && (a.State < 0 || menu.State == a.State);
                         if (!match) break;
                         byte p1 = a.Pad1, p2 = a.Pad2;
                         if (a.Dynamic != null)
@@ -117,7 +119,7 @@ namespace Kunio.Game.Core
                 };
             }
 
-            Press(1, -1, -1, Start, 0, ram => ram[0x58] == 2);                  // title: Start until the menus
+            Press(1, -1, -1, Start, 0, ram => ClassicImage.From(ram).Screen == 2);                // title: Start until the menus
             if (family == 0x80)
             {
                 if (o.Mode != 0x81) throw new NotSupportedException("Menu family $80 has mode $81 only (05:860C/8673; state 3 is skipped).");
@@ -131,7 +133,7 @@ namespace Kunio.Game.Core
                 Seek(2, 2, 1, false, ram => (Bank05(rom, 0x89F9 + 2 * MenuTwoCursor(rom, ram)) & 0x0F) == o.Team1, $"team {o.Team1}");
                 Press(2, 2, 1, A);
                 Press(2, 3, 1, Start);                                          // match-up screen
-                Press(2, 4, 1, A, 0, ram => ram[0x58] == 0);                    // confirmation menu
+                Press(2, 4, 1, A, 0, ram => ClassicImage.From(ram).Screen == 0);                  // confirmation menu
                 return r;
             }
             if (family != 0x40 && family != 0x20) throw new NotSupportedException($"Menu family ${family:X2} has no route (menu 1 entry 3 is not reachable with the pad).");
@@ -142,14 +144,14 @@ namespace Kunio.Game.Core
             int difficulty = o.Mode & 0x07;
             if (difficulty > 2) throw new NotSupportedException("Menu 1 state 3 sets difficulty bits 0..2 only (05:86A0).");
             if (!SelectTeam(rom, o.Team0) || !SelectTeam(rom, o.Team1)) throw new NotSupportedException("Both teams must be in the team choice 05:8CFE.");
-            Press(2, 1, 1, Down, 0, Limited(ram => ram[0x5CA] == entry, $"menu 1 entry {entry}"));       // 05:85AA: 0 → 1 → 2
+            Press(2, 1, 1, Down, 0, Limited(ram => new ClassicMenuState(ram).Cursor == entry, $"menu 1 entry {entry}"));   // 05:85AA: 0 → 1 → 2
             Press(2, 1, 1, A);
-            Seek(2, 1, 2, false, ram => ram[0x5CA] < 0x80 && ram[0x5D] == o.HumanCount, $"{o.HumanCount} players");
+            Seek(2, 1, 2, false, ram => new ClassicMenuState(ram).Cursor < 0x80 && ClassicImage.From(ram).PadCount == o.HumanCount, $"{o.HumanCount} players");
             Press(2, 1, 2, A);
-            Seek(2, 1, 3, false, ram => ram[0x5CA] == difficulty, $"difficulty {difficulty}");
+            Seek(2, 1, 3, false, ram => new ClassicMenuState(ram).Cursor == difficulty, $"difficulty {difficulty}");
             Press(2, 1, 3, A);                                                  // 86AA → sub 5
             bool onePad = family == 0x20 && o.HumanCount == 1;                  // 05:8B80
-            Func<byte[], int, int, bool> team = (ram, c, t) => Bank05(rom, 0x8CFE + (ram[0x5CA + c] & 0x0F)) == t;
+            Func<byte[], int, int, bool> team = (ram, c, t) => Bank05(rom, 0x8CFE + (new ClassicMenuState(ram).CursorAt(c) & 0x0F)) == t;
             Seek(2, 5, 1, false, ram => team(ram, 0, o.Team0), $"team {o.Team0}");
             if (onePad)
             {
@@ -166,7 +168,7 @@ namespace Kunio.Game.Core
             if (family == 0x40)
             {
                 Press(2, 3, 1, Start);
-                Press(2, 4, 1, A, o.HumanCount >= 2 ? A : (byte)0, ram => ram[0x58] == 0);
+                Press(2, 4, 1, A, o.HumanCount >= 2 ? A : (byte)0, ram => ClassicImage.From(ram).Screen == 0);
             }
             return r;
         }
@@ -187,10 +189,11 @@ namespace Kunio.Game.Core
                 Till = _ => started,                                            // done once Start was pressed (sub 6 is left)
                 Dynamic = ram =>
                 {
-                    int row = ram[0x5C9];
+                    var menu = new ClassicMenuState(ram);
+                    int row = menu.State;
                     if (row < 2) return (0, 0);                                 // fade-in
                     if (++presses > 64) throw new NotSupportedException("The options menu cannot reach the requested environment.");
-                    if (ram[0x5CA] != target[row]) return (Right, 0);
+                    if (menu.Cursor != target[row]) return (Right, 0);
                     for (int next = row + 1; next <= 9; next++)
                         if (RowValue(rom, ram, next) != target[next]) return (Down, 0);
                     started = true;
@@ -200,23 +203,29 @@ namespace Kunio.Game.Core
         }
 
         // 05:955D: the cursor value a row loads from the option bytes.
-        private static int RowValue(ClassicPrgRom rom, byte[] ram, int row) => row switch
+        private static int RowValue(ClassicPrgRom rom, byte[] ram, int row)
         {
-            2 => ram[0x529] & 0x03,
-            3 => ram[0x5FB] & 0x0F,
-            4 => ClassicHalfTimeMenu.Read(ram, rom, 0x959F + (ram[0x5FB] >> 4)),
-            5 => ram[0x494] & 0x0F,
-            6 => ram[0x494] >> 4,
-            7 => ram[0x495] & 0x03,
-            8 => (ram[0x495] & 0x0C) >> 2,
-            _ => (ram[0x495] & 0x30) >> 4,
-        };
+            var cpu = ClassicImage.From(ram);
+            return row switch
+            {
+                2 => cpu.Continent & 0x03,
+                3 => cpu.Surface & 0x0F,
+                4 => ClassicHalfTimeMenu.Read(ram, rom, 0x959F + (cpu.Surface >> 4)),
+                5 => cpu.WeatherOptions & 0x0F,
+                6 => cpu.WeatherOptions >> 4,
+                7 => cpu.WeatherDirection & 0x03,
+                8 => (cpu.WeatherDirection & 0x0C) >> 2,
+                _ => (cpu.WeatherDirection & 0x30) >> 4,
+            };
+        }
 
         // The cursor of menu 2; on the first step of its state 1 it is still off ($FF) and 05:882F will set it from $052D.
         private static int MenuTwoCursor(ClassicPrgRom rom, byte[] ram)
         {
-            if (ram[0x5CA] < 0x80) return ram[0x5CA];
-            for (int i = 0; i < 12; i++) if ((Bank05(rom, 0x89F9 + 2 * i) & 0x0F) == (ram[0x52D] & 0x0F)) return i;
+            var cpu = ClassicImage.From(ram);
+            var menu = new ClassicMenuState(ram);
+            if (menu.Cursor < 0x80) return menu.Cursor;
+            for (int i = 0; i < 12; i++) if ((Bank05(rom, 0x89F9 + 2 * i) & 0x0F) == (cpu.Team(1).Identity & 0x0F)) return i;
             return 0;
         }
 
@@ -235,15 +244,16 @@ namespace Kunio.Game.Core
         // The route must have produced the requested options; anything else is an unsupported combination.
         private static void Check(ClassicPrgRom rom, byte[] ram, ClassicMatchOptions o)
         {
+            var cpu = ClassicImage.From(ram);
             var wrong = new List<string>();
-            if ((ram[0x52C] & 0x0F) != o.Team0) wrong.Add("team 0");
-            if ((ram[0x52D] & 0x0F) != o.Team1) wrong.Add("team 1");
-            if ((ram[0x57] & 0xF7) != o.Mode) wrong.Add("mode");
-            if (ram[0x5D] != o.HumanCount) wrong.Add("players");
+            if ((cpu.Team(0).Identity & 0x0F) != o.Team0) wrong.Add("team 0");
+            if ((cpu.Team(1).Identity & 0x0F) != o.Team1) wrong.Add("team 1");
+            if ((cpu.Mode & 0xF7) != o.Mode) wrong.Add("mode");
+            if (cpu.PadCount != o.HumanCount) wrong.Add("players");
             if (o.Environment is ClassicMatchEnvironment e)
             {
-                if ((ram[0x529] & 3) != e.Field || (ram[0x5FB] & 3) != e.Ground || (ram[0x494] & 0x0F) != e.Rain ||
-                    (ram[0x494] >> 4) != e.Wind || (ram[0x495] & 3) != e.Direction || ((ram[0x495] >> 2) & 3) != e.Lightning || ((ram[0x495] >> 4) & 3) != e.Tornado)
+                if ((cpu.Continent & 3) != e.Field || (cpu.Surface & 3) != e.Ground || (cpu.WeatherOptions & 0x0F) != e.Rain ||
+                    (cpu.WeatherOptions >> 4) != e.Wind || (cpu.WeatherDirection & 3) != e.Direction || ((cpu.WeatherDirection >> 2) & 3) != e.Lightning || ((cpu.WeatherDirection >> 4) & 3) != e.Tornado)
                     wrong.Add("environment");
             }
             if (wrong.Count > 0) throw new NotSupportedException("The menu route did not produce the requested " + string.Join(", ", wrong) + ".");

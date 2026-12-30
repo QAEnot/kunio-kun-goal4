@@ -121,6 +121,6 @@ public sealed class FrozenFloorTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new PlayerEntry(1, "c", 32));
         Assert.Equal(LobbyAction.ToList, ((LobbyRequest)MessageCodec.Read(Bytes(new LobbyRequest(LobbyAction.ToList)))).Action);
         Assert.Equal(32, Welcome.MaxPlayers);
-        Assert.Equal(17, Hello.CurrentProtocol);  // E44.c: replay timing; the frozen floor stays 8
+        Assert.Equal(24, Hello.CurrentProtocol);  // E48.a adds restart state. The frozen floor stays 8.
     }
 }

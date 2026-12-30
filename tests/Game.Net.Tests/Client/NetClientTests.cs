@@ -52,6 +52,44 @@ public sealed class NetClientTests
     }
 
     [Fact]
+    public void BothClientsReturnToTheSameSeatsAndCanPlayAgain()
+    {
+        var room = new Room(latencyMs: 10);
+        using var a = Connect(room, "a");
+        using var b = Connect(room, "b");
+        var pilots = new[] { new LobbyPilot(a, 1, 3), new LobbyPilot(b, 2, 5) };
+        int ended = 0;
+        a.MatchEnded += () => ended++;
+        b.MatchEnded += () => ended++;
+        void Tick() { a.Tick(0); b.Tick(0); }
+        void Play() { Tick(); foreach (var pilot in pilots) pilot.Step(); }
+        room.Pump(1500, Play);
+        Assert.Equal(NetClientStage.Match, a.Stage);
+        b.Edit(MenuEditKind.ReturnToTeams, 0);
+        room.Pump(200, Tick);
+        Assert.Equal(b.PlayerId, a.Lobby!.ReturnAskedBy);
+        Assert.NotNull(a.Match);
+        a.Edit(MenuEditKind.ReturnToTeams, 1);
+        room.Pump(200, Tick);
+        Assert.Equal(2, ended);
+        foreach (var client in new[] { a, b })
+        {
+            Assert.Null(client.Match);
+            Assert.Equal(NetClientStage.Lobby, client.Stage);
+            Assert.Equal(LobbyPhase.TeamSelect, client.Lobby!.Phase);
+            Assert.True(client.Lobby.Reselecting);
+            Assert.Equal(0, client.Lobby.Series.Games);
+        }
+        Assert.True(a.IsHost);
+        Assert.Equal(1, a.HumanNumber);
+        Assert.Equal(2, b.HumanNumber);
+        room.Pump(1500, Play);
+        Assert.Equal(NetClientStage.Match, a.Stage);
+        Assert.Equal(NetClientStage.Match, b.Stage);
+        Assert.Equal(2, room.Matches.Count);
+    }
+
+    [Fact]
     public void RoomChatHistoryIsBoundedAndPrivateToThisVisit()
     {
         var room = new Room();

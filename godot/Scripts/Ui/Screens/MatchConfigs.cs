@@ -14,24 +14,19 @@ public static class MatchConfigs
         int? replaySeconds = null, int? replaySlowdown = null, BotSpeed? botSpeed1 = null)
     {
         if (c is null) throw new ArgumentNullException(nameof(c));
-        int h0 = humans0 ?? c.Humans(0), h1 = humans1 ?? c.Humans(1);
-        bool duel = (mode ?? c.Mode) == MatchMode.Minibattle && h0 == 0 && h1 == 0;
-        int bans = autobanCount ?? c.AutobanCount;
-        TeamLineup? l0 = lineup0 ?? (Humans(c.Lineup(0)) == h0 ? c.Lineup(0) : null), l1 = lineup1 ?? (Humans(c.Lineup(1)) == h1 ? c.Lineup(1) : null);
-        MatchConfig Make(TeamLineup? a, TeamLineup? b) => new(h0, h1, mode ?? c.Mode, overtime ?? c.Overtime, c.OvertimeSeconds,
-            penalties ?? c.Penalties, hostTeam ?? c.HostTeam, selectSwitch ?? c.SelectSwitch, halfSeconds ?? c.HalfSeconds, botSpeed ?? c.BotSpeed,
-            humidity ?? c.Humidity, rain ?? c.Rain, wind ?? c.Wind, surface ?? c.Surface, lightning ?? c.Lightning, tornado ?? c.Tornado, team0 ?? c.Team(0), team1 ?? c.Team(1), bans > 0, bans, c.CaptainMayMoveHumans, c.AllowSameTeam,
-            viewRule ?? c.ViewRule, a, b, shotRule ?? c.ShotRule, skillRule ?? c.SkillRule, simulationFps ?? c.SimulationFps, winTarget ?? c.WinTarget, goalReplays ?? c.GoalReplays,
-            replaySeconds ?? c.ReplaySeconds, replaySlowdown ?? c.ReplaySlowdown,
-            duel ? botSpeed1 ?? botSpeed ?? c.BotSpeed1 : null);
-        try { return Make(l0, l1); }
-        catch (ArgumentException) { return Make(null, null); }                 // a kept line-up that does not fit: the default ones
-    }
-
-    private static int Humans(TeamLineup lineup)
-    {
-        int n = 0;
-        foreach (byte controller in lineup.Controllers) if (controller != TeamLineup.Ai) n++;
-        return n;
+        MatchConfig Make(TeamLineup? first, TeamLineup? second) => c.With(
+            humans0: humans0, humans1: humans1, mode: mode, overtime: overtime, penalties: penalties,
+            hostTeam: hostTeam, selectSwitch: selectSwitch, team0: team0, team1: team1, autobanCount: autobanCount,
+            halfSeconds: halfSeconds, botSpeed: botSpeed, humidity: humidity, rain: rain, wind: wind,
+            surface: surface, lightning: lightning, tornado: tornado, lineup0: first, lineup1: second,
+            viewRule: viewRule, shotRule: shotRule, skillRule: skillRule, simulationFps: simulationFps,
+            winTarget: winTarget, goalReplays: goalReplays, replaySeconds: replaySeconds,
+            replaySlowdown: replaySlowdown, botSpeed1: botSpeed1);
+        try { return Make(lineup0, lineup1); }
+        catch (ArgumentException e) when (e.ParamName is "lineup0" or "lineup1")
+        {
+            // The local menu can recover from a stale saved lineup. Server edits must fail validation.
+            return Make(TeamLineup.Default(0, humans0 ?? c.Humans(0)), TeamLineup.Default(1, humans1 ?? c.Humans(1)));
+        }
     }
 }

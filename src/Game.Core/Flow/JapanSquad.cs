@@ -36,15 +36,17 @@ namespace Kunio.Game.Core.Flow
 
         public void Lineup(Span<byte> ram, ReadOnlySpan<byte> characters)
         {
-            for (int i = 0; i < 6; i++) ram[0x532 + 2 * i] = _data[characters[i]];
+            var team = new ClassicTeamEditor(ram, 0);
+            for (int i = 0; i < TeamLineup.Positions; i++) team.SetRosterIndex(i, _data[characters[i]]);
         }
 
         internal void Apply(Span<byte> ram, ReadOnlySpan<byte> characters)
         {
+            var cpu = ClassicImage.From(ram);
             Lineup(ram, characters);
-            _data.AsSpan(6, 12).CopyTo(ram.Slice(0x5D5));
-            ram[0x5D3] = _data[18];
-            if (_data[19] != 0) ram[0x54A] = (byte)(_data[19] - 1);
+            _data.AsSpan(6, 12).CopyTo(ClassicImage.From(ram).Conditions);
+            new ClassicTeamEditor(ram, 0).SetTactics(_data[18]);
+            if (_data[19] != 0) cpu.CupRound = (byte)(_data[19] - 1);
         }
     }
 }

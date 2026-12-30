@@ -1,3 +1,4 @@
+using Kunio.Game.Core;
 using System;
 using System.IO;
 using System.Linq;
@@ -109,7 +110,7 @@ internal sealed partial class ClientSmoke
                 Kunio.Game.Presentation.Modern.KitPick? cpu = MatchKitChoice.Picks[1]?.Pick;
                 kept = SameKit(apart.For(0, false), Kunio.Game.Presentation.Modern.KitPick.ToKit(image, 0x5B))
                     && SameKit(apart.For(0, true), Kunio.Game.Presentation.Modern.KitPick.ToKit(image, 0x11))
-                    && cpu is { } c && !Kunio.Game.Presentation.Modern.KitPick.Clashes(image, c.Field, pick.Field)
+                    && cpu is { } c && !Kunio.Game.Presentation.Modern.KitPick.Clashes(image, c, pick)
                     && SameKit(apart.For(1, false), Kunio.Game.Presentation.Modern.KitPick.ToKit(image, c.Field));
             }
             else
@@ -157,20 +158,27 @@ internal sealed partial class ClientSmoke
             match.Step(pads);
             match.DropQueued();
         }
-        bool held = match.BreakHeld && match.Ram[0x58] == 2 && match.Ram[0x59] == 4 && match.Ram[0x559] == 1;
+        bool held = match.BreakHeld && match.ReadState() is { Screen: 2, Subscreen: 4, HalfIndex: 1 };
         // Team 1, the host, plays on the left: its captain is on pad 0, side 0; team 0 is the computer's.
         var lineup = new Kunio.Game.Core.Flow.TeamLineup(Kunio.Game.Core.Flow.Formation.F122, new byte[] { 0, 1, 2, 3, 5, 4 },
             config.Lineup(1).Controllers, config.Lineup(1).Captain);
         config = Kunio.Client.Ui.Screens.MatchConfigs.With(config, lineup1: lineup);
         Kunio.Client.Ui.Screens.LockerRoomView.EndBreak(match, config);
         // Read at once: during play the original's team logic switches some teams' formation itself (03:A2xx, $0530 bits 0-1).
-        bool formation = match.Ram[0x530] == (byte)Kunio.Game.Core.Flow.Formation.F122 && match.Ram[0x58] == 0 && !match.BreakHeld;
+        var resumed = match.ReadState();
+        bool formation = resumed.Team(0).Formation == Kunio.Game.Core.Flow.Formation.F122 && resumed.Screen == 0 && !match.BreakHeld;
         for (int s = 0; s < 400; s++) { match.Step(pads); match.DropQueued(); }
-        byte[] ram = match.Ram.ToArray();
+        var sample = match.ReadState();
         int first = Kunio.Game.Core.Flow.Teams.FirstCharacter(3);
-        bool written = formation && ram[0x532 + 8] == first + 5 && ram[0x532 + 10] == first + 4;
+        bool written = formation && sample.RosterIndex(8) == first + 5 && sample.RosterIndex(10) == first + 4;
         if (!held || !written) throw new InvalidOperationException($"half time: held={held} after {steps} steps, written={written}: " +
-                $"{ram[0x530]:X2} {ram[0x531]:X2} {string.Join(" ", Enumerable.Range(0, 12).Select(i => ram[0x532 + i].ToString("X2")))}, {config.Lineup(1).Formation} {string.Join(",", config.Lineup(1).Characters.ToArray())}");
-        GD.Print($"KUNIO SMOKE HALF TIME ok: held after {steps} steps, second half {ram[0x58]:X2}/{ram[0x59]:X2}");
+                $"{(byte)sample.Team(0).Formation:X2} {(byte)sample.Team(1).Formation:X2} {string.Join(" ", Roster(sample))}, {config.Lineup(1).Formation} {string.Join(",", config.Lineup(1).Characters.ToArray())}");
+        static string[] Roster(ClassicMatchState image)
+        {
+            var names = new string[ClassicFieldState.PlayerCount];
+            for (int i = 0; i < names.Length; i++) names[i] = image.RosterIndex(i).ToString("X2");
+            return names;
+        }
+        GD.Print($"KUNIO SMOKE HALF TIME ok: held after {steps} steps, second half {sample.Screen:X2}/{sample.Subscreen:X2}");
     }
 }

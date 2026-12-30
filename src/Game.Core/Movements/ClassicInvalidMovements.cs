@@ -26,9 +26,9 @@ namespace Kunio.Game.Core
     internal static class ClassicInvalidMovements
     {
         internal static void Player(Span<byte> ram, int x, ClassicPrgRom rom) =>
-            throw new NotSupportedException($"Player movement ${ram[0x459 + x] & 0x7F:X2} is an invalid table entry (past the end of 06:803F).");
+            throw new NotSupportedException($"Player movement ${ClassicImage.From(ram).Slot(x).Movement & 0x7F:X2} is an invalid table entry (past the end of 06:803F).");
 
         internal static void Ball(Span<byte> ram, int x, ClassicPrgRom rom) =>
-            throw new NotSupportedException($"Ball movement ${ram[0x459 + x] & 0x7F:X2} is an invalid table entry (past the end of 06:8CAF).");
+            throw new NotSupportedException($"Ball movement ${ClassicImage.From(ram).Slot(x).Movement & 0x7F:X2} is an invalid table entry (past the end of 06:8CAF).");
     }
 }

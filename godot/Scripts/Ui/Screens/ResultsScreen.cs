@@ -27,7 +27,7 @@ public sealed class ResultsScreen : UiScreen
     /// <param name="games">Number of games including draws.</param>
     /// <param name="leaders">Only present on the final screen.</param>
     public ResultsScreen(Strings text, string[] teams, int[] goals, int[] wins, int winner,
-        int target = 0, int games = 0, MinibattleLeaders? leaders = null) : base(text)
+        int target = 0, int games = 0, MinibattleLeaders? leaders = null, bool endedEarly = false) : base(text)
     {
         _teams = teams ?? throw new ArgumentNullException(nameof(teams));
         _goals = goals ?? throw new ArgumentNullException(nameof(goals));
@@ -38,14 +38,17 @@ public sealed class ResultsScreen : UiScreen
         _target = target;
         _games = games;
         Leaders = leaders;
+        EndedEarly = endedEarly;
         Owners = 1;
         Init();
     }
 
     public int Winner { get; }
+    public bool EndedEarly { get; }
 
     /// <summary>A or Start continues from the result.</summary>
     public event Action? Next;
+    public event Action? FinishSeries;
     public event Action? Statistics;
     public event Action? Highlights;
 
@@ -53,7 +56,7 @@ public sealed class ResultsScreen : UiScreen
     {
         if (Leaders != null)
         {
-            Elements.Add(new UiHeader(Text["results.final"], rules: true) { Y = 12 });
+            Elements.Add(new UiHeader(Text[EndedEarly ? "results.early" : "results.final"], rules: true) { Y = 12 });
             Elements.Add(new Summary(this, Leaders));
             return;
         }
@@ -63,7 +66,11 @@ public sealed class ResultsScreen : UiScreen
 
     protected override bool Handle(int pad, byte pressed)
     {
-        if ((pressed & PadBits.B) != 0 && Leaders != null) Highlights?.Invoke();
+        if ((pressed & PadBits.B) != 0)
+        {
+            if (Leaders != null) Highlights?.Invoke();
+            else FinishSeries?.Invoke();
+        }
         else if ((pressed & PadBits.Select) != 0) Statistics?.Invoke();
         else if ((pressed & (PadBits.A | PadBits.Start)) != 0) Next?.Invoke();
         else if (Pages > 1 && (pressed & (PadBits.Left | PadBits.Right)) != 0)
@@ -85,7 +92,7 @@ public sealed class ResultsScreen : UiScreen
             if (screen.Statistics != null) screen.Click(8, 195, 240, 14, () => screen.Command(PadBits.Select));
             screen.Click(8, 210, 240, 14, () => screen.Command(PadBits.A));
             var wins = screen._wins;
-            c.Centred(31, t.Format("results.champion", screen.Winner + 1), UiColors.Picked);
+            c.Centred(31, screen.Winner < 0 ? t["results.tied"] : t.Format("results.champion", screen.Winner + 1), UiColors.Picked);
             c.Centred(44, $"{t["stats.wins"]}   {wins[0]} : {wins[1]}", UiColors.Text);
             c.Centred(57, t.Format("results.games", screen._games, screen._games - wins[0] - wins[1]), UiColors.Tab);
             c.Centred(70, $"{t["results.last"]}   {screen._goals[0]} : {screen._goals[1]}", UiColors.Tab);
@@ -142,6 +149,11 @@ public sealed class ResultsScreen : UiScreen
             if (_s._target > 0) canvas.Centred(Y + 92, t.Format("results.target", _s._target), UiColors.Tab);
             if (_s.Statistics != null) canvas.Centred(Y + 108, t["stats.results"], UiColors.Picked);
             canvas.Centred(Y + 124, t["results.next"], UiColors.Other);
+            if (_s.FinishSeries != null)
+            {
+                _s.Click(8, Y + 136, 240, 14, () => _s.Command(PadBits.B));
+                canvas.Centred(Y + 140, $"B — {t["settings.end"]}", UiColors.Other);
+            }
         }
     }
 }

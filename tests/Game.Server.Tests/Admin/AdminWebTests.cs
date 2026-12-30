@@ -25,7 +25,19 @@ public sealed class AdminWebTests
             HttpResponseMessage r = await anonymous.GetAsync(file);
             Assert.Equal(HttpStatusCode.OK, r.StatusCode);
             Assert.Equal(type, r.Content.Headers.ContentType?.MediaType);
-            Assert.DoesNotContain("http://", await r.Content.ReadAsStringAsync());          // nothing external
+            string body = await r.Content.ReadAsStringAsync();
+            if (file == "app.js")
+            {
+                Assert.Contains("""["botSpeed", ["normal", "medium", "hard", "r5", "prime"]]""", body);
+                Assert.Contains("""["simulationFps", [20, 30]]""", body);
+            }
+            if (file == "i18n.js")
+            {
+                Assert.Equal(2, body.Split("\"opt.r5\": \"R5\"").Length - 1);
+                Assert.Contains("Скорость игры", body);
+                Assert.Contains("Game speed", body);
+            }
+            Assert.DoesNotContain("http://", body);          // nothing external
         }
 
         Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync("secret.txt")).StatusCode);

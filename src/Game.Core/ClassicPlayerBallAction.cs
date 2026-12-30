@@ -7,13 +7,14 @@ namespace Kunio.Game.Core
     {
         public static void RunHandler(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, objectIndex);
-            int x = objectIndex, movement = ram[0x459 + x] & 0x7F;
+            int x = objectIndex, movement = cpu.Slot(x).Movement & 0x7F;
             if (movement != 9 && movement != 0x0A)
                 throw new NotSupportedException("Only player handlers 09/0A are ported.");
-            if (ram[0x459 + x] < 0x80)
+            if (cpu.Slot(x).Movement < 0x80)
             {
-                ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
                 ClassicPlayerAnimation.SelectSubtype(ram, x, 2, 0, rom);
                 if (movement == 9) SetTeamFacing(ram, x, rom);
                 else SetCommandFacing(ram, x);
@@ -34,23 +35,25 @@ namespace Kunio.Game.Core
         /// <summary>06:A00C.</summary>
         public static void SetTeamFacing(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, objectIndex);
-            int team = (ram[0x57] & 0x20) != 0 ? 0 : objectIndex & 1;
-            ram[0x4A3 + objectIndex] = rom.ReadByte(ClassicRomAddress.Source(6, (ushort)(0xA01F + team)));
+            int team = (cpu.Mode & 0x20) != 0 ? 0 : objectIndex & 1;
+            cpu.Slot(objectIndex).Facing = rom.ReadByte(ClassicRomAddress.Source(6, (ushort)(0xA01F + team)));
         }
 
         /// <summary>06:8C47. The command low nibble is used literally, including 12..15.</summary>
         public static void SetCommandFacing(Span<byte> ram, int objectIndex)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, objectIndex);
             int x = objectIndex;
-            if (ram[0x650 + x] < 0x80) return;
-            int command = ram[0x67E + (x & 1)];
+            if (cpu.Slot(x).Control < 0x80) return;
+            int command = cpu.Team((x & 1)).Request;
             if ((command & 0x10) == 0) return;
             int target = command & 0x0F;
-            int delta = ((ram[0x314 + x] | ram[0x327 + x] << 8) -
-                (ram[0x314 + target] | ram[0x327 + target] << 8)) & 0xFFFF;
-            ram[0x4A3 + x] = (byte)(((delta >> 8) & 0x80) ^ 0x80);
+            int delta = ((cpu.Slot(x).X) -
+                (cpu.Slot(target).X)) & 0xFFFF;
+            cpu.Slot(x).Facing = (byte)(((delta >> 8) & 0x80) ^ 0x80);
         }
     }
 

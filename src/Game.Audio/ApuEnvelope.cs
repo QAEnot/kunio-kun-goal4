@@ -44,5 +44,15 @@ namespace Kunio.Game.Audio
         }
 
         public int Output => Constant ? Volume : Decay;
+
+        internal void CopyFrom(ApuEnvelope source)
+        {
+            Start = source.Start;
+            Loop = source.Loop;
+            Constant = source.Constant;
+            Volume = source.Volume;
+            Divider = source.Divider;
+            Decay = source.Decay;
+        }
     }
 }

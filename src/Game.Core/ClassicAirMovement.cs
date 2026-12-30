@@ -19,7 +19,6 @@ namespace Kunio.Game.Core
     /// </summary>
     public static class ClassicAirMovement
     {
-        private const int Movement = 0x459;
 
         public static bool Handles(int movement) =>
             movement == 0x11 || movement == 0x0E || movement == 0x3D || movement == 0x59 || movement == 0x22 || movement == 0x30 || movement == 0x3B || movement == 0x42 || movement == 0x52 ||
@@ -30,8 +29,9 @@ namespace Kunio.Game.Core
 
         public static void RunHandler(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, objectIndex);
-            int x = objectIndex, raw = ram[Movement + x], movement = raw & 0x7F;
+            int x = objectIndex, raw = cpu.Slot(x).Movement, movement = raw & 0x7F;
             if (!Handles(movement)) throw new NotSupportedException($"Movement handler ${movement:X2} is not ported.");
             byte dispatchY = unchecked((byte)(raw << 1));
             bool fresh = raw < 0x80;
@@ -56,7 +56,7 @@ namespace Kunio.Game.Core
                     if (hack5B)
                     {
                         ClassicPlayerContact.LandOnTeammate(ram, x, rom);         // E32.d: T358 8A40 JSR $9EBF every frame,
-                        raw = ram[Movement + x];                                  // then 8A43 reads the movement again
+                        raw = cpu.Slot(x).Movement;                                  // then 8A43 reads the movement again
                         fresh = raw < 0x80;
                     }
                     if (fresh)                                                   // 8A40
@@ -82,9 +82,10 @@ namespace Kunio.Game.Core
         // 837D -> 810F (A = 3) and the 80FA tail.
         private static void Handler11(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh)
         {
+            var cpu = ClassicImage.From(ram);
             if (fresh)
             {
-                ClassicActionTransition.InitializeMovement(ram, x, ram[Movement + x]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
                 ClassicVerticalMotion.Stop(ram, x);
             }
             ClassicPlanarMotion.ApplyFriction(ram, x, 3, rom);
@@ -102,14 +103,15 @@ namespace Kunio.Game.Core
         // 84F5 ($22); 84E8 ($19) enters at 84FD's skill check with Y = 1 and without 8C8B.
         private static void Handler22(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int raw)
         {
+            var cpu = ClassicImage.From(ram);
             if (fresh)
             {
                 bool is19 = (raw & 0x7F) == 0x19;
                 if (!is19 && Grounded(ram, x)) return;                   // 8C8B
                 if (Skill(ram, x, raw, is19 ? 1 : 4, rom)) return;
-                ClassicActionTransition.InitializeMovement(ram, x, ram[0x1C]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Scratch[0x1C]);
                 ClassicSoundEffects.Request(ram, 0x3B, rom);
-                if (ram[0x4B0 + x] != 0xFF)
+                if (cpu.Slot(x).NewAngle != 0xFF)
                 {
                     ClassicPlanarMotion.UpdateFacing(ram, x);
                     ClassicPlanarMotion.UpdateAngle(ram, x);
@@ -128,19 +130,20 @@ namespace Kunio.Game.Core
         // 8930 ($4A, $51): 9927, launch 0. 8943 ($48, $4C): 9927, A00C, launch 3. 8959 ($4E, $50): 9927, launch 3.
         private static void LaunchHandler(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int raw, int movement)
         {
+            var cpu = ClassicImage.From(ram);
             if (fresh)
             {
                 byte a = (byte)raw;
                 if (movement == 0x32 || movement == 0x46 || movement == 0x33 || movement == 0x34)
                 {
                     if (Skill(ram, x, raw, 2, rom)) return;
-                    a = ram[0x1C];
+                    a = cpu.Scratch[0x1C];
                 }
                 ClassicActionTransition.InitializeMovement(ram, x, a);
                 switch (movement)
                 {
                     case 0x32: case 0x46:
-                        if (ram[0x42E + x] == 0) ram[0x486 + x] |= 0x02;       // A1E9
+                        if (cpu.Slot(x).VelocityZHigh == 0) cpu.Slot(x).StateFlags |= 0x02;       // A1E9
                         ClassicPlayerBallAction.SetTeamFacing(ram, x, rom);
                         ClassicBallMotion.Stop(ram, x);                         // 9CC9
                         ClassicVerticalMotion.Launch(ram, x, 1, rom);
@@ -149,15 +152,15 @@ namespace Kunio.Game.Core
                         ClassicPlanarMotion.UpdateFacing(ram, x);
                         ClassicPlayerBallAction.SetCommandFacing(ram, x);
                         ClassicVerticalMotion.Launch(ram, x, 1, rom);
-                        Halve(ram, 0x3F6 + x, 0x3E8 + x);
-                        Halve(ram, 0x412 + x, 0x404 + x);
+                        cpu.Slot(x).VelocityXWord.HalveSigned();
+                        cpu.Slot(x).VelocityYWord.HalveSigned();
                         break;
                     case 0x33: case 0x34:
-                        if (ram[0x42E + x] == 0) ram[0x486 + x] |= 0x02;
+                        if (cpu.Slot(x).VelocityZHigh == 0) cpu.Slot(x).StateFlags |= 0x02;
                         ClassicPlayerBallAction.SetTeamFacing(ram, x, rom);
                         ClassicVerticalMotion.Launch(ram, x, 1, rom);
-                        Halve(ram, 0x3F6 + x, 0x3E8 + x);
-                        Halve(ram, 0x412 + x, 0x404 + x);
+                        cpu.Slot(x).VelocityXWord.HalveSigned();
+                        cpu.Slot(x).VelocityYWord.HalveSigned();
                         break;
                     case 0x4A: case 0x51:
                         ClassicVerticalMotion.Launch(ram, x, 0, rom);
@@ -181,27 +184,28 @@ namespace Kunio.Game.Core
         // (not negative)] through 9927, 8C47 command facing, launch 1, 8C32, ball Z velocity.
         private static void Handler3739(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int movement)
         {
+            var cpu = ClassicImage.From(ram);
             if (fresh)
             {
-                ClassicActionTransition.InitializeMovement(ram, x, ram[Movement + x]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
                 if (movement <= 0x38)
                 {
-                    if (ram[0x42E + x] == 0) ram[0x486 + x] |= 0x02;           // A1E9
+                    if (cpu.Slot(x).VelocityZHigh == 0) cpu.Slot(x).StateFlags |= 0x02;           // A1E9
                     ClassicPlayerBallAction.SetTeamFacing(ram, x, rom);         // A00C
                 }
                 else
                 {
                     ClassicPlanarMotion.UpdateFacing(ram, x);                   // 9CE4
-                    int d = (ram[0x392] - ram[0x386 + x]) & 0xFF, y = 0;
+                    int d = (cpu.Ball.ZLow - cpu.Slot(x).ZLow) & 0xFF, y = 0;
                     if (d < 0x80 && d >= Bank06(rom, 0x8A02)) y = 1;
                     ClassicActionTransition.InitializeMovement(ram, x, Bank06(rom, 0x8A03 + y));
                     ClassicPlayerBallAction.SetCommandFacing(ram, x);           // 8C47
                 }
                 ClassicVerticalMotion.Launch(ram, x, 1, rom);
-                Halve(ram, 0x3F6 + x, 0x3E8 + x);                               // 8C32
-                Halve(ram, 0x412 + x, 0x404 + x);
-                ram[0x42C] = ram[0x420 + x];
-                ram[0x43A] = ram[0x42E + x];
+                cpu.Slot(x).VelocityXWord.HalveSigned();                               // 8C32
+                cpu.Slot(x).VelocityYWord.HalveSigned();
+                cpu.Ball.VelocityZLow = cpu.Slot(x).VelocityZLow;
+                cpu.Ball.VelocityZHigh = cpu.Slot(x).VelocityZHigh;
             }
             AngleBoost(ram, x, rom);
             Flight(ram, x, rom);
@@ -213,22 +217,23 @@ namespace Kunio.Game.Core
         // while the Z velocity high byte is $FF: 8C32 and gravity high 1; then A133 and 8A1F.
         private static void Handler58(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int raw)
         {
+            var cpu = ClassicImage.From(ram);
             if (fresh)
             {
                 if (Skill(ram, x, raw, 1, rom)) return;
-                ClassicActionTransition.InitializeMovement(ram, x, ram[0x1C]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Scratch[0x1C]);
                 ClassicPlanarMotion.UpdateFacing(ram, x);
                 ClassicPlanarMotion.UpdateAngle(ram, x);
                 ClassicSoundEffects.Request(ram, 0x38, rom);
                 ClassicPlanarMotion.SetProfileVelocity(ram, x, 7, rom);
                 ClassicVerticalMotion.Launch(ram, x, 9, rom);
-                ram[0x4BD + x] = 4;
+                cpu.Slot(x).ActionTimer = 4;
             }
-            if (ram[0x42E + x] == 0xFF)
+            if (cpu.Slot(x).VelocityZHigh == 0xFF)
             {
-                Halve(ram, 0x3F6 + x, 0x3E8 + x);                               // 8C32
-                Halve(ram, 0x412 + x, 0x404 + x);
-                ram[0x44A + x] = 1;
+                cpu.Slot(x).VelocityXWord.HalveSigned();                               // 8C32
+                cpu.Slot(x).VelocityYWord.HalveSigned();
+                cpu.Slot(x).GravityHigh = 1;
             }
             AngleBoost(ram, x, rom);
             Tail8A1F(ram, x, rom);
@@ -238,17 +243,18 @@ namespace Kunio.Game.Core
         // then friction 1, 9B49 (no planar velocity: 8B6C and abort) and the 8521 tail.
         private static void Handler23(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int raw)
         {
+            var cpu = ClassicImage.From(ram);
             if (fresh)
             {
                 if (Skill(ram, x, raw, 4, rom)) return;
-                ClassicActionTransition.InitializeMovement(ram, x, ram[0x1C]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Scratch[0x1C]);
                 ClassicPlanarMotion.UpdateFacing(ram, x);
                 ClassicSoundEffects.Request(ram, 0x3B, rom);
-                ram[0x496 + x] = ram[0x4B0 + x] != 0xFF ? ram[0x4B0 + x] : (byte)(ram[0x4A3 + x] | 0x40);
+                cpu.Slot(x).MovementAngle = cpu.Slot(x).NewAngle != 0xFF ? cpu.Slot(x).NewAngle : (byte)(cpu.Slot(x).Facing | 0x40);
                 ClassicPlanarMotion.SetProfileVelocity(ram, x, 5, rom);
             }
             ClassicPlanarMotion.ApplyFriction(ram, x, 1, rom);
-            if ((ram[0x3F6 + x] | ram[0x3E8 + x] | ram[0x412 + x] | ram[0x404 + x]) == 0)
+            if ((cpu.Slot(x).VelocityXHigh | cpu.Slot(x).VelocityXLow | cpu.Slot(x).VelocityYHigh | cpu.Slot(x).VelocityYLow) == 0)
             {
                 ClassicPlayerAnimation.EndMovement(ram, x, rom);                  // 9B49: JSR 8B6C; PLA; PLA
                 return;
@@ -259,11 +265,12 @@ namespace Kunio.Game.Core
         // 84A8 ($28, $29): A1F7 variant 1 with the dispatch Y, angle 06:8ABC[subtype], profile 7; then 84C3 = 851C.
         private static void Handler2829(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, byte dispatchY)
         {
+            var cpu = ClassicImage.From(ram);
             if (fresh)
             {
-                ClassicActionTransition.InitializeMovement(ram, x, ram[Movement + x]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
                 ClassicPlayerAnimation.SelectSubtype(ram, x, 1, dispatchY, rom);
-                ram[0x496 + x] = rom.ReadByte(ClassicRomAddress.Source(6, (ushort)(0x8ABC + ram[0x46C + x])));
+                cpu.Slot(x).MovementAngle = rom.ReadByte(ClassicRomAddress.Source(6, (ushort)(0x8ABC + cpu.Slot(x).AnimationDirection)));
                 ClassicPlanarMotion.SetProfileVelocity(ram, x, 7, rom);
             }
             ClassicPlanarMotion.ApplyFriction(ram, x, 1, rom);
@@ -288,19 +295,20 @@ namespace Kunio.Game.Core
         // Both continue at 8748 with the dispatch Y.
         private static void Handler4553(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int movement, byte dispatchY)
         {
+            var cpu = ClassicImage.From(ram);
             if (fresh)
             {
-                ClassicActionTransition.InitializeMovement(ram, x, ram[Movement + x]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
                 if (movement == 0x45)
                 {
-                    ram[0x4BD + x] = 0;
-                    ram[0x44A + x] = 0;
-                    ram[0x43C + x] = 0x80;
+                    cpu.Slot(x).ActionTimer = 0;
+                    cpu.Slot(x).GravityHigh = 0;
+                    cpu.Slot(x).GravityLow = 0x80;
                 }
                 else
                 {
-                    Halve(ram, 0x3F6 + x, 0x3E8 + x);
-                    Halve(ram, 0x412 + x, 0x404 + x);
+                    cpu.Slot(x).VelocityXWord.HalveSigned();
+                    cpu.Slot(x).VelocityYWord.HalveSigned();
                 }
             }
             ClassicPlayerAnimation.SelectSubtype(ram, x, 0, dispatchY, rom);       // 8748
@@ -308,25 +316,18 @@ namespace Kunio.Game.Core
             Flight(ram, x, rom);
         }
 
-        internal static void Halve(Span<byte> ram, int hi, int lo)
-        {
-            int carry = ram[hi] >> 7;
-            int h = ram[hi], l = ram[lo];
-            ram[hi] = (byte)((h >> 1) | (carry << 7));
-            ram[lo] = (byte)((l >> 1) | ((h & 1) << 7));
-        }
-
         // 8721
         private static void Handler30(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int raw, byte dispatchY)
         {
+            var cpu = ClassicImage.From(ram);
             byte y = dispatchY;
             if (fresh)
             {
                 if (Skill(ram, x, raw, 5, rom)) return;
-                if (Skill(ram, x, ram[0x1C], 6, rom)) return;
-                ClassicActionTransition.InitializeMovement(ram, x, ram[0x1C]);
+                if (Skill(ram, x, cpu.Scratch[0x1C], 6, rom)) return;
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Scratch[0x1C]);
                 ClassicSoundEffects.Request(ram, 0x2B, rom);
-                ram[0x496 + x] = (byte)(ram[0x4A3 + x] | 0x40);
+                cpu.Slot(x).MovementAngle = (byte)(cpu.Slot(x).Facing | 0x40);
                 ClassicVerticalMotion.Launch(ram, x, 0, rom);
                 y = 0;                                                    // 9B60: Y = A * 2
                 HalveVerticalVelocity(ram, x);                            // 8C3C
@@ -339,10 +340,11 @@ namespace Kunio.Game.Core
         // 87C2 (skips A1F7)
         private static void Handler52(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int raw)
         {
+            var cpu = ClassicImage.From(ram);
             if (fresh)
             {
                 if (Skill(ram, x, raw, 6, rom)) return;
-                ClassicActionTransition.InitializeMovement(ram, x, ram[0x1C]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Scratch[0x1C]);
                 ClassicSoundEffects.Request(ram, 0x2B, rom);
                 ClassicVerticalMotion.Launch(ram, x, 6, rom);
             }
@@ -353,10 +355,11 @@ namespace Kunio.Game.Core
         // 8A05
         private static void Handler3B(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int raw)
         {
+            var cpu = ClassicImage.From(ram);
             if (fresh)
             {
                 if (Skill(ram, x, raw, 4, rom)) return;
-                ClassicActionTransition.InitializeMovement(ram, x, ram[0x1C]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Scratch[0x1C]);
                 ClassicSoundEffects.Request(ram, 0x3B, rom);
                 ClassicVerticalMotion.Launch(ram, x, 3, rom);
             }
@@ -367,10 +370,11 @@ namespace Kunio.Game.Core
         // 8A1F
         internal static void Tail8A1F(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicShot.ClampSpeed(ram, x, rom);
             ClassicMotionIntegrator.Integrate(ram, x);
             ClassicFieldMotion.FindBounds(ram, x, rom);
-            if (ram[0x1C] != 0) ram[0x4BD + x] = 0;
+            if (cpu.Scratch[0x1C] != 0) cpu.Slot(x).ActionTimer = 0;
             ClassicFieldMotion.ApplyBounds(ram, x);
             ClassicPlayerContact.Collide(ram, x, rom);
             ClassicPlayerAnimation.AdvanceAny(ram, x, rom);
@@ -381,11 +385,12 @@ namespace Kunio.Game.Core
         // 88E1
         private static void Handler31(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int raw)
         {
+            var cpu = ClassicImage.From(ram);
             if (fresh)
             {
                 if (Skill(ram, x, raw, 4, rom)) return;
-                ClassicActionTransition.InitializeMovement(ram, x, ram[0x1C]);
-                ram[0x496 + x] = (byte)(ram[0x4A3 + x] | 0x40);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Scratch[0x1C]);
+                cpu.Slot(x).MovementAngle = (byte)(cpu.Slot(x).Facing | 0x40);
                 ClassicPlanarMotion.UpdateAngle(ram, x);                         // 9D19
                 ClassicVerticalMotion.Launch(ram, x, 2, rom);
                 ClassicPlanarMotion.SetProfileVelocity(ram, x, 4, rom);          // 99EB
@@ -398,18 +403,19 @@ namespace Kunio.Game.Core
         // 87FC ($3C) and 8835 ($5A, keeps the facing bit of the angle), then 8814 and the flight tail.
         private static void Handler3C5A(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int raw, int movement)
         {
+            var cpu = ClassicImage.From(ram);
             if (fresh)
             {
                 ClassicActionTransition.InitializeMovement(ram, x, (byte)raw);
                 ClassicBallMotion.Stop(ram, x);                                   // 9CC9
-                int angle = ram[0x496 + x] & 0x7F;
+                int angle = cpu.Slot(x).MovementAngle & 0x7F;
                 if (movement == 0x3C || movement == 0x59) angle |= 0x80;      // 87FC sets bit 7, 8835 does not
-                ram[0x496 + x] = (byte)(angle ^ ram[0x4A3 + x]);
+                cpu.Slot(x).MovementAngle = (byte)(angle ^ cpu.Slot(x).Facing);
                 ClassicPlanarMotion.SetProfileVelocity(ram, x, 2, rom);          // 8814
-                ram[0x4BD + x] = 0;
-                int y = (ram[Movement + x] & 0x40) != 0 ? 1 : 0;                 // ASL / BPL
+                cpu.Slot(x).ActionTimer = 0;
+                int y = (cpu.Slot(x).Movement & 0x40) != 0 ? 1 : 0;                 // ASL / BPL
                 ClassicVerticalMotion.Launch(ram, x, ClassicCpuSpace.Bank06(rom, 0x8833 + y), rom);
-                if ((ram[0x486 + x] & 0x40) != 0) ClassicBallCarry.Release(ram); // 9FDA
+                if ((cpu.Slot(x).StateFlags & 0x40) != 0) ClassicBallCarry.Release(ram); // 9FDA
             }
             Flight(ram, x, rom);
         }
@@ -419,11 +425,12 @@ namespace Kunio.Game.Core
         // launch 6; then A133 and the 8A1F tail.
         private static void Handler3E3F(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, byte dispatchY)
         {
+            var cpu = ClassicImage.From(ram);
             if (fresh)
             {
-                ClassicActionTransition.InitializeMovement(ram, x, ram[Movement + x]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
                 ClassicPlayerAnimation.SelectSubtype(ram, x, 1, dispatchY, rom);
-                ram[0x496 + x] = rom.ReadByte(ClassicRomAddress.Source(6, (ushort)(0x8ABC + ram[0x46C + x])));
+                cpu.Slot(x).MovementAngle = rom.ReadByte(ClassicRomAddress.Source(6, (ushort)(0x8ABC + cpu.Slot(x).AnimationDirection)));
                 ClassicPlanarMotion.SetProfileVelocity(ram, x, 6, rom);
                 ClassicVerticalMotion.Launch(ram, x, 6, rom);
             }
@@ -447,24 +454,25 @@ namespace Kunio.Game.Core
         // second launch at 8B0B.
         private static void Handler5C41(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int raw, int movement)
         {
+            var cpu = ClassicImage.From(ram);
             if (fresh)
             {
                 byte a = (byte)raw;
                 if (movement == 0x41)
                 {
                     if (Skill(ram, x, raw, 3, rom)) return;
-                    a = ram[0x1C];
+                    a = cpu.Scratch[0x1C];
                 }
                 ClassicActionTransition.InitializeMovement(ram, x, a);           // 8AF0
                 ClassicBallMotion.Stop(ram, x);
                 ClassicPlanarMotion.UpdateFacing(ram, x);
-                ram[0x496 + x] = (byte)(ram[0x4A3 + x] | 0x40);
+                cpu.Slot(x).MovementAngle = (byte)(cpu.Slot(x).Facing | 0x40);
                 ClassicPlanarMotion.SetProfileVelocity(ram, x, 7, rom);
                 ClassicVerticalMotion.Launch(ram, x, 1, rom);
             }
             if (fresh || movement == 0x41)
             {
-                if (ram[0x87 + x] == 1 && ram[0x94 + x] == 2)                  // 8B0B
+                if (cpu.Slot(x).AnimationTimer == 1 && cpu.Slot(x).AnimationFrame == 2)                  // 8B0B
                 {
                     ClassicBallMotion.Stop(ram, x);
                     ClassicVerticalMotion.Launch(ram, x, 5, rom);
@@ -491,16 +499,17 @@ namespace Kunio.Game.Core
         // 8768
         private static void LandingCheck(Span<byte> ram, int x, ClassicPrgRom rom)
         {
-            if (ram[0x399 + x] < 0x80 && (ram[0x399 + x] | ram[0x386 + x]) != 0) return;
+            var cpu = ClassicImage.From(ram);
+            if (cpu.Slot(x).ZHigh < 0x80 && (cpu.Slot(x).ZHigh | cpu.Slot(x).ZLow) != 0) return;
             ClassicTerrain.UpdateSurface(ram, x, rom);
-            if (ram[0x130 + x] < 2)
+            if (cpu.Slot(x).Surface < 2)
             {
-                ram[0x373 + x] = ram[0x386 + x] = ram[0x399 + x] = 0;
+                cpu.Slot(x).ZFraction = cpu.Slot(x).ZLow = cpu.Slot(x).ZHigh = 0;
             }
             else
             {
-                if (ram[0x42E + x] < 0x80) return;
-                if (ram[0x386 + x] < 0x80) return;
+                if (cpu.Slot(x).VelocityZHigh < 0x80) return;
+                if (cpu.Slot(x).ZLow < 0x80) return;
             }
             ClassicSoundEffects.Request(ram, 0x2C, rom);
             ClassicPlayerAnimation.EndMovement(ram, x, rom);
@@ -509,27 +518,30 @@ namespace Kunio.Game.Core
         // 8C3C
         internal static void HalveVerticalVelocity(Span<byte> ram, int x)
         {
-            int hi = ram[0x412 + x];
-            ram[0x412 + x] = (byte)((hi >> 1) | (hi & 0x80));
-            ram[0x404 + x] = (byte)((ram[0x404 + x] >> 1) | ((hi & 1) << 7));
+            var cpu = ClassicImage.From(ram);
+            int hi = cpu.Slot(x).VelocityYHigh;
+            cpu.Slot(x).VelocityYHigh = (byte)((hi >> 1) | (hi & 0x80));
+            cpu.Slot(x).VelocityYLow = (byte)((cpu.Slot(x).VelocityYLow >> 1) | ((hi & 1) << 7));
         }
 
         // 8C8B: true when the handler is aborted with movement $43.
         internal static bool Grounded(Span<byte> ram, int x)
         {
-            if ((ram[0x486 + x] & 0x01) == 0) return false;
-            ram[Movement + x] = 0x43;
+            var cpu = ClassicImage.From(ram);
+            if ((cpu.Slot(x).StateFlags & 0x01) == 0) return false;
+            cpu.Slot(x).Movement = 0x43;
             return true;
         }
 
         /// <summary>06:A133.</summary>
         public static void AngleBoost(Span<byte> ram, int x, ClassicPrgRom rom)
         {
-            int angle = ram[0x4B0 + x];
+            var cpu = ClassicImage.From(ram);
+            int angle = cpu.Slot(x).NewAngle;
             if (angle == 0xFF) return;
             int y = (angle & 0xE0) >> 3;
-            Add(ram, 0x3E8 + x, 0x3F6 + x, Word(rom, 0xA167 + y));
-            Add(ram, 0x404 + x, 0x412 + x, Word(rom, 0xA169 + y));
+            cpu.Slot(x).VelocityXWord.Add(Word(rom, 0xA167 + y));
+            cpu.Slot(x).VelocityYWord.Add(Word(rom, 0xA169 + y));
         }
 
         /// <summary>
@@ -539,9 +551,10 @@ namespace Kunio.Game.Core
         /// </summary>
         public static bool Skill(Span<byte> ram, int x, int a, int bit, ClassicPrgRom rom)
         {
-            ram[0x1C] = (byte)a;
-            ram[0x1D] = (byte)bit;
-            int skills = ram[0x4F1 + x];
+            var cpu = ClassicImage.From(ram);
+            cpu.Scratch[0x1C] = (byte)a;
+            cpu.Scratch[0x1D] = (byte)bit;
+            int skills = cpu.Slot(x).Skill;
             for (int i = 0; i < bit; i++) skills = (skills << 1) & 0xFF;
             bool dispatch = (skills & 0x80) != 0;
             Flow.T358Skills? hack = ClassicStepState.CurrentSkills;          // E32.c: T358's 0D:A03F
@@ -549,16 +562,16 @@ namespace Kunio.Game.Core
             else if (!dispatch && hack == null)
             {
                 if (bit != 2) return false;
-                int level = ram[0x5FC];
+                int level = cpu.WindLevel;
                 if (level == 0) return false;
-                dispatch = level != 1 || (ram[0x486 + x] & 0x08) != 0;
+                dispatch = level != 1 || (cpu.Slot(x).StateFlags & 0x08) != 0;
                 if (!dispatch) return false;
             }
             if (bit > 6) throw new NotSupportedException($"06:A06A skill table index {bit} is outside the seven entries.");
-            ram[0x0C] = ClassicCpuSpace.Bank06(rom, 0xA06D + bit * 2);
-            ram[0x0D] = ClassicCpuSpace.Bank06(rom, 0xA06E + bit * 2);
+            cpu.Scratch[0x0C] = ClassicCpuSpace.Bank06(rom, 0xA06D + bit * 2);
+            cpu.Scratch[0x0D] = ClassicCpuSpace.Bank06(rom, 0xA06E + bit * 2);
 
-            int c = ram[0x1C], state = ram[0x486 + x], next = -1;
+            int c = cpu.Scratch[0x1C], state = cpu.Slot(x).StateFlags, next = -1;
             if (hack != null) next = hack.Check(ram, x, c, bit, rom);
             else switch (bit)
             {
@@ -583,23 +596,16 @@ namespace Kunio.Game.Core
                     break;
                 case 5: if (c == 0x30 && (state & 0x40) != 0) next = 0x57; break;
                 case 6:
-                    if ((c == 0x30 || c == 0x52) && ((x ^ ram[0x4D6]) & 1) != 0 && (ram[0x5C] & 0x40) == 0)
+                    if ((c == 0x30 || c == 0x52) && ((x ^ cpu.LastOwner) & 1) != 0 && (cpu.MatchFlags & 0x40) == 0)
                     {
-                        int owner = ram[0x4D6];
-                        if (owner < 0x0A || ram[0x690 + owner] >= 0x80) next = 0x5B;
+                        int owner = cpu.LastOwner;
+                        if (owner < 0x0A || cpu.AttributeByte(owner) >= 0x80) next = 0x5B;
                     }
                     break;
             }
             if (next < 0) return false;
-            ram[Movement + x] = (byte)next;
+            cpu.Slot(x).Movement = (byte)next;
             return true;
-        }
-
-        private static void Add(Span<byte> ram, int lo, int hi, int value)
-        {
-            int v = (ram[lo] | ram[hi] << 8) + value;
-            ram[lo] = (byte)v;
-            ram[hi] = (byte)(v >> 8);
         }
 
         private static int Word(ClassicPrgRom rom, int address) =>

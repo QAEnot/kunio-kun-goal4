@@ -85,9 +85,18 @@ namespace Kunio.Game.Presentation.Modern
         /// team colour blocks are the flags' and emblems'.</summary>
         public static KitPick Default(int side) => side == 0 ? new KitPick(0x00, 0x00) : new KitPick(0x3A, 0x3A);
 
-        /// <summary>A computer side's pick (developer: "random is fine, just not the same"): a random field kit whose shirt does not
-        /// clash with <paramref name="opponent"/>'s field kit, a random keeper kit. <paramref name="seed"/> makes it repeatable.</summary>
-        public static KitPick RandomAgainst(T358SpriteImage image, byte opponent, uint seed)
+        public static bool Clashes(T358SpriteImage image, byte kit, KitPick opponent) =>
+            Clashes(image, kit, opponent.Field) || Clashes(image, kit, opponent.Keeper);
+
+        /// <summary>Both roles must stand out from both opposing roles. Teammates may share a shirt.</summary>
+        public static bool Clashes(T358SpriteImage image, KitPick a, KitPick b) =>
+            Clashes(image, a.Field, b) || Clashes(image, a.Keeper, b);
+
+        public static KitPick RandomAgainst(T358SpriteImage image, byte opponent, uint seed) =>
+            RandomAgainst(image, new KitPick(opponent, opponent), seed);
+
+        /// <summary>Choose both shirts from the colours distinct from both opposing shirts.</summary>
+        public static KitPick RandomAgainst(T358SpriteImage image, KitPick opponent, uint seed)
         {
             if (image is null) throw new ArgumentNullException(nameof(image));
             uint s = seed | 1;
@@ -96,8 +105,9 @@ namespace Kunio.Game.Presentation.Modern
             int count = 0;
             for (int shirt = 0; shirt < Colours; shirt++)
                 if (!Clashes(image, Of(shirt, 0), opponent)) free[count++] = shirt;
-            int field = count > 0 ? free[(int)(Next() % (uint)count)] : (Shirt(opponent) + Colours / 2) % Colours;
-            return new KitPick(Of(field, (int)(Next() % Colours)), Of((int)(Next() % Colours), (int)(Next() % Colours)));
+            if (count == 0) return Default(0); // A degenerate table will still be held by the clash check.
+            return new KitPick(Of(free[(int)(Next() % (uint)count)], (int)(Next() % Colours)),
+                Of(free[(int)(Next() % (uint)count)], (int)(Next() % Colours)));
         }
 
         /// <summary>The match kits of two sides' picks (side 0 the left).</summary>

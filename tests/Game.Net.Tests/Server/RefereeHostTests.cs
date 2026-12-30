@@ -45,6 +45,65 @@ public sealed class RefereeHostTests
         }
     }
 
+    [SkippableFact]
+    public void EndingGameTwoSendsOnlyTheMissingFinishedReportToALateSpectator()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        var observers = new List<Result>();
+        var requests = new List<(Guid, int)>();
+        Guid series = default;
+        var room = new ServerCoreTests.Room(factory: (config, seed) => ClassicNetMatch.Create(rom, config, seed),
+            setup: o =>
+            {
+                o.Referee = (_, _, id) =>
+                {
+                    if (observers.Count == 0) series = id;
+                    observers.Add(new Result());
+                    return observers[^1];
+                };
+                o.EarlierReports = (id, games) =>
+                {
+                    requests.Add((id, games));
+                    return [(1, observers[0].ExportResult())];
+                };
+            });
+        var (a, b) = room.Started();
+        var match = Assert.IsType<ClassicNetMatch>(room.Core.Match);
+        var ram = match.SaveState();
+        ram[0x58] = 2;
+        ram[0x59] = 1;
+        match.LoadState(ram);
+        room.Pump(1000);
+        Assert.Equal(1, room.Core.Lobby.Series.Games);
+        room.Edit(a, MenuEditKind.NextGame, 0);
+        room.Edit(a, MenuEditKind.TeamPick, 0, 7);
+        room.Request(a, LobbyAction.Ready);
+        room.Edit(b, MenuEditKind.TeamPick, 1, 8);
+        room.Request(b, LobbyAction.Ready);
+        room.Request(a, LobbyAction.Ready);
+        room.Request(b, LobbyAction.Ready);
+        room.Request(a, LobbyAction.StartMatch);
+        room.Pump(500);
+        Assert.Equal(2, observers.Count);
+        var late = room.Join("late", HelloRole.Watch);
+        Assert.Empty(late.Got<ReportChunk>());
+        room.Edit(b, MenuEditKind.ReturnToTeams, (byte)ReturnAction.EndSeries);
+        Assert.NotNull(room.Core.Match);
+        room.Edit(a, MenuEditKind.ReturnToTeams, (byte)ReturnAction.Accept);
+        Assert.Null(room.Core.Match);
+        Assert.Empty(observers[1].ExportResult());
+        Assert.Equal((series, 1), Assert.Single(requests));
+        foreach (var client in new[] { a, b, late })
+        {
+            var receiver = new ReportReceiver();
+            Assert.Equal(observers[0].Bytes, Assert.Single(client.Got<ReportChunk>().Select(receiver.Receive).OfType<byte[]>()));
+            var final = client.Got<LobbyState>().Last();
+            Assert.True(final.EndedEarly);
+            Assert.Equal(1, final.Series.Games);
+        }
+    }
+
     private sealed class Failing : IMatchObserver
     {
         public int Steps, Ended;

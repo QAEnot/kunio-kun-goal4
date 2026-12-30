@@ -16,29 +16,31 @@ namespace Kunio.Game.Core
         {
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
+            var cpu = ClassicImage.From(ram);
+            var menu = new ClassicMenuState(ram);
             ClassicTitleSetup.WaitFrames(ram);                                  // AC43 JSR AE3D
             ClassicTitleSetup.ClearMemory(ram, rom);                            // AC46 JSR AE49
-            ram[0x300] = 0;                                                     // AC49
-            ram[0x58A] = 0x02;                                                  // AC4E
-            ram[0x58B] = ram[0x59] == 0x05 ? (byte)0x40 : (byte)0x80;           // AC53..AC5D
+            cpu.Frame = 0;                                                     // AC49
+            menu.TimerHigh = 0x02;                                              // AC4E
+            cpu.Attract = cpu.Subscreen == 0x05 ? (byte)0x40 : (byte)0x80;    // AC53..AC5D
             ClassicScreenLoad.Load(ram, rom, 0x01);                             // AC60 JSR E828
-            ram[0x5B8] = 0x08;                                                  // AC65..AC74 sprite banks
-            ram[0x5BB] = 0x09;
-            ram[0x5B9] = 0x1F;
-            ram[0x5BA] = 0x20;
+            cpu.SpriteBank(0) = 0x08;                                          // AC65..AC74 sprite banks
+            cpu.SpriteBank(3) = 0x09;
+            cpu.SpriteBank(1) = 0x1F;
+            cpu.SpriteBank(2) = 0x20;
             ClassicNmi.SpriteBanks(ram);                                        // AC77 JSR EE9A
-            ram[0x5AE] = ram[0x5AF] = 0x01;                                     // AC7A..AC7F
-            ram[0x5E6] = 0x03;                                                  // AC82 frames per step
-            ram[0x569]--;                                                       // AC87..AC90
-            ram[0x56A]--;
-            ram[0x56B]--;
-            ram[0x67A]--;
+            cpu.SpritePalette(0) = cpu.SpritePalette(1) = 0x01;               // AC7A..AC7F
+            cpu.FramesPerStep = 0x03;                                          // AC82 frames per step
+            cpu.Assignment(1)--;                                               // AC87..AC90
+            cpu.Assignment(2)--;
+            cpu.Assignment(3)--;
+            cpu.Team(0).PassDirection--;
             PlaceObject(ram, rom, 0x00);                                        // AC93 JSR ADA5
             PlaceObject(ram, rom, 0x0C);                                        // AC98 JSR ADA5
-            ram[0x4D] |= 0x02;                                                  // AC9D JSR EF54
+            cpu.MaskShadow |= 0x02;                                            // AC9D JSR EF54
             FarSprites(ram, rom);                                               // ACA0 JSR AA1B
             ClassicFade.StartIn(ram);                                           // ACA3 JSR D04F
-            ram[0x59]++;                                                        // ACA6
+            cpu.Subscreen++;                                                   // ACA6
         }
 
         /// <summary>02:ACA9 (sub-screens 6 and 9): pads masked to Start/Select, the kick (far $1C), sprites, fade-in
@@ -47,12 +49,13 @@ namespace Kunio.Game.Core
         {
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
-            ram[0x08] &= 0x30;                                                  // ACA9 JSR AD91
-            ram[0x04] = ram[0x08];
+            var cpu = ClassicImage.From(ram);
+            cpu.PadPress(0) &= 0x30;                                           // ACA9 JSR AD91
+            cpu.PadHold(0) = cpu.PadPress(0);
             Kick(ram, rom);                                                     // ACAC JSR AA2F (far $1C)
             FarSprites(ram, rom);                                               // ACAF JSR AA1B
             ClassicFade.Step(ram, rom);                                         // ACB2 JSR D073
-            if ((ram[0x5B2] & 0x80) != 0) ram[0x59]++;                          // ACB5..ACBA
+            if ((cpu.FadeFlags & 0x80) != 0) cpu.Subscreen++;                 // ACB5..ACBA
         }
 
         /// <summary>02:ADA5: object X at ($C0, $A4) with the shared resets; X = 0 (player 0) takes its movement from
@@ -60,57 +63,61 @@ namespace Kunio.Game.Core
         /// one screen to the right ($0327++, X low $80) and $61,X incremented.</summary>
         internal static void PlaceObject(Span<byte> ram, ClassicPrgRom rom, int x)
         {
-            ram[0x4B0 + x] = 0xFF;                                              // ADA5..ADB3
-            ram[0x479 + x] = 0xFF;
-            ram[0x327 + x] = 0xFF;
-            ram[0x485] = 0xFF;
-            ram[0x50E] = 0xFF;
-            ram[0x486 + x] = 0;                                                 // ADB6..ADC1
-            ram[0x4D6] = 0;
-            ram[0x4A3 + x] = 0;
-            ram[0x61 + x] = 0;
-            ram[0x34D + x] = 0xA4;                                              // ADC4
-            ram[0x314 + x] = 0xC0;                                              // ADC9
+            var cpu = ClassicImage.From(ram);
+            var menu = new ClassicMenuState(ram);
+            cpu.Slot(x).NewAngle = 0xFF;                                       // ADA5..ADB3
+            cpu.Slot(x).QueuedAction = 0xFF;
+            cpu.Slot(x).XHigh = 0xFF;
+            cpu.Ball.QueuedAction = 0xFF;
+            cpu.Transparent = 0xFF;
+            cpu.Slot(x).StateFlags = 0;                                        // ADB6..ADC1
+            cpu.LastOwner = 0;
+            cpu.Slot(x).Facing = 0;
+            cpu.Slot(x).SpriteSet = 0;
+            cpu.Slot(x).YLow = 0xA4;                                           // ADC4
+            cpu.Slot(x).XLow = 0xC0;                                           // ADC9
             if (x == 0)
             {
                 int y = 0;                                                      // ADD2
-                if (ram[0x59] < 0x08)                                           // ADD4..ADD8
+                if (cpu.Subscreen < 0x08)                                      // ADD4..ADD8
                 {
                     y = NesRandom.Next(ram) & 0x03;                             // ADDA JSR EE35
-                    ram[0x9E] = (byte)y;
+                    menu.Script = (byte)y;
                 }
-                ram[0x459] = Bank02(rom, 0xADFD + y);                           // ADE2
+                cpu.Slot(0).Movement = Bank02(rom, 0xADFD + y);                // ADE2
                 return;
             }
-            ram[0x61 + x]++;                                                    // ADEA
-            ram[0x459 + x] = 0x01;                                              // ADED
-            ram[0x327 + x]++;                                                   // ADF4
-            ram[0x314 + x] = 0x80;                                              // ADF7
+            cpu.Slot(x).SpriteSet++;                                           // ADEA
+            cpu.Slot(x).Movement = 0x01;                                       // ADED
+            cpu.Slot(x).XHigh++;                                               // ADF4
+            cpu.Slot(x).XLow = 0x80;                                           // ADF7
         }
 
         /// <summary>Far $1C = 06:BDDF: player 0 (AA19, 802D and its handler, EB8C, AAC8), then the ball (AB0B, 8C9D
         /// and its handler, AB52, EB8C). A movement without a Core port throws.</summary>
         internal static void Kick(Span<byte> ram, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
+            var scratch = cpu.Scratch;
             ClassicCpuSpace.FarCallEffects(ram, rom, 0x1C);
             const int player = 0, ball = 0x0C;
             ClassicActionTransition.ApplyPending(ram, player, rom);             // BDE1 JSR AA19
-            byte lo = ram[0x2C], hi = ram[0x2D];
+            byte lo = scratch[0x2C], hi = scratch[0x2D];
             ushort handler = ClassicActionTransition.ResolveHandler(ram, player, rom);
-            ram[0x2C] = lo; ram[0x2D] = hi;
-            if (!ClassicPlayerMovementTable.TryGet(handler, ram[0x459 + player] & 0x7F, out var move))
-                throw new NotSupportedException($"Player movement ${ram[0x459 + player]:X2} (handler ${handler:X4}) has no Core port.");
+            scratch[0x2C] = lo; scratch[0x2D] = hi;
+            if (!ClassicPlayerMovementTable.TryGet(handler, cpu.Slot(player).Movement & 0x7F, out var move))
+                throw new NotSupportedException($"Player movement ${cpu.Slot(player).Movement:X2} (handler ${handler:X4}) has no Core port.");
             ClassicActionTransition.ResolveHandler(ram, player, rom);           // BDE4 JSR 802D
             move!(ram, player, rom);
             ClassicSpriteOrder.Append(ram, player, rom);                        // BDE7 JSR EB8C
             ClassicActionTransition.UpdateState(ram, player, rom);              // BDEA JSR AAC8
 
             ClassicActionTransition.ApplyBallRequestWithWeather(ram, ball, rom);   // BDEF JSR AB0B
-            lo = ram[0x2C]; hi = ram[0x2D];
+            lo = scratch[0x2C]; hi = scratch[0x2D];
             handler = ClassicBallPass.ResolveHandler(ram, ball, rom);
-            ram[0x2C] = lo; ram[0x2D] = hi;
-            if (!ClassicBallMovementTable.TryGet(handler, ram[0x459 + ball] & 0x7F, out var roll))
-                throw new NotSupportedException($"Ball movement ${ram[0x459 + ball]:X2} (handler ${handler:X4}) has no Core port.");
+            scratch[0x2C] = lo; scratch[0x2D] = hi;
+            if (!ClassicBallMovementTable.TryGet(handler, cpu.Slot(ball).Movement & 0x7F, out var roll))
+                throw new NotSupportedException($"Ball movement ${cpu.Slot(ball).Movement:X2} (handler ${handler:X4}) has no Core port.");
             ClassicBallPass.ResolveHandler(ram, ball, rom);                     // BDF2 JSR 8C9D
             roll!(ram, ball, rom);
             ClassicActionTransition.UpdateBallState(ram, ball, rom);            // BDF5 JSR AB52

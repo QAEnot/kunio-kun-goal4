@@ -169,8 +169,9 @@ if ($LASTEXITCODE -ne 0 -or !$versions) { throw 'Reading release versions failed
 
 # 4. Instructions and build info.
 $readme = [System.IO.File]::ReadAllText((Join-Path $repo 'deploy/release/README.ru.txt'), [System.Text.Encoding]::UTF8)
-$gameVersion = (Get-Content -LiteralPath (Join-Path $game 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json).version
-$readme = $readme.Replace('{GAME_VERSION}', $gameVersion)
+$gameManifest = Get-Content -LiteralPath (Join-Path $game 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$gameVersion = $gameManifest.version
+$readme = $readme.Replace('{GAME_VERSION}', $gameVersion).Replace('{PROTOCOL}', [string]$gameManifest.protocol).Replace('{SIMULATION}', [string]$gameManifest.simulation)
 $readme = $readme.Replace('{VERSION}', $Version).Replace('{COMMIT}', $commit).Replace('{PACK}', "$packInfo")
 [System.IO.File]::WriteAllText((Join-Path $root 'README.txt'), ($readme -replace "(?<!`r)`n", "`r`n"), (New-Object System.Text.UTF8Encoding $true))
 foreach ($guide in @('SKILLS.ru.md', 'CUSTOM_SKILLS.ru.md', 'ART_EDITOR.ru.md', 'REFEREE.ru.md', 'MEDNAFEN.ru.md')) {

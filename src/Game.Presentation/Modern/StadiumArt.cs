@@ -101,12 +101,17 @@ namespace Kunio.Game.Presentation.Modern
         /// <summary>Sub-screens drawn with the stadium: 00/05, 00/08, 00/0A, 00/0C.</summary>
         public static bool IsStadium(ReadOnlySpan<byte> ram)
         {
-            int sub = ram[0x59];
-            return ram[0x58] == 0 && (sub == 0x05 || sub == 0x08 || sub == 0x0A || sub == 0x0C);
+            var image = new ClassicMatchState(ram);
+            int sub = image.Subscreen;
+            return image.Screen == 0 && (sub == 0x05 || sub == 0x08 || sub == 0x0A || sub == 0x0C);
         }
 
         /// <summary>Sub-screen 3 after a goal (<c>$5C</c> = $42; $40 at the end of a half).</summary>
-        public static bool IsGoal(ReadOnlySpan<byte> ram) => ram[0x58] == 0 && ram[0x59] == 0x03 && (ram[0x5C] & 0x02) != 0;
+        public static bool IsGoal(ReadOnlySpan<byte> ram)
+        {
+            var image = new ClassicMatchState(ram);
+            return image.Screen == 0 && image.Subscreen == 3 && (image.Flags & 0x02) != 0;
+        }
 
         /// <summary>The tile T358 shows for the original's <paramref name="tile"/> at name table row <paramref name="row"/>.</summary>
         public static int Tile(int tile, int row)

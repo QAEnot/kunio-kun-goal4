@@ -73,18 +73,19 @@ namespace Kunio.Game.Presentation.Modern
             var canvas = new byte[Width * Height];
             int[]? series = SeriesWins;
             SeriesWins = new[] { 0, 0 };
-            ram[0x568] = 0;
-            ram[0x466] = 0x82;
-            ram[0x494] = 4;
-            ram[0x495] = 0x3C;
-            ram[0x5FB] = 0x50;
-            ram[0x5FD] = 9;
+            var image = new ClassicImage(ram);
+            image.Assignment(0) = 0;
+            image.WeatherEffect = 0x82;
+            image.WeatherOptions = 4;
+            image.WeatherDirection = 0x3C;
+            image.Surface = 0x50;
+            image.WindStrength = 9;
             foreach (byte direction in Arrows.Keys)
                 for (int d = 0; d < 10; d++)
                 {
-                    ram[0x5FE] = direction;
-                    ram[0x5BF] = ram[0x5C0] = ram[0x5C1] = ram[0x559] = (byte)d;
-                    ram[0x52E] = ram[0x52F] = (byte)(d << 4 | d);
+                    image.WindDirection = direction;
+                    image.ClockUnits = image.ClockTens = image.ClockMinutes = image.HalfIndex = (byte)d;
+                    image.Team(0).Score = image.Team(1).Score = (byte)(d << 4 | d);
                     Render(ram, new ClassicStepState { Pause = (byte)(d % 3 == 0 ? 1 : d % 3 == 1 ? 5 : 5 + 16 * (d & 3)) }, canvas, Width, 0);
                 }
             SeriesWins = series;
@@ -145,10 +146,7 @@ namespace Kunio.Game.Presentation.Modern
             }
         }
 
-        // 07:DE83..DEAD checks all four LOSS bytes, including the fraction.
-        private static bool Loss(ReadOnlySpan<byte> ram) =>
-            (ram[0x57] & 0x20) == 0 && (ram[0x5C1] | ram[0x5C0] | ram[0x5BF]) == 0 &&
-            (ram[0x5C2] | ram[0x5C3] | ram[0x5C4] | ram[0x5C5]) != 0;
+        private static bool Loss(ReadOnlySpan<byte> ram) => new ClassicScoreboard(ram).ShowLoss;
 
         private void Clock(ReadOnlySpan<byte> ram, ClassicStepState state, Span<byte> canvas, int width, int x, int y)
         {
@@ -162,7 +160,7 @@ namespace Kunio.Game.Presentation.Modern
                 int human = owner >= 0 ? HumanMarkers.PadHuman(ram, state.Humans, PadHumans, owner) : 0;
                 if (human != 0)
                 {
-                    int number = HumanMarkers.Number(ram[0x568 + owner], state.Rules, human);
+                    int number = HumanMarkers.Number(new ClassicMatchState(ram).AssignedObject(owner), state.Rules, human);
                     first += (number >= 10 ? "" : " ") + number.ToString(CultureInfo.InvariantCulture);
                 }
             }
@@ -170,20 +168,22 @@ namespace Kunio.Game.Presentation.Modern
             const int step = 9;
             Draw(canvas, width, x, y, first, Text);
 
-            int half = ram[0x559] + 1;
+            var board = new ClassicScoreboard(ram);
+            var clock = board.Regulation;
+            int half = board.Half;
             for (int r = 0; r < 8; r++) canvas.Slice((y + step + r) * width + x, 8).Fill(Text);
             Draw(canvas, width, x, y + step, Digit(half), Backdrop);
             if (Loss(ram)) Draw(canvas, width, x + 16, y + step, "LOSS", Accent);
             else
             {
-                string minutes = ram[0x5C1] == 10 ? "10" : Digit(ram[0x5C1]);
-                Draw(canvas, width, x + 16, y + step, $"{minutes}:{Digit(ram[0x5C0])}{Digit(ram[0x5BF])}", Text);
+                string minutes = clock.Minutes == 10 ? "10" : Digit(clock.Minutes);
+                Draw(canvas, width, x + 16, y + step, $"{minutes}:{Digit(clock.Tens)}{Digit(clock.Units)}", Text);
             }
 
             bool scoreLabel = !compact || SeriesWins?.Length != 2;
             if (scoreLabel) Draw(canvas, width, x + 8, y + step * 2, Labels.Score, Text);
             int scoreY = y + step * (scoreLabel ? 3 : 2);
-            Draw(canvas, width, x, scoreY, $"{Labels.Game} {Bcd(ram[0x52E])}-{Bcd(ram[0x52F])}", Text);
+            Draw(canvas, width, x, scoreY, $"{Labels.Game} {Bcd(board.LeftBcd)}-{Bcd(board.RightBcd)}", Text);
             if (SeriesWins is int[] wins && wins.Length == 2)
                 Draw(canvas, width, x, scoreY + step, $"{Labels.Series} {wins[0].ToString(CultureInfo.InvariantCulture)}-{wins[1].ToString(CultureInfo.InvariantCulture)}", Text);
         }
@@ -235,7 +235,7 @@ namespace Kunio.Game.Presentation.Modern
         }
 
         // E25.c: the ROM leaves an object with animation $7F out of the sprite list (07:EBA3, EBBF): the penalty modes' benched players.
-        private static bool Hidden(ReadOnlySpan<byte> ram, int o) => (ram[0x74 + o] & 0x7F) == 0x7F;
+        private static bool Hidden(ReadOnlySpan<byte> ram, int o) => !new ClassicMatchState(ram).Object(o).Active;
 
         /// <summary>E25.c: the minimap's digits, 3 x 5 pixels (rows of 3 bits, bit 2 left; developer 2026-12-15: smaller numbers).</summary>
         public const int TinyWidth = 3, TinyHeight = 5;
@@ -274,21 +274,22 @@ namespace Kunio.Game.Presentation.Modern
         // rain: while it rains ($0466 & $7F = 2) the rain level $0494 bits 0-3, else 0; storm, tornado: the levels of $0495 (0-3) -> 0, 1, 3, 4.
         private void Weather(ReadOnlySpan<byte> ram, Span<byte> canvas, int width, int x, int y, int meterX)
         {
-            int strength = ram[0x5FD], humidity = (ram[0x5FB] >> 4) & 7;
+            var image = new ClassicImageReader(ram);
+            int strength = image.WindStrength, humidity = (image.Surface >> 4) & 7;
             Span<int> meters = stackalloc int[]
             {
                 Clamp((strength + 1) / 2, 0, 4),
                 Clamp((humidity * 4 + 2) / 5, 0, 4),
-                (ram[0x466] & 0x7F) == 2 ? Clamp(ram[0x494] & 0x0F, 0, 4) : 0,
-                Level((ram[0x495] >> 2) & 3),
-                Level((ram[0x495] >> 4) & 3),
+                (image.WeatherEffect & 0x7F) == 2 ? Clamp(image.WeatherOptions & 0x0F, 0, 4) : 0,
+                Level((image.WeatherDirection >> 2) & 3),
+                Level((image.WeatherDirection >> 4) & 3),
             };
             if (width == ModernView.ClassicWidth)
             {
                 for (int i = 0; i < meters.Length; i++)
                 {
                     int column = 3 + 12 * i;
-                    if (i == 0 && strength != 0) Arrow(canvas, width, column, y, ram[0x5FE]);
+                    if (i == 0 && strength != 0) Arrow(canvas, width, column, y, image.WindDirection);
                     else Glyph(canvas, width, column, y, WeatherIcons[i], Text);
                     for (int bar = 0; bar < 4; bar++)
                         for (int r = 0; r <= bar; r++)
@@ -304,7 +305,7 @@ namespace Kunio.Game.Presentation.Modern
                 Draw(canvas, width, x, y + 9 * i, label, Text);
                 Meter(canvas, width, meterX, y + 9 * i, meters[i]);
             }
-            if (strength != 0) Arrow(canvas, width, meterX - 11, y, ram[0x5FE]);
+            if (strength != 0) Arrow(canvas, width, meterX - 11, y, image.WindDirection);
         }
 
         private static readonly byte[][] WeatherIcons =

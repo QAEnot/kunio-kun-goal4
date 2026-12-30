@@ -48,11 +48,11 @@ internal sealed class KeeperStudy(SkillAudit.Catch contact, bool restore)
         {
             if (!audit.Costs.Contains(contact) || ClassicMatch.Hash(match.Ram).ToString("X16") != contact.Hash)
                 throw new InvalidOperationException($"Expected {contact}, saw {audit.Costs.LastOrDefault()} at {step}.");
-            int keeperHp = 0x4E4 + 11 - contact.Side;
+            int keeper = ClassicFieldState.PlayerCount - 1 - contact.Side;
             var state = match.SaveState();
-            if (state[keeperHp] != contact.After || contact.After >= contact.Before)
+            if (new ClassicMatchState(state).Health(keeper) != contact.After || contact.After >= contact.Before)
                 throw new InvalidOperationException("Invalid keeper cost.");
-            if (restore) state[keeperHp] = checked((byte)contact.Before);
+            if (restore) new ClassicMatchEditor(state).SetHealth(keeper, checked((byte)contact.Before));
             // LoadState resets ClassicMatch.Steps, hence the separate audit clock.
             match.LoadState(state);
             if (!state.AsSpan().SequenceEqual(match.SaveState())) throw new InvalidOperationException("Study snapshot mismatch.");

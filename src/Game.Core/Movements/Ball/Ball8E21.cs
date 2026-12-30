@@ -16,12 +16,13 @@ namespace Kunio.Game.Core
         /// set; 9642.</summary>
         internal static void Run8E21(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            if (ram[0x459 + x] < 0x80) ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+            if (cpu.Slot(x).Movement < 0x80) ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
             int owner = FollowOwner(ram, x, rom);
-            if (ram[0x399 + x] < 0x80)
-                ram[0x399 + x] = ram[0x386 + x] = ram[0x373 + x] = ram[0x42E + x] = ram[0x420 + x] = 0;
-            if (ram[0x486 + owner] >= 0x80) ram[0x485] = 1;
+            if (cpu.Slot(x).ZHigh < 0x80)
+                cpu.Slot(x).ZHigh = cpu.Slot(x).ZLow = cpu.Slot(x).ZFraction = cpu.Slot(x).VelocityZHigh = cpu.Slot(x).VelocityZLow = 0;
+            if (cpu.Slot(owner).StateFlags >= 0x80) cpu.Ball.QueuedAction = 1;
             ClassicBallMotion.AnimateRoll(ram, x, rom);
         }
 
@@ -32,21 +33,22 @@ namespace Kunio.Game.Core
         /// </summary>
         internal static void Run8E50(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            if (ram[0x459 + x] < 0x80) ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+            if (cpu.Slot(x).Movement < 0x80) ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
             int owner = FollowOwner(ram, x, rom);
-            ram[0x74 + x] = 4;
-            if (ram[0x50D] != 0)
+            cpu.Slot(x).Animation = 4;
+            if (cpu.WetTimer != 0)
             {
-                ram[0x87 + x]++;
-                if (ram[0x87 + x] < 4) ram[0x74 + x] = 5;
-                ram[0x50D] = 0;
+                cpu.Slot(x).AnimationTimer++;
+                if (cpu.Slot(x).AnimationTimer < 4) cpu.Slot(x).Animation = 5;
+                cpu.WetTimer = 0;
             }
-            byte m = ram[0x459 + owner];
+            byte m = cpu.Slot(owner).Movement;
             if (m >= 0x80 && (m & 0x7F) != 2)
             {
-                ram[0x465] = 0x11;
-                ram[0x74 + x] = 0;
+                cpu.Ball.Movement = 0x11;
+                cpu.Slot(x).Animation = 0;
             }
         }
 
@@ -54,18 +56,19 @@ namespace Kunio.Game.Core
         /// owner's ($04D6) X, Y + 1 and planar velocity. Returns Y = owner.</summary>
         private static int FollowOwner(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicBallPass.UpdateSurface(ram, x, rom);
-            if (ram[0x130 + x] == 0) ram[0x373 + x] = ram[0x386 + x] = ram[0x399 + x] = 0;
-            int y = ram[0x4D6];
-            ram[0x314 + x] = ram[0x314 + y];
-            ram[0x327 + x] = ram[0x327 + y];
-            int pos = (ram[0x34D + y] | ram[0x360 + y] << 8) + 1;
-            ram[0x34D + x] = (byte)pos;
-            ram[0x360 + x] = (byte)(pos >> 8);
-            ram[0x3E8 + x] = ram[0x3E8 + y];
-            ram[0x3F6 + x] = ram[0x3F6 + y];
-            ram[0x404 + x] = ram[0x404 + y];
-            ram[0x412 + x] = ram[0x412 + y];
+            if (cpu.Slot(x).Surface == 0) cpu.Slot(x).ZFraction = cpu.Slot(x).ZLow = cpu.Slot(x).ZHigh = 0;
+            int y = cpu.LastOwner;
+            cpu.Slot(x).XLow = cpu.Slot(y).XLow;
+            cpu.Slot(x).XHigh = cpu.Slot(y).XHigh;
+            int pos = (cpu.Slot(y).Y) + 1;
+            cpu.Slot(x).YLow = (byte)pos;
+            cpu.Slot(x).YHigh = (byte)(pos >> 8);
+            cpu.Slot(x).VelocityXLow = cpu.Slot(y).VelocityXLow;
+            cpu.Slot(x).VelocityXHigh = cpu.Slot(y).VelocityXHigh;
+            cpu.Slot(x).VelocityYLow = cpu.Slot(y).VelocityYLow;
+            cpu.Slot(x).VelocityYHigh = cpu.Slot(y).VelocityYHigh;
             return y;
         }
     }

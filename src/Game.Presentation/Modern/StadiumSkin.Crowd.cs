@@ -102,6 +102,7 @@ namespace Kunio.Game.Presentation.Modern
                     if (group.Last == pixels) continue;
                     changed = true;
                     group.Last = pixels;
+                    if (section.Layer == _field && group.Pixels.Count != 0) FieldVersion++;
                     foreach (var p in group.Pixels) section.Layer[p.Destination] = pixels[p.Source];
                 }
             }
@@ -141,9 +142,11 @@ namespace Kunio.Game.Presentation.Modern
             }
             if (_shot < 0) return;
             // MatchReferee.Record also settles a stopped, loose ball as a miss.
-            if (ram[0x59] == 2 && ram[0x5C] == 0 && ((ram[0x465] & 0x7F) == 1 || (ram[0x465] & 0x7F) == 7) &&
-                (ram[0x3F4] | ram[0x402] | ram[0x410] | ram[0x41E]) == 0) React(Reaction.Miss, _shot);
-            if (ram[0x59] != 1 && ram[0x59] != 2 && ram[0x59] != 6) _shot = -1;
+            var image = new ClassicImageReader(ram);
+            var ball = image.Ball;
+            if (image.Subscreen == 2 && image.MatchFlags == 0 && ((ball.Movement & 0x7F) == 1 || (ball.Movement & 0x7F) == 7) &&
+                (ball.VelocityX | ball.VelocityY) == 0) React(Reaction.Miss, _shot);
+            if (image.Subscreen != 1 && image.Subscreen != 2 && image.Subscreen != 6) _shot = -1;
         }
 
         private void React(Reaction reaction, int side)
@@ -158,16 +161,17 @@ namespace Kunio.Game.Presentation.Modern
         internal void TickCrowd(ReadOnlySpan<byte> ram)
         {
             if (!HasReactions) return;
-            int scene = ram[0x58] == 0 ? ram[0x59] : -1;
+            var image = new ClassicMatchState(ram);
+            int scene = image.Screen == 0 ? image.Subscreen : -1;
             if (scene == 5)
             {
                 // ClassicBallBounds.Goal marks the scoring side. Holds across the goal cutaway.
-                if (_event != Reaction.Goal) React(Reaction.Goal, (ram[0x52A] & 1) != 0 ? 0 : 1);
+                if (_event != Reaction.Goal) React(Reaction.Goal, (image.LeftFlags & 1) != 0 ? 0 : 1);
                 _remaining = 1;
             }
-            else if (scene == 10 && ram[0x52E] != ram[0x52F])
+            else if (scene == 10 && image.LeftBcd != image.RightBcd)
             {
-                int winner = ram[0x52E] > ram[0x52F] ? 0 : 1;
+                int winner = image.LeftBcd > image.RightBcd ? 0 : 1;
                 if (_event != Reaction.Victory || _eventSide != winner) React(Reaction.Victory, winner);
                 _remaining = 1;
             }

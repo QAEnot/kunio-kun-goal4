@@ -17,51 +17,54 @@ namespace Kunio.Game.Presentation.Port
         {
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (bus is null) throw new ArgumentNullException(nameof(bus));
+            var game = new ClassicImage(ram);
+            var scratch = game.Scratch;
             if (marks)
             {
-                for (int x = 0; x < 0x0C; x++)                                  // 895C..899C
+                for (int x = 0; x < 0x0C; x++)                                      // 895C..899C
                 {
                     int y = Rom(rom, 0x89FA + x * 2);
-                    ram[0x1C] = ram[0x53E + y];
-                    int n = ram[0x1C] & 3;
+                    scratch[0x1C] = game.LeagueResult(y);
+                    int n = scratch[0x1C] & 3;
                     if (n == 0) continue;
-                    ram[0x1D] = (byte)n;
+                    scratch[0x1D] = (byte)n;
                     bus.Read(0x2002);
                     bus.Write(0x2006, Rom(rom, 0x89E2 + x * 2));
                     bus.Write(0x2006, Rom(rom, 0x89E1 + x * 2));
                     for (int i = 0; i < n; i++)
                     {
-                        bus.Write(0x2007, (byte)(ram[0x1C] >= 0x80 ? 0x16 : 0x17));
-                        ram[0x1C] <<= 1;
+                        bus.Write(0x2007, (byte)(scratch[0x1C] >= 0x80 ? 0x16 : 0x17));
+                        scratch[0x1C] <<= 1;
                     }
                 }
             }
-            Number(ram, rom, bus, ram[0x558], 0);                               // 899E..89BC
-            Number(ram, rom, bus, ram[0x557], 2);
-            Number(ram, rom, bus, ram[0x555], 4);
+            Number(ram, rom, bus, game.LeagueWins, 0);                              // 899E..89BC
+            Number(ram, rom, bus, game.LeagueLosses, 2);
+            Number(ram, rom, bus, game.LeaguePoints, 4);
         }
 
         // 8A11: units/tens/hundreds by repeated subtraction; 8A34: hundreds, tens, units to the PPU address
         // 05:8A67[Y], leading zeros as tile 2, digits | $80.
         private static void Number(Span<byte> ram, ClassicPrgRom rom, PpuBus bus, byte value, int y)
         {
-            ram[0x30] = value;
-            ram[0x31] = ram[0x32] = 0;
-            while (ram[0x30] >= 10)
+            var scratch = new ClassicImage(ram).Scratch;
+            scratch[0x30] = value;
+            scratch[0x31] = scratch[0x32] = 0;
+            while (scratch[0x30] >= 10)
             {
-                ram[0x30] -= 10;
-                if (++ram[0x31] == 10) { ram[0x31] = 0; ram[0x32]++; }
+                scratch[0x30] -= 10;
+                if (++scratch[0x31] == 10) { scratch[0x31] = 0; scratch[0x32]++; }
             }
             bus.Read(0x2002);
             bus.Write(0x2006, Rom(rom, 0x8A68 + y));
             bus.Write(0x2006, Rom(rom, 0x8A67 + y));
-            ram[0x21] = 0;
-            ram[0x30] |= 0x80;
+            scratch[0x21] = 0;
+            scratch[0x30] |= 0x80;
             for (int d = 2; d >= 0; d--)
             {
-                byte a = ram[0x30 + d];
-                if (a != 0) { ram[0x21]--; a |= 0x80; }
-                else if (ram[0x21] >= 0x80) a |= 0x80;
+                byte a = scratch[0x30 + d];
+                if (a != 0) { scratch[0x21]--; a |= 0x80; }
+                else if (scratch[0x21] >= 0x80) a |= 0x80;
                 else a = 0x02;
                 bus.Write(0x2007, a);
             }

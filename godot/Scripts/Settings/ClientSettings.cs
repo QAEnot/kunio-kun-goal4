@@ -34,7 +34,9 @@ public sealed class ClientSettings
     public bool VSync { get; set; } = true;
     public bool SmoothCamera { get; set; } = true;
     public bool SmoothMotion { get; set; }
-    public int SimulationFps { get; set; } = 20;
+    // Player preferences are narrower than the rates supported by replays and servers.
+    internal static readonly int[] PlayerRates = { 20, 30 };
+    public int SimulationFps { get; set; } = PlayerRates[0];
 
     // audio
     /// <summary>0..100.</summary>
@@ -105,7 +107,7 @@ public sealed class ClientSettings
         if (w != WindowWidth || h != WindowHeight) { WindowWidth = w; WindowHeight = h; changed = true; }
         if (!GoalReplay.ValidWindow(ReplaySeconds)) { ReplaySeconds = GoalReplay.MaxSeconds; changed = true; }
         if (ReplaySlowdown is < GoalReplay.MinSlowdown or > GoalReplay.MaxSlowdown) { ReplaySlowdown = GoalReplay.MaxSlowdown; changed = true; }
-        if (!Kunio.Game.Core.Flow.MatchRate.IsValid(SimulationFps)) { SimulationFps = 20; changed = true; }
+        if (Array.IndexOf(PlayerRates, SimulationFps) < 0) { SimulationFps = PlayerRates[0]; changed = true; }
         if (Language is null || Language.Length > 0 && !Kunio.Game.Content.Text.TextTable.IsLanguage(Language)) { Language = ""; changed = true; }
         if (Kits is null || Kits.Length != KitTeams) { string[] old = Kits ?? Array.Empty<string>(); Kits = NewKits(); Array.Copy(old, Kits, Math.Min(old.Length, KitTeams)); changed = true; }
         for (int i = 0; i < KitTeams; i++)

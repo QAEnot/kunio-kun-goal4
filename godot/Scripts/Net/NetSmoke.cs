@@ -1,3 +1,4 @@
+using Kunio.Game.Core;
 using System.Linq;
 using Godot;
 using Kunio.Client.Boot;
@@ -59,7 +60,7 @@ public static class NetSmoke
     {
         var config = new Game.Core.Flow.MatchConfig(1, 0);
         var state = Game.Core.Flow.MatchStarter.Start(config, KunioSession.Prg!, 25376).Ram.ToArray();
-        state[0x55A] = 4;
+        new ClassicMatchEditor(state).SetFieldTune(4);
         var pads = new byte[4];
         foreach (bool forward in new[] { false, true })
         {
@@ -79,6 +80,10 @@ public static class NetSmoke
     {
         CheckBusyPanel();
         CheckSkippedKickoffMusic();
+        AudioOutputProbe.Check();
+        RollbackEffectSmoke.Check();
+        if (System.Environment.GetEnvironmentVariable("KUNIO_SMOKE_SPLIT_EFFECTS") == "1")
+            Audio.Soundtrack.Preferences.Music = 0; // smoke preferences are never saved
         NetSession.SmokeSeconds = System.Math.Max(seconds, MatchCap);          // E30.o: ended by BreakFrame once the break is over
         UseModTeam();
         _localTrack = null;
@@ -168,6 +173,8 @@ public static class NetSmoke
     private static readonly byte[] Released = new byte[PadBindings.Pads];
     private static readonly byte[] Pressed = new byte[PadBindings.Pads];
     private static long _frame;
+    private static int _botStep;
+    private static bool TestBots => System.Environment.GetEnvironmentVariable("KUNIO_SMOKE_BOTS") == "1";
     private static bool _clashSeen, _refused, _changed;
     private static LockerRoomScreen? _watched;
     private static KitPick? _twoKit;
@@ -175,7 +182,7 @@ public static class NetSmoke
     /// <summary>E20.n: the own pilot acts in the Room only (readies the own captain, E24: once the draft is done); from Team select on
     /// the own client goes through the game's screens (<see cref="Drive"/>).</summary>
     public static bool HoldsOwnPilot =>
-        NetSession.Client?.Lobby is not { Phase: LobbyPhase.Room } r || _step != DraftStep.Done || r.Draft.List.Count > 0;
+        NetSession.Client?.Lobby is not { Phase: LobbyPhase.Room } r || _draft.Step != DraftStep.Done || r.Draft.List.Count > 0;
 
     private static NetClient? _spectator;
     private static System.Collections.Generic.Dictionary<int, ulong>? _spectatorHashes;
@@ -200,7 +207,12 @@ public static class NetSmoke
         if (_spectator is not { } w || _spectatorHashes is not { } hashes) return "spectator=WRONG not joined";
         int[] steps = host.Keys.Where(hashes.ContainsKey).ToArray();
         bool same = steps.All(k => hashes[k] == host[k]);
-        ok = w.IsSpectator && w.HumanNumber == 0 && w.Stage == NetClientStage.Match && steps.Length >= 2 && same;
+        bool role = InviteSmoke
+            ? _accepted && !w.IsSpectator && w.HumanNumber > 0 && w.Match?.Session.Human == w.HumanNumber &&
+              w.Match.Session.Match.PositionOf(w.HumanNumber) == _invitedObject
+            : w.IsSpectator && w.HumanNumber == 0;
+        ok = role && w.Stage == NetClientStage.Match && steps.Length >= 2 && same;
+        if (InviteSmoke) GD.Print($"KUNIO SMOKE MATCH RETURN invited human={w.HumanNumber} object={_invitedObject} ok={ok}");
         return ok ? $"spectator=ok {steps.Length}"
             : $"spectator=WRONG flagged={w.IsSpectator} human={w.HumanNumber} stage={w.Stage} checked={steps.Length} same={same}";
     }
@@ -215,10 +227,11 @@ public static class NetSmoke
         ResetE30o();
         NetSession.Pilots.Add(new LobbyPilot(NetSession.Client!, 1, 0));
         _clashSeen = _refused = _changed = false;
-        _settingsOpened = _settingsOk = _settingsShot = false;
+        _settingsOpened = _settingsOk = _settingsShot = _conditionsOk = false;
+        _conditionsStep = _botStep = 0;
+        _rainWant = -1;
         _settingsWant = 0;
-        _dragSent = _step = DraftStep.Gather;
-        _draftSeen.Clear();
+        _draft = new DraftPilot();
         _tabStep = 0;
         _watched = null;
         _twoKit = null;
@@ -226,6 +239,7 @@ public static class NetSmoke
         own.LobbyChanged += () =>
         {
             if (own.Lobby is { Phase: LobbyPhase.Tactics, KitClash: true }) _clashSeen = true;
+            if (own.Lobby is { Phase: LobbyPhase.Tactics } tactics && tactics.Config.Rain == _rainWant) _conditionsOk = true;
             if (_settingsWant > 0 && own.Lobby is { } any && any.Config.HalfSeconds == _settingsWant * 60
                 && any.Config.SimulationFps == _rateWant
                 && (KunioSession.SmokeScreen is not { } format || any.Config.ViewRule == (Game.Core.ClassicViewRule)format)) _settingsOk = true;
@@ -235,7 +249,8 @@ public static class NetSmoke
             if (NetSession.Extra.Count == 0 && room.Draft.Captain(0) == own.PlayerId) AddTwo();
             else if (NetSession.Extra.Count == 1 && room.Draft.Captain(1) != 0) AddThree();
             else if (NetSession.Extra.Count == 2 && Id(1) != 0 && room.Draft.List.Contains((byte)Id(1)))         // E24.d
-                NetSession.Pilots.Add(new LobbyPilot(NetSession.JoinExtra("127.0.0.1", _port, Key, "four"), 4, 0));
+                NetSession.JoinExtra("127.0.0.1", _port, Key, "four");
+            ObserveDraft(room.Draft, own.PlayerId);
         };
     }
 
@@ -246,7 +261,6 @@ public static class NetSmoke
     private static void AddThree()
     {
         NetClient three = NetSession.JoinExtra("127.0.0.1", _port, Key, "three");
-        NetSession.Pilots.Add(new LobbyPilot(three, 3, 0));
         int actedOn = -1;
         three.LobbyChanged += () =>
         {
@@ -260,7 +274,6 @@ public static class NetSmoke
     private static void AddTwo()
     {
         NetClient two = NetSession.JoinExtra("127.0.0.1", _port, Key, "two");
-        NetSession.Pilots.Add(new LobbyPilot(two, 2, Team1));
         // E24.d: side 1's captain picks "four" on its turn (select, then the first empty position) and says yes to a reset.
         int actedOn = -1;
         two.LobbyChanged += () =>
@@ -298,9 +311,16 @@ public static class NetSmoke
         Pressed[0] = view switch
         {
             NetTeamSelectView teams => TeamSelectPress(teams.TeamSelect, lobby),
+            NetBotsView => _botStep++ switch
+            {
+                0 or 1 or 3 or 4 or 5 => PadBits.Right, // all Medium, one Prime
+                2 => PadBits.Down,
+                _ => PadBits.Start
+            },
             NetLockerView locker => LockerPress(locker.Locker, lobby),
-            NetKitView kit => KitPress((KitScreen)kit.Screen),
+            NetKitView kit => KitPress((KitScreen)kit.Screen, lobby),
             NetDraftView draft => DraftWaited(draft.Draft, lobby),
+            NetRoomSettingsView room when lobby.Phase == LobbyPhase.TeamSelect => ConditionsPress(room),
             NetRoomSettingsView room => SettingsPress(room),
             _ => PadBits.B,                                                     // Тактика is not part of the run: back
         };
@@ -309,6 +329,28 @@ public static class NetSmoke
 
     private static bool _settingsOpened, _settingsOk, _settingsShot;
     private static int _settingsWant;
+    private static bool _conditionsOk;
+    private static int _conditionsStep, _rainWant;
+
+    private static byte ConditionsPress(NetRoomSettingsView view)
+    {
+        // Conditions tab, first row, one step of rain. Check the echoed config in Tactics.
+        switch (_conditionsStep++)
+        {
+            case 0: return PadBits.Right;
+            case 1: return PadBits.Down;
+            case 2:
+                _rainWant = (view.Room.ToConfig().Rain + 1) % 5;
+                return PadBits.Right;
+        }
+        if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } shots)
+        {
+            view.Redraw();
+            view.SavePng(System.IO.Path.Combine(shots, "e47p-net-conditions.png"));
+        }
+        return PadBits.Start;
+    }
+
     private static int _rateWant;
 
     /// <summary>E5.s: true once, for the host in the Room: the lobby opens the match settings (the half time to change is noted).</summary>
@@ -348,9 +390,21 @@ public static class NetSmoke
     }
 
     // E24.d: the draft run, step by step: the own captain ("one", side 0) on the pad; "two" (side 1's captain) and "three" by requests.
-    private enum DraftStep { Gather, Offer, Back, PickThree, WaitFour, Swap, Return, Owed, Reset, Answer, Redraft, Done }
-    private static DraftStep _step, _dragSent;
-    private static readonly System.Collections.Generic.List<string> _draftSeen = new();
+    private static DraftPilot _draft = new();
+
+    private static void ObserveDraft(LobbyDraft d, int one)
+    {
+        var previous = _draft.Step;
+        _draft.Observe(d, one, Id(1), Id(2));
+        if (previous == _draft.Step) return;
+        NetSession.AddLog($"draft step: {previous} -> {_draft.Step}");
+        // The extra clients already have scripted turns. Let the generic pilots
+        // ready them only after the final redraft, never during the handover.
+        if (_draft.Step != DraftStep.Done) return;
+        NetSession.Pilots.Add(new LobbyPilot(NetSession.Extra[0], 2, Team1));
+        NetSession.Pilots.Add(new LobbyPilot(NetSession.Extra[1], 3, 0));
+        NetSession.Pilots.Add(new LobbyPilot(NetSession.Extra[2], 4, 0));
+    }
 
     /// <summary>
     /// E24.d: Gather (all four in the room) → Offer: Start on "three" in the list, Да (a list player: they swap) → Back: "three" gives it
@@ -362,16 +416,14 @@ public static class NetSmoke
     private static byte DraftPress(DraftScreen s)
     {
         LobbyDraft d = s.Draft;
-        int one = s.PlayerId, three = Id(1), four = Id(2);
-        Step(d, one, three, four);
-        if (s.OwnSide != 0 || one == 0 || s.AwaitingSelection) return 0;
+        int three = Id(1);
+        if (s.OwnSide != 0 || s.AwaitingSelection) return 0;
         // The first pick, swap and return use the same canvas gestures as the user's mouse.
         // The owed pick and redraft still exercise the pad path.
-        if (_step is DraftStep.PickThree or DraftStep.Swap or DraftStep.Return)
+        if (_draft.Step is DraftStep.PickThree or DraftStep.Swap or DraftStep.Return)
         {
-            if (_dragSent == _step) return 0;
             int position = d.Place(three).Position;
-            bool list = _step == DraftStep.PickThree, returning = _step == DraftStep.Return;
+            bool list = _draft.Step == DraftStep.PickThree, returning = _draft.Step == DraftStep.Return;
             int x = list ? 112 : 32, y = 50 + (list ? 12 * IndexIn(d, three) : 16 * position);
             int tx = returning ? 115 : 35, ty = returning ? 136 : 50 + (list ? 16 * FirstEmpty(d, 0) : 0);
             s.BeginGesture(x, y);
@@ -379,14 +431,12 @@ public static class NetSmoke
             s.EndGesture(tx, ty);
             if (accepted)
             {
-                _waitRevision = NetSession.Client!.Lobby!.Revision;
-                _waitFrom = _frame;
-                _dragSent = _step;
-                NetSession.AddLog($"draft drag: {_step}");
+                _draft.Sent(NetSession.Client!.Lobby!.Revision, _frame, drag: true);
+                NetSession.AddLog($"draft drag: {_draft.Step}");
             }
             return 0;
         }
-        switch (_step)
+        switch (_draft.Step)
         {
             case DraftStep.Offer:
                 if (s.Offer == three) return PadBits.A;                                 // Да
@@ -404,50 +454,14 @@ public static class NetSmoke
         }
     }
 
-    // A press that sends a request waits for the lobby's answer (a new revision, at most 40 frames for a refusal): a second press
-    // on the old state could undo the first (A on a selected name clears it).
-    private static int _waitRevision = -1;
-    private static long _waitFrom;
-
     private static byte DraftWaited(DraftScreen s, LobbyState lobby)
     {
-        if (lobby.Revision == _waitRevision && _frame - _waitFrom < 40) return 0;
+        // The last welcome can reach an extra client after the room's list reaches us.
+        if (_draft.Step == DraftStep.Gather) ObserveDraft(lobby.Draft, s.PlayerId);
+        if (!_draft.CanAct(s.Draft, lobby, _frame)) return 0;
         byte press = DraftPress(s);
-        if ((press & PadBits.A) != 0)
-        {
-            _waitRevision = lobby.Revision;
-            _waitFrom = _frame;
-        }
+        if ((press & PadBits.A) != 0) _draft.Sent(lobby.Revision, _frame, drag: false);
         return press;
-    }
-
-    // The next draft step once the lobby shows the last one done.
-    private static void Step(LobbyDraft d, int one, int three, int four)
-    {
-        bool inList(int id) => id != 0 && d.List.Contains((byte)id);
-        DraftStep next = _step switch
-        {
-            DraftStep.Gather when inList(three) && inList(four) && d.Captain(0) == one && d.Captain(1) != 0 => DraftStep.Offer,
-            DraftStep.Offer when d.Captain(0) == three => Seen("handover", DraftStep.Back),
-            DraftStep.Back when d.Captain(0) == one && d.At(0, 0) == one => DraftStep.PickThree,
-            DraftStep.PickThree when d.Place(three).Side == 0 && d.Turn == 1 => Seen("pick", DraftStep.WaitFour),
-            DraftStep.WaitFour when d.Place(four).Side == 1 && d.Turn == 0 => Seen("turns", DraftStep.Swap),
-            DraftStep.Swap when d.At(0, 0) == three && d.Place(one).Side == 0 => Seen("swap", DraftStep.Return),
-            DraftStep.Return when inList(three) && d.Owed(0) == 1 => Seen("return", DraftStep.Owed),
-            DraftStep.Owed when d.Place(three).Side == 0 && d.Owed(0) == 0 => Seen("owed", DraftStep.Reset),
-            DraftStep.Reset when d.ResetAskedBy == 0 => DraftStep.Answer,
-            DraftStep.Answer when d.ResetAskedBy < 0 && inList(three) && inList(four) && d.At(0, 0) == one => Seen("reset", DraftStep.Redraft),
-            DraftStep.Redraft when d.List.Count == 0 => Seen("redraft", DraftStep.Done),
-            _ => _step,
-        };
-        if (next != _step) NetSession.AddLog($"draft step: {_step} -> {next}");
-        _step = next;
-    }
-
-    private static DraftStep Seen(string what, DraftStep next)
-    {
-        _draftSeen.Add(what);
-        return next;
     }
 
     private static int IndexIn(LobbyDraft d, int id)
@@ -484,7 +498,7 @@ public static class NetSmoke
     private static byte TeamSelectPress(TeamSelectScreen s, LobbyState lobby) => s.StageOf(0) switch
     {
         TeamSelectScreen.KitStage.Team => PadBits.A,
-        TeamSelectScreen.KitStage.Field when s.Kits is { } kits && kits.Clashes(s.KitOf(0).Field, lobby.Pick(1).Field) => PadBits.Right,
+        TeamSelectScreen.KitStage.Field or TeamSelectScreen.KitStage.Keeper when s.Kits is { } kits && kits.ShirtClashes(s.KitOf(0).For(s.StageOf(0) == TeamSelectScreen.KitStage.Keeper), lobby.Pick(1)) => PadBits.Right,
         TeamSelectScreen.KitStage.Field or TeamSelectScreen.KitStage.Keeper => PadBits.A,
         _ => 0,
     };
@@ -503,6 +517,7 @@ public static class NetSmoke
         if (!_refused) return (byte)(lobby.KitClash && play ? PadBits.A : 0);              // wait for the clash, then В игру
         if (!_changed) return (byte)(s.Cursor == (int)LockerRoomScreen.Item.Kit ? PadBits.A : 0);
         if (lobby.KitClash) return 0;                                             // the change is not in the lobby yet
+        if (TestBots && _botStep == 0) return s.Cursor == (int)LockerRoomScreen.Item.Players ? PadBits.A : PadBits.Up;
         if (_localTrack != null && lobby.Tracks[0] != _localTrack)
         {
             if (_musicRevision != lobby.Revision)
@@ -515,10 +530,11 @@ public static class NetSmoke
         return (byte)(play ? PadBits.A : PadBits.B);                                      // B puts the cursor on В игру
     }
 
-    private static byte KitPress(KitScreen s)
+    private static byte KitPress(KitScreen s, LobbyState lobby)
     {
         if (!s.Clash) { _changed |= _refused; return PadBits.B; }
-        return (byte)(s.Item == 0 ? PadBits.Right : PadBits.Up);                          // item 0: the field player's shirt
+        int target = KitPick.Clashes(KunioSession.SpriteImage!, s.Pick.Field, lobby.Pick(1)) ? 0 : 2;
+        return (byte)(s.Item == target ? PadBits.Right : s.Item > target ? PadBits.Up : PadBits.Down);
     }
 
     // The clash held the lobby, В игру was refused, the change ended it, and both clients' Start carries the same picks and kits (the
@@ -530,7 +546,7 @@ public static class NetSmoke
         NetClient two = NetSession.Extra[0];
         var config = start.Config;
         if (KunioSession.SpriteImage is not { } image) return $"kits=no-table {start.Pick(0)}/{start.Pick(1)}";
-        bool picks = _twoKit is { } twoKit && start.Pick(1) == twoKit && !KitPick.Clashes(image, start.Pick(0).Field, start.Pick(1).Field);
+        bool picks = _twoKit is { } twoKit && start.Pick(1) == twoKit && !KitPick.Clashes(image, start.Pick(0), start.Pick(1));
         bool table = SameKits(start.Kits, KitPick.ToMatchKits(image, start.Pick(config.HostTeam), start.Pick(config.HostTeam ^ 1)));
         bool same = two.LastStart is { } other && other.Pick(0) == start.Pick(0) && other.Pick(1) == start.Pick(1) && SameKits(other.Kits, start.Kits);
         ok = picks && table && same && _clashSeen && _refused && _changed;
@@ -892,6 +908,40 @@ public static class NetSmoke
     private static long _twoSentAt;
     private static string _breakText = "";
 
+    private static bool InviteSmoke => System.Environment.GetEnvironmentVariable("KUNIO_SMOKE_INVITE") == "1";
+    private static int _invitedObject = -1;
+    private static bool _accepted;
+
+    private static void InviteWatcher()
+    {
+        if (_spectator is not { Lobby: { } state, Match: not null } watcher ||
+            NetSession.Client is not { Lobby: { } lobby } captain || !lobby.CanInvite(watcher.PlayerId)) return;
+        if (state.Invitation is { } seat)
+        {
+            _invitedObject = (seat.Team ^ state.Config.HostTeam) + 2 * seat.Position;
+            if (seat.Accepted) { _accepted = true; return; }
+            var answer = new SettingsMenuScreen(Text, new SettingsStore().Load(), PadBindings.Load(), [("", "Auto")], KunioSession.SpriteImage);
+            answer.SeatChosen += data => watcher.Edit(MenuEditKind.SeatInvite, data);
+            answer.ShowSeats(watcher);
+            if (answer.Focused != answer.Rows["seatNo"]) throw new System.InvalidOperationException("Invitation must require explicit consent");
+            answer.Rows["seatYes"].Activate();
+        }
+        else if (lobby.Invitation == null && !SettingsOverlay.IsOpen && _matchFrames % 12 == 0)
+        {
+            var overlay = SettingsOverlay.Instance!;
+            overlay.Open();
+            var view = overlay.View!;
+            view.Live = false;
+            view.Menu.Rows["seat"].Activate();
+            if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } shots)
+            {
+                view.Redraw();
+                view.SavePng(System.IO.Path.Combine(shots, "e47t-invite.png"));
+            }
+            view.Menu.Rows["seatSend"].Activate();
+        }
+    }
+
     private static void MatchFrame()
     {
         _matchFrames++;
@@ -909,6 +959,7 @@ public static class NetSmoke
             if (PadReader.Blocked || SettingsOverlay.IsOpen) throw new System.InvalidOperationException("Esc leaked out of chat.");
         }
         if (_matchFrames == 180) DropFour();
+        if (InviteSmoke && _matchFrames > 240 && !_accepted) InviteWatcher();
         BreakFrame(scene);
     }
 
@@ -989,7 +1040,7 @@ public static class NetSmoke
             return;
         }
         if (!_breakView.IsNodeReady()) return;
-        int half = System.Math.Clamp((NetSession.Tap?.Inner.Match.Ram[0x559] ?? 0) + 1, 1, 4);   // as NetMatchRunner.BreakHalf
+        int half = System.Math.Clamp(NetSession.Tap is { } tap ? new ClassicScoreboard(tap.Inner.Match.Ram).Half : 1, 1, 4);   // as NetMatchRunner.BreakHalf
         _breakInfo = BreakWait.Info(w, Text, half);
         _breakView.Info = _breakInfo;
         _watcherWaits = w.IsSpectator && !BreakWait.Votes(w);
@@ -1083,7 +1134,7 @@ public static class NetSmoke
         string stats = $"checked={steps.Length} last={(steps.Length > 0 ? steps[^1] : -1)} present={session?.Present ?? -1} " +
                        $"rollbacks={session?.Rollbacks ?? -1} held={own.Match?.HeldSteps ?? -1} rtt={own.Timing.Rtt} delay={session?.Delay ?? -1} frames={shownFrames} {audio}";
         string kitText = KitCheck(own, out bool kitsOk);
-        string seen = string.Join(",", _draftSeen);
+        string seen = _draft.Trace;
         bool draftOk = seen == DraftSteps;                                              // E24.d: every step of the draft, in order
         string draftText = $"draft={(draftOk ? "ok" : "WRONG")} {seen}";
         // E22.g: Ctrl+R in a network game asks first (the room is not left until the answer).
@@ -1099,8 +1150,16 @@ public static class NetSmoke
         bool fillOk = Filled > 0 && Unfilled == 0;                                     // E22.n: the lobby's screens fill the lobby
         string fillText = $"fill={(fillOk ? "ok" : "WRONG")} {Filled}/{Unfilled}";
         string settingsText = $"settings={(_settingsOk ? "ok" : "WRONG")} {_settingsWant} min {_rateWant} fps";
+        settingsText += $" home-rain={(_conditionsOk ? "ok" : "WRONG")}";
         stats += " " + kitText + " " + draftText + " " + fillText + " " + settingsText;
-        kitsOk &= draftOk && fillOk && _settingsOk;
+        if (TestBots)
+        {
+            var levels = NetSession.Client!.Lobby!.Config.BotLevels;
+            int[] codes = Enumerable.Range(0, 6).Select(p => (int)levels.Code(0, p)).ToArray();
+            settingsText += " position-bots=" + string.Join(",", codes);
+            kitsOk &= codes.Contains(2) && codes.Count(v => v == 4) == 1;
+        }
+        kitsOk &= draftOk && fillOk && _settingsOk && _conditionsOk;
         string modText = ModCheck(own, out bool modOk);                               // E7.x
         if (_modDir != null)                                                            // E27.i: the picture runs the mod's own super
         {
@@ -1134,7 +1193,7 @@ public static class NetSmoke
         }
         EndModless();
         EndInfo();
-        if (!_settingsOk) kitText = settingsText;
+        if (!_settingsOk || !_conditionsOk) kitText = settingsText;
         if (!fillOk) kitText = fillText;
         if (!draftOk) kitText = draftText;
         if (_localTrack != null)
@@ -1154,9 +1213,71 @@ public static class NetSmoke
             : !kitsOk ? $"KUNIO SMOKE NETPLAY FAILED: {kitText}; {stats}"
             : $"KUNIO SMOKE NETPLAY FAILED: only {steps.Length} hashes to compare; {stats}");
         NetSession.SmokeSeconds = 0;
+        if (ok && (System.Environment.GetEnvironmentVariable("KUNIO_SMOKE_RETURN") == "1" ||
+            System.Environment.GetEnvironmentVariable("KUNIO_SMOKE_REMATCH") == "1" ||
+                   System.Environment.GetEnvironmentVariable("KUNIO_SMOKE_END_SERIES") == "1"))
+        {
+            CheckReturn(node.GetTree(), own, NetSession.Extra[0]);
+            return;
+        }
+        EndRun(node.GetTree(), ok);
+    }
+
+    // After normal lockstep and break checks, have the guest propose a cancellation.
+    // The host answers through the real overlay, then the lobby must offer conditions again.
+    private static void CheckReturn(SceneTree tree, NetClient own, NetClient guest)
+    {
+        ulong deadline = Time.GetTicksMsec() + 15000;
+        int first = own.HumanNumber, second = guest.HumanNumber;
+        bool answered = false;
+        bool restart = System.Environment.GetEnvironmentVariable("KUNIO_SMOKE_REMATCH") == "1";
+        bool finish = System.Environment.GetEnvironmentVariable("KUNIO_SMOKE_END_SERIES") == "1";
+        var action = finish ? ReturnAction.EndSeries : restart ? ReturnAction.Rematch : ReturnAction.Request;
+        var before = own.Match;
+        byte[] opening = (InviteSmoke ? own.Lobby!.Config : own.LastStart!.Config).ToBytes();
+        guest.Edit(MenuEditKind.ReturnToTeams, (byte)action);
+        tree.ProcessFrame += Check;
+        void Check()
+        {
+            if (!answered && own.Lobby?.ReturnAskedBy == guest.PlayerId)
+            {
+                answered = true;
+                var overlay = SettingsOverlay.Instance!;
+                overlay.Open();
+                var options = overlay.View!;
+                options.Live = false;
+                if (options.Menu.ReturnMode == SettingsMenuScreen.ReturnKind.Answer && options.Menu.Choice == action &&
+                    options.Menu.Focused == options.Menu.Rows["keep"])
+                    options.Menu.Rows["confirm"].Activate();
+            }
+            bool ok = answered && tree.CurrentScene is LobbyScreen { ShownView: NetRoomSettingsView } &&
+                own.Lobby is { Phase: LobbyPhase.TeamSelect, Reselecting: true } lobby &&
+                guest.Lobby?.Phase == LobbyPhase.TeamSelect && lobby.Series.Games == 0 &&
+                own.HumanNumber == first && guest.HumanNumber == second && own.IsHost &&
+                !SettingsOverlay.IsOpen && own.Match == null && guest.Match == null;
+            if (finish)
+                ok = answered && tree.CurrentScene is LobbyScreen && own.Lobby is { Phase: LobbyPhase.Room, Series.Games: 0 } &&
+                    guest.Lobby?.Phase == LobbyPhase.Room && own.Match == null && guest.Match == null &&
+                    !SettingsOverlay.IsOpen && !NetSession.CurrentReport && NetSession.Reports.Count == 0;
+            if (restart)
+                ok = answered && tree.CurrentScene is NetMatchRunner && own.Match != before &&
+                    own.Match?.Session.ConfirmedSteps > 30 && guest.Match?.Session.ConfirmedSteps > 30 &&
+                    own.LastStart!.Config.ToBytes().SequenceEqual(opening) && guest.LastStart!.Config.ToBytes().SequenceEqual(opening) &&
+                    own.Lobby?.Series.Games == 0 && own.HumanNumber == first && guest.HumanNumber == second && !SettingsOverlay.IsOpen &&
+                    (!InviteSmoke || _spectator is { IsSpectator: false, Match.Session.Human: > 0 });
+            if (!ok && Time.GetTicksMsec() < deadline) return;
+            tree.ProcessFrame -= Check;
+            if (ok) GD.Print($"KUNIO SMOKE MATCH RETURN network ok restart={restart} finish={finish}");
+            else GD.PrintErr($"KUNIO SMOKE MATCH RETURN FAILED answered={answered} phase={own.Lobby?.Phase}");
+            EndRun(tree, ok);
+        }
+    }
+
+    private static void EndRun(SceneTree tree, bool ok)
+    {
         NetSession.Leave();
         if (_modDir != null)                                                            // E30.o: of a --mods folder only our "smoke"
             try { System.IO.Directory.Delete(_modDirIsArg ? System.IO.Path.Combine(_modDir, "smoke") : _modDir, true); } catch (System.IO.IOException) { }
-        node.GetTree().Quit(ok ? 0 : 1);
+        tree.Quit(ok ? 0 : 1);
     }
 }

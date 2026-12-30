@@ -18,26 +18,28 @@ namespace Kunio.Game.Core
         /// </summary>
         internal static void Run8225(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            if (ram[0x459 + x] < 0x80)
+            if (cpu.Slot(x).Movement < 0x80)
             {
-                ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
                 ClassicBallMotion.Stop(ram, x);
-                if ((ram[0x486 + x] & 0x40) != 0) ClassicBallCarry.Release(ram); // 9FDA
+                if ((cpu.Slot(x).StateFlags & 0x40) != 0) ClassicBallCarry.Release(ram); // 9FDA
                 ClassicSoundEffects.Request(ram, 0x46, rom);
             }
             ClassicPlayerAnimation.AdvanceAny(ram, x, rom);
-            if ((ram[0x466] & 0x7F) == 1) ram[0x74 + x] = 0x24;
-            else if (ram[0x525] == 0) ClassicPlayerAnimation.EndMovement(ram, x, rom);
-            else if ((ram[0x300] & 1) != 0) ram[0x74 + x] = 0x24;
+            if ((cpu.WeatherEffect & 0x7F) == 1) cpu.Slot(x).Animation = 0x24;
+            else if (cpu.ElectricTimer == 0) ClassicPlayerAnimation.EndMovement(ram, x, rom);
+            else if ((cpu.Frame & 1) != 0) cpu.Slot(x).Animation = 0x24;
             ClassicFieldMotion.FlipAnimation(ram, x);
         }
 
         /// <summary>06:8437: 9927 on entry; every step 9CE4, 9D19, 99EB profile 5, 8409.</summary>
         internal static void Run8437(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            if (ram[0x459 + x] < 0x80) ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+            if (cpu.Slot(x).Movement < 0x80) ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
             ClassicPlanarMotion.UpdateFacing(ram, x);
             ClassicPlanarMotion.UpdateAngle(ram, x);
             ClassicPlanarMotion.SetProfileVelocity(ram, x, 5, rom);

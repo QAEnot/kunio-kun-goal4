@@ -17,62 +17,64 @@ namespace Kunio.Game.Core
     /// </summary>
     public static class ClassicSpriteOrder
     {
-        private const int List = 0xA1;
-        private const int Count = 0xF4;
 
         public static void Append(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if ((uint)x > 0xFF) throw new ArgumentOutOfRangeException(nameof(x));
-            ram[0x1C] = 0;
-            ram[0x1D] = 0;
-            int y = ram[Count];
-            int screen = ram[0x58];
+            cpu.Scratch[0x1C] = 0;
+            cpu.Scratch[0x1D] = 0;
+            int y = cpu.SpriteCount;
+            int screen = cpu.Screen;
+            var item = cpu.Slot(x);
             if (screen != 0 && screen != 1 && screen != 3)
             {
-                if ((ram[0x74 + x] & 0x7F) == 0x7F) return;
+                if ((item.Animation & 0x7F) == 0x7F) return;
                 Store(ram, y, x);                                  // EBE7
-                ram[Count]++;
+                cpu.SpriteCount++;
                 return;
             }
 
-            if ((ram[0x399 + x] & 0x80) != 0)                      // EBAD: BPL/BEQ
+            if ((item.ZHigh & 0x80) != 0)                      // EBAD: BPL/BEQ
             {
                 Store(ram, y, x | 0x40);
                 y = (y + 1) & 0xFF;
-                ram[Count]++;
-                ram[0x1C]++;
+                cpu.SpriteCount++;
+                cpu.Scratch[0x1C]++;
             }
 
-            if ((ram[0x74 + x] & 0x7F) != 0x7F)                    // EBBF
+            if ((item.Animation & 0x7F) != 0x7F)                    // EBBF
             {
                 if (x == 0x0C) BallMask(ram, x, rom);
-                Store(ram, y, x | ram[0x1D]);
-                ram[Count]++;
+                Store(ram, y, x | cpu.Scratch[0x1D]);
+                cpu.SpriteCount++;
             }
 
             // EBD6
-            if (ram[0x1C] != 0 || x >= 0x0D || (ram[0x486 + x] & 0x80) == 0) return;
+            if (cpu.Scratch[0x1C] != 0 || x >= 0x0D || (item.StateFlags & 0x80) == 0) return;
             y = (y + 1) & 0xFF;
             Store(ram, y, x | 0x20);
-            ram[Count]++;
+            cpu.SpriteCount++;
         }
 
         private static void Store(Span<byte> ram, int y, int value)
         {
-            int address = List + y;
+            var cpu = ClassicImage.From(ram);
+            int address = ClassicImage.SpriteListBase + y;
             if (address >= 0x100)
                 throw new NotSupportedException($"Sprite list write ${address:X4} reached the CPU stack page, whose contents are not modelled.");
-            ram[address] = (byte)value;
+            cpu.SpriteList(y) = (byte)value;
         }
 
         // 07:EBED: X = ball. Sets $1D = $80 and/or increments $1C by position windows.
         private static void BallMask(Span<byte> ram, int x, ClassicPrgRom rom)
         {
-            int flag = ram[0x50E];
-            int px = ram[0x314 + x] | ram[0x327 + x] << 8;
-            int py = ram[0x34D + x] | ram[0x360 + x] << 8;
+            var cpu = ClassicImage.From(ram);
+            int flag = cpu.Transparent;
+            int px = cpu.Slot(x).X;
+            int py = cpu.Slot(x).Y;
             if (flag == 0)
             {
                 if (Negative(px, Word(rom, 0xEC85)) || !Negative(px, Word(rom, 0xEC87))) Behind(ram);
@@ -80,12 +82,12 @@ namespace Kunio.Game.Core
             }
 
             if ((flag & 0x80) != 0 || (flag & 0x01) != 0) return;  // EC13
-            if ((flag & 0x02) == 0) { ram[0x1C]++; return; }       // EC82
+            if ((flag & 0x02) == 0) { cpu.Scratch[0x1C]++; return; }       // EC82
 
             if (py >= Word(rom, 0xEC8D)) return;                   // BCS
-            int lifted = (py - (ram[0x386 + x] | ram[0x399 + x] << 8)) & 0xFFFF;
-            ram[0x2C] = (byte)lifted;
-            ram[0x2D] = (byte)(lifted >> 8);
+            int lifted = (py - (cpu.Slot(x).Z)) & 0xFFFF;
+            cpu.Scratch[0x2C] = (byte)lifted;
+            cpu.Scratch[0x2D] = (byte)(lifted >> 8);
             if (!Negative(lifted, Word(rom, 0xEC89)))
             {
                 if (!Negative(lifted, Word(rom, 0xEC8B))) return;
@@ -96,13 +98,14 @@ namespace Kunio.Game.Core
             // EC5D
             if (Negative(py, Word(rom, 0xEC89))) return;
             if (!Negative(py, Word(rom, 0xEC8D))) return;
-            ram[0x1C]++;
+            cpu.Scratch[0x1C]++;
         }
 
         private static void Behind(Span<byte> ram)
         {
-            ram[0x1D] = 0x80;                                      // EC7E
-            ram[0x1C]++;                                           // EC82
+            var cpu = ClassicImage.From(ram);
+            cpu.Scratch[0x1D] = 0x80;                                      // EC7E
+            cpu.Scratch[0x1C]++;                                           // EC82
         }
 
         /// <summary>N flag of the high byte of a 16-bit SEC/SBC pair.</summary>

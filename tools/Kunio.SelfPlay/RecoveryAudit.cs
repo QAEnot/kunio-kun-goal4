@@ -37,7 +37,8 @@ internal sealed class RecoveryAudit
             if (frame >= 0) Frames.TryAdd((s, key), Math.Max(0, frame - offset));
         }
 
-        if (ram[0x58] != 0 || ram[0x59] != 2 || ram[0x5C] != 0)
+        var state = new ClassicMatchState(ram);
+        if (!state.OnField || state.Flags != 0)
         {
             Array.Clear(_movement);
             Array.Clear(_down);
@@ -45,7 +46,7 @@ internal sealed class RecoveryAudit
             Array.Clear(_escape);
             return;
         }
-        int owner = (ram[0x492] & 64) != 0 ? ram[0x4D6] : -1;
+        int owner = state.Held ? state.LastOwner : -1;
         foreach (var fact in facts)
         {
             if (fact.Player is 10 or 11 && fact.Action is MatchAction.Pass or MatchAction.PassShot or MatchAction.Shot)
@@ -56,7 +57,7 @@ internal sealed class RecoveryAudit
         }
         for (int o = 0; o < 12; o++)
         {
-            int s = o & 1, move = ram[0x459 + o] & 127, old = _movement[o];
+            int s = o & 1, move = state.Movement(o) & 127, old = _movement[o];
             _movement[o] = move;
             var t = Teams[s];
             if (o < 10)
@@ -83,7 +84,8 @@ internal sealed class RecoveryAudit
             }
 
             // Same asymmetric edge pixels as FieldBand. Do not write to its scratch bytes.
-            int x = ram[0x314 + o] | ram[0x327 + o] << 8, y = ram[0x34D + o] | ram[0x360 + o] << 8;
+            var keeper = state.Fields.Player(o);
+            int x = keeper.X, y = keeper.Y;
             bool inside = y > CornerGuard.AreaTop && y <= CornerGuard.AreaBottom &&
                 (s == 0 ? x <= CornerGuard.Front(s, y) : x > CornerGuard.Front(s, y));
             if (!inside)

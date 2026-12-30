@@ -40,6 +40,15 @@ namespace Kunio.Game.Net.Simulation
 
         byte[] SaveState();
 
+        /// <summary>Simulates a step without commands and returns its pre-step snapshot for rollback.
+        /// A client may share the same immutable snapshot with its picture until both are done with it.</summary>
+        ReadOnlyMemory<byte> SaveAndStep(ReadOnlySpan<byte> inputs)
+        {
+            byte[] before = SaveState();
+            Step(inputs);
+            return before;
+        }
+
         /// <summary>Restores a <see cref="SaveState"/> snapshot (the client's rollback, E5.g; a resync, E5.j).</summary>
         void LoadState(ReadOnlySpan<byte> state);
 

@@ -6,7 +6,7 @@ namespace Kunio.Client.Ui.Screens;
 
 /// <summary>
 /// E14.e: the weather after T358 (NamXgpiFwh): rain and wind in 5 levels (off to maximum), the field surface (grass, ground, sand), lightning and
-/// tornado (off, rare, medium, often); defaults off and ground (developer, 2026-12-01). Player 1; Start gives <see cref="ToConfig"/>, B goes back.
+/// tornado (off, rare, medium, often); defaults off and ground (developer, 2026-12-01). The host captain steers. Start gives <see cref="ToConfig"/>, B goes back.
 /// <para>E18.i: the layout of T358's 02/86 page 2 (capture <c>menus-28</c>, client y = NES y − 8): the title at y 16; block k (0-4) has its
 /// heading at y 48 + 32k and its values 16 lower; headings and values on the tile left of the centre (values from x 16 at least); the
 /// dotted rules 3 lines down on odd pixels, stepped: from x 1 + 8k to 8 left of the heading and from 8 right of it to x 255 − 8k.</para>
@@ -18,6 +18,7 @@ public sealed class WeatherScreen : UiScreen
     public WeatherScreen(Strings text, MatchConfig config) : base(text)
     {
         _base = config ?? throw new ArgumentNullException(nameof(config));
+        Owners = 1 << Kunio.Client.Input.LocalHumans.SettingsPad(config);
         Rain = config.Rain;
         Wind = config.Wind;
         Surface = (int)config.Surface;
@@ -43,6 +44,8 @@ public sealed class WeatherScreen : UiScreen
     protected override void Build()
     {
         Strings t = Text;
+        if (_base.Mode == MatchMode.Minibattle)
+            Elements.Add(new UiLabel(t.Format("menu.left_team", _base.HostTeam + 1), UiColors.Tab) { Y = 4 });
         string title = "♥ " + t["weather.title"] + " ♥";
         Elements.Add(new UiLabel(title) { Y = 16, X = MatchSettingsScreen.TileCentre(title) });
         string off = t["weather.off"], light = t["weather.light"], medium = t["weather.medium"], strong = t["weather.strong"];

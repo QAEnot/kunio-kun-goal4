@@ -33,8 +33,8 @@ namespace Kunio.Game.Core.Flow
         private readonly byte[] _captains = new byte[2];
 
         // A step-local overlay. Never serialized as a human assignment.
-        internal int PrimeMask { get; set; }
-        public bool IsPrimePad(int human) => (PrimeMask & (1 << human)) != 0;
+        internal int BotMask { get; set; }
+        public bool IsBotPad(int human) => (BotMask & (1 << human)) != 0;
 
         public HumanControl() => Clear();
 

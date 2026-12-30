@@ -48,7 +48,7 @@ public sealed class InformationScreen : UiScreen
         };
         int left = c.HostTeam, right = left ^ 1;
         string Humans(int team) => c.Humans(team) > 0 ? c.Humans(team).ToString() : t["menu.cpu"];
-        string bots = MatchSettingsScreen.BotNames(t)[(int)c.BotSpeed];
+        string bots = BotLevelMenu.Name(t, c.BotSpeed);
         return new[]
         {
             (t["info.mode"], mode),

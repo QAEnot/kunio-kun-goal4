@@ -1,6 +1,8 @@
+using Kunio.Game.Core;
 using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
+using Kunio.Game.Core.Flow;
 using Kunio.Game.Net.Authentication;
 using Kunio.Game.Net.Lobbies;
 using Kunio.Game.Net.Messages;
@@ -113,6 +115,7 @@ namespace Kunio.Game.Net.Server
             _random = options.Random ?? (b => RandomNumberGenerator.Fill(b));
             if (transport is LiteNetTransport direct) direct.Invitations = new InviteBook(options.Clock);
             _handshake = new ServerHandshake(transport, options.Key, options.GameVersion, options.RoomId, options.Clock, options.Limiter, _random);
+            _reports = new MatchReports(options, Send, BroadcastReport, message => Log?.Invoke(message));
             _handshake.Authenticated += OnAuthenticated;
             _handshake.Reserved = _sessions.Reserved;
             _handshake.MaxPlayers = options.MaxPlayers;
@@ -120,11 +123,12 @@ namespace Kunio.Game.Net.Server
             _handshake.Failed += (peer, why) => Log?.Invoke($"peer {peer}: handshake failed: {why}");
             Lobby = new Lobby(options.GameplayHash, options.RoomName, options.Config, Seed)
             {
-                CareerClock = options.Clock,
+                Clock = options.Clock,
                 ExchangeAtBreak = ExchangeAtBreak,
                 Career = options.CareerRom == null ? null : new CoopCareer(options.CareerRom, options.CareerPath),
                 KitTable = options.KitTable, MaxPlayers = options.MaxPlayers, MaxSpectators = options.MaxSpectators,
             };
+            Lobby.CanPromote = CanPromote;
             _handshake.AssignRole = AssignRole;                                         // E30.c: players and spectators apart
             // E30.g: another protocol (≥ 8) or simulation version is welcomed floor-only, counted with the spectators.
             _handshake.FloorOnlyRoom = () => Lobby.SpectatorCount + _floor.Count < Lobby.MaxSpectators;
@@ -146,10 +150,8 @@ namespace Kunio.Game.Net.Server
 
         /// <summary>The running match, null outside phase Match.</summary>
         public INetMatch? Match { get; private set; }
-        private Core.IMatchObserver? _referee;
+        private readonly MatchReports _reports;
         private readonly string[] _careerNames = new string[Humans];
-        private Core.Flow.Series? _recordedSeries;
-        private Guid _seriesId;
 
         /// <summary>The next step to confirm (the number of confirmed steps of the running match).</summary>
         public int NextStep => _clock?.Step ?? 0;
@@ -224,6 +226,7 @@ namespace Kunio.Game.Net.Server
             _handshake.Tick();
             long now = _options.Clock();
             Lobby.ExpireOffer(now);
+            Lobby.ExpireReturn(now);
             for (int i = _closing.Count - 1; i >= 0; i--)
             {
                 if (now < _closing[i].Value) continue;
@@ -342,7 +345,7 @@ namespace Kunio.Game.Net.Server
         {
             if (Closed) return;
             Log?.Invoke("server shutting down");
-            if (Match != null) { EndObservation(); Match = null; _breakSince = -1; _goneSince = -1; Lobby.AbandonMatch(); }
+            if (Match != null) { _reports.End(); Match = null; _breakSince = -1; _goneSince = -1; Lobby.AbandonMatch(); }
             Close();
         }
 
@@ -358,7 +361,7 @@ namespace Kunio.Game.Net.Server
 
         public void Dispose()
         {
-            EndObservation();
+            _reports.End();
             _transport.Connected -= _handshake.OnConnected;
             _transport.Received -= OnReceived;
             _transport.Disconnected -= OnDisconnected;
@@ -385,6 +388,7 @@ namespace Kunio.Game.Net.Server
             }
 
             _playerOfPeer[p.Peer] = p.PlayerId;
+            if (p.AcceptsReports) _reports.Joined(p.Peer, Lobby.Series.Games);
             _pings[p.PlayerId - 1] = default;
             _peerOfPlayer[p.PlayerId] = p.Peer;
             _sessions.Add(p);
@@ -512,11 +516,48 @@ namespace Kunio.Game.Net.Server
 
         // E30.c (docs/UPDATES.md §5): the wished role, else the other one, else full (Reject(Full)). Players count the kept slots of
         // dropped players (they come back as players).
+        private bool HasPlayerCapacity()
+        {
+            int occupied = Lobby.PlayerCount;
+            foreach (PlayerSession session in _sessions.All) if (session.Dropped) occupied++;
+            return occupied < Lobby.MaxPlayers;
+        }
+
+        private bool CanPromote(int guest) =>
+            _peerOfPlayer.TryGetValue(guest, out int peer) &&
+            _handshake.Peers.TryGetValue(peer, out var participant) && !participant.WatchOnly && HasPlayerCapacity();
+
+        // Do this on the very step that carries the command. During a held break
+        // this is the first step to resume, before the queued EndBreak.
+        private void AdmitSpectator(INetMatch match, List<Command> applied)
+        {
+            if (!match.Changeable || !(Lobby.State.Invitation is { Accepted: true } seat)) return;
+            int side = seat.Team ^ Lobby.Config.HostTeam;
+            int obj = side + 2 * seat.Position;
+            int number = TeamLineup.HumanNumber(seat.Team, Lobby.Config.Humans(seat.Team));
+            Command command = MatchCommands.SetController(side, seat.Position, number);
+            foreach (Command other in _pending)
+                if (other.Id == CommandId.SwapPositions || other.Id == CommandId.SetController) return;
+            if (!_watching.Contains(seat.Guest) || !CanPromote(seat.Guest) || match.HumanAt(obj) > 0 || Array.IndexOf(_taken, obj) >= 0 ||
+                Lobby.HolderOf(number) != 0 || match.Check(command).Length != 0)
+            {
+                Lobby.FinishInvitation(false);
+                return;
+            }
+
+            match.Apply(command);
+            applied.Add(command);
+            Lobby.FinishInvitation(true);
+            _reports.SetName(number, Lobby.NameOf(seat.Guest));
+            _health[number - 1] = new PlayerHealth(_options.Clock());
+            _taken[number - 1] = -1;
+            _playersChanged = true;
+            Log?.Invoke($"player {seat.Guest} accepted a position, human {number} on object {obj}");
+        }
+
         private HelloRole? AssignRole(HelloRole wish)
         {
-            int kept = 0;
-            foreach (PlayerSession s in _sessions.All) if (s.Dropped) kept++;
-            bool players = Lobby.PlayerCount + kept < Lobby.MaxPlayers, spectators = Lobby.SpectatorCount + _floor.Count < Lobby.MaxSpectators;
+            bool players = HasPlayerCapacity(), spectators = Lobby.SpectatorCount + _floor.Count < Lobby.MaxSpectators;
             if (wish == HelloRole.Watch) return spectators ? HelloRole.Watch : players ? HelloRole.Play : (HelloRole?)null;
             return players ? HelloRole.Play : spectators ? HelloRole.Watch : (HelloRole?)null;
         }
@@ -561,6 +602,7 @@ namespace Kunio.Game.Net.Server
             int number = Lobby.HumanNumberOf(player);
             bool keep = !quit && number != 0 && (Lobby.Phase == LobbyPhase.Match || Lobby.Phase == LobbyPhase.Result);
             _sessions.Drop(player, keep ? number : 0, _options.Clock());
+            _reports.Left(peer);
             _playerOfPeer.Remove(peer);
             _peerOfPlayer.Remove(player);
             _joinedAt.Remove(player);
@@ -674,12 +716,7 @@ namespace Kunio.Game.Net.Server
                 case AdminActionKind.AbortMatch:
                     why = Match == null ? "no match" : "";
                     if (why.Length > 0) break;
-                    EndObservation();
-                    Match = null;                                                       // as "everybody gone" (E5.q), the room stays open
-                    _breakSince = -1;
-                    _goneSince = -1;
-                    _endBreakNow = false;
-                    _pending.Clear();
+                    DiscardMatch();
                     Lobby.AbandonMatch();
                     break;
 
@@ -789,6 +826,7 @@ namespace Kunio.Game.Net.Server
         {
             _sessions.Forget(player);
             if (!_peerOfPlayer.TryGetValue(player, out int peer)) return;
+            _reports.Left(peer);
             _playerOfPeer.Remove(peer);
             _peerOfPlayer.Remove(player);
             _playersChanged = true;
@@ -878,7 +916,18 @@ namespace Kunio.Game.Net.Server
                     OnLobbyRequest(player, request, out refused);
                     break;
                 case MenuEdit edit:
-                    Lobby.Edit(player, edit, out refused);
+                    if (Lobby.Edit(player, edit, out refused) && edit.Kind == MenuEditKind.ReturnToTeams)
+                    {
+                        bool stopped = Match != null && Lobby.Phase != LobbyPhase.Match;
+                        if (stopped) DiscardMatch();
+                        if (Lobby.State.EndedEarly) _reports.DeliverMissed(Lobby.Series);
+                        if (stopped && Lobby.Phase == LobbyPhase.Tactics)
+                        {
+                            // A reliable phase boundary disposes old sessions before the fresh Start.
+                            Flush();
+                            refused = StartWith(() => Lobby.ForceStart(out string why) ? "" : why, Lobby.Opening);
+                        }
+                    }
                     break;
                 case CommandRequest command:
                     refused = OnCommandRequest(player, command.Command);
@@ -931,7 +980,7 @@ namespace Kunio.Game.Net.Server
         }
 
         // Builds the match first (a config the engine cannot start leaves the lobby in Tactics), then lets the lobby enter Match.
-        private string StartWith(Func<string> enter)
+        private string StartWith(Func<string> enter, MatchOpening? rematch = null)
         {
             ushort seed = Seed16();
             INetMatch match;
@@ -949,7 +998,7 @@ namespace Kunio.Game.Net.Server
             if (match is ClassicNetMatch game && Lobby.Career is { Active: true } career)
                 game.ConfigureCareer(_options.CareerRom!, seed, career.Squad);
             string reason = enter();
-            if (reason.Length == 0) Begin(match, seed);
+            if (reason.Length == 0) Begin(match, seed, rematch);
             return reason;
         }
 
@@ -1052,11 +1101,12 @@ namespace Kunio.Game.Net.Server
                 for (int i = 0; i < InputWindow; i++) _inputStep[h, i] = _predicted[h, i] = -1;
         }
 
-        private void Begin(INetMatch match, ushort seed)
+        private void Begin(INetMatch match, ushort seed, MatchOpening? rematch)
         {
             long t0 = _options.Clock() + _options.StartDelayMs;
             PrepareMatch(match, t0, 0);
-            byte tune = Lobby.TakeMusic(n => (int)(Seed() % (uint)n));
+            byte tune = rematch?.Tune ?? Lobby.TakeMusic(n => (int)(Seed() % (uint)n));
+            Lobby.SaveOpeningMusic(tune);
             if (tune != 0) _pending.Enqueue(MatchCommands.Music(tune));                 // E25.s: before step 0, as offline's start state
             ulong hash = match.Hash();
             Flush();                                                                    // LobbyState (phase Match) before Start
@@ -1072,26 +1122,7 @@ namespace Kunio.Game.Net.Server
                     _careerNames[n - 1] = id == 0 ? "" : Lobby.NameOf(id);
                 }
             Broadcast(_start);
-            if (_options.Referee != null && match is ClassicNetMatch classic && Lobby.Config.Mode != Core.Flow.MatchMode.PenaltyTraining)
-            {
-                if (_recordedSeries != Lobby.Series)
-                {
-                    _recordedSeries = Lobby.Series;
-                    _seriesId = _start.Squad == null ? Guid.NewGuid() : Lobby.Career!.Book.Id;
-                }
-                var names = new string[Humans + 1];
-                for (int n = 1; n <= Humans; n++)
-                {
-                    int id = Lobby.HolderOf(n);
-                    names[n] = Lobby.HasPlayer(id) ? Lobby.NameOf(id) : "";
-                }
-                try
-                {
-                    _referee = _options.Referee(_start, names, _seriesId);
-                    classic.Match.Facts = new List<Core.MatchFact>();
-                }
-                catch (Exception e) { Log?.Invoke($"referee unavailable: {e.Message}"); }
-            }
+            _reports.Begin(match, _start, Lobby);
             _watching.Clear();                                                          // E30.c: everybody here has this Start
             foreach (int id in Lobby.PlayerIds) _watching.Add(id);
             MatchStarted?.Invoke(seed, hash);
@@ -1345,7 +1376,7 @@ namespace Kunio.Game.Net.Server
 
             if (now - _goneSince < PlayerSessions.KeptMs) return true;
             Log?.Invoke($"no human came back in 5 minutes: the match ends without a result after {_history.Count} steps; the room closes");
-            EndObservation();
+            _reports.End();
             Match = null;
             _breakSince = -1;
             _goneSince = -1;
@@ -1405,7 +1436,18 @@ namespace Kunio.Game.Net.Server
                     if (_taken[n - 1] >= 0) continue;
                     int obj = match.PositionOf(n);
                     if (obj < 0) continue;                                              // a classic line-up: neutral input only
-                    if (Schedule(MatchCommands.SetController(obj & 1, obj >> 1, 0), out string why)) _taken[n - 1] = obj;
+                    if (Schedule(MatchCommands.SetController(obj & 1, obj >> 1, 0), out string why))
+                    {
+                        _taken[n - 1] = obj;
+                        // PauseFlow stores a pad slot. Once its owner hands off, that slot
+                        // can become empty. Release the lock, leaving the game paused.
+                        if (state == HealthState.Away && match is ClassicNetMatch net && net.Match.Humans is HumanControl humans)
+                        {
+                            int slot = PauseFlow.Owner(net.Match.Pause);
+                            if (slot >= 0 && HumanWindow.Resident(net.Match.Ram, humans, slot) == n)
+                                Schedule(MatchCommands.ReleasePause(), out _);
+                        }
+                    }
                     else Log?.Invoke($"human {n}: no take-over: {why}");
                     continue;
                 }
@@ -1442,6 +1484,7 @@ namespace Kunio.Game.Net.Server
             }
 
             var applied = new List<Command>();
+            AdmitSpectator(match, applied);
             while (_pending.Count > 0 && applied.Count < ConfirmedStep.MaxCommands)
             {
                 Command command = _pending.Dequeue();
@@ -1462,19 +1505,11 @@ namespace Kunio.Game.Net.Server
             {
                 int kicker = game.KickoffHuman();
                 if (kicker != 0 && HealthOf(kicker) == HealthState.Disconnected) inputs[kicker - 1] = 0x80;
-                game.FillPrimeInputs(inputs);
+                game.FillBotInputs(inputs);
             }
 
             match.Step(inputs);
-            if (_referee != null && match is ClassicNetMatch classic)
-            {
-                try { _referee.Record(classic.Match.Ram, classic.Match.Humans, classic.Match.Facts!); }
-                catch (Exception e)
-                {
-                    Log?.Invoke($"referee stopped: {e.Message}");
-                    EndObservation();
-                }
-            }
+            _reports.Record();
             _history.Add(new ConfirmedStep(inputs, applied));
             if ((k + 1) % HashInterval == 0)
             {
@@ -1558,24 +1593,20 @@ namespace Kunio.Game.Net.Server
             return "";
         }
 
-        private void EndObservation(bool finished = false)
+        private void BroadcastReport(ReportChunk chunk)
         {
-            if (_referee == null) return;
-            var observer = _referee;
-            _referee = null;
-            if (Match is ClassicNetMatch classic) classic.Match.Facts = null;
-            try
-            {
-                observer.End(finished);
-                if (!finished || !(observer is Core.IMatchResultSource source)) return;
-                foreach (var chunk in ReportChunk.Split(source.ExportResult()))
-                {
-                    foreach (int peer in _playerOfPeer.Keys)
-                        if (_handshake.Peers.TryGetValue(peer, out var p) && p.AcceptsReports && !p.FloorOnly)
-                            Send(peer, chunk);
-                }
-            }
-            catch (Exception e) { Log?.Invoke($"referee export failed: {e.Message}"); }
+            foreach (int peer in _playerOfPeer.Keys)
+                if (_handshake.Peers.TryGetValue(peer, out var p) && p.AcceptsReports && !p.FloorOnly)
+                    Send(peer, chunk);
+        }
+
+        private void DiscardMatch()
+        {
+            _reports.End();
+            Match = null;
+            _breakSince = _goneSince = -1;
+            _endBreakNow = false;
+            _pending.Clear();
         }
 
         private void Finish(INetMatch match)
@@ -1590,16 +1621,16 @@ namespace Kunio.Game.Net.Server
                 {
                     int number = 1 + 2 * i;
                     int id = Lobby.HolderOf(number);
-                    var stats = (_referee as Core.IMatchPlayerTotals)?.Totals(number) ?? default;
+                    var stats = _reports.Totals(number);
                     participants[i] = new Appearance(_careerNames[number - 1] ?? (id == 0 ? "" : Lobby.NameOf(id)),
                         stats.Goals, stats.Shots, stats.Assists);
                 }
                 if (match is ClassicNetMatch game) conditions = game.Match.Ram.ToArray();
             }
             _finalClock = match.Clock;                                                  // E30.j: the result's score for RoomInfo
-            EndObservation(finished: true);
+            _reports.End(finished: true);
             Match = null;
-            Lobby.FinishMatch(winner, _finalClock, match is ClassicNetMatch classic ? classic.Match.Ram[0x300] : (byte)0, participants, conditions);
+            Lobby.FinishMatch(winner, _finalClock, match is ClassicNetMatch classic ? new ClassicMatchState(classic.Match.Ram).Frame : (byte)0, participants, conditions);
             if (Lobby.State.Career?.SaveFailed == true) Log?.Invoke("career checkpoint unavailable, progress held in memory");
             Log?.Invoke($"match over after {_history.Count} steps, winner {winner}");
         }

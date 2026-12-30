@@ -36,8 +36,8 @@ namespace Kunio.Game.Core.Flow
         /// the passer standing on the ball (bits 12-15, object + 1), `$0785`, then the follow-up buffer of pads 0..3
         /// (<see cref="Pending"/>, E32.g).</summary>
         public const int Size = 3 + Pads;
-        private const int Objects = 12;
-        private const int Pads = 4;
+        private const int Objects = ClassicFieldState.PlayerCount;
+        private const int Pads = ClassicPadPoll.PadCount;
 
         /// <summary>E32.g: the A/B partner window of the human pads in frames (the ROM's 07:FBA9 is 2): A and B up to 4 frames apart are
         /// A+B. A lone A or B held down reaches the router 4 frames after the press instead of 2 (a shorter tap on its release).</summary>
@@ -118,26 +118,28 @@ namespace Kunio.Game.Core.Flow
         /// </summary>
         internal void FollowUp(Span<byte> ram, int pad, int obj)
         {
-            int edge = ram[0x570 + pad];
-            bool lift = (ram[0x459 + 12] & 0x7F) == 0x0A && ram[0x4D6] == obj;
+            var field = new ClassicFieldState(ram);
+            var ball = field.Ball;
+            ref byte edge = ref new ClassicPadWindow(ram).ActionEdges[pad];
+            bool lift = (ball.Movement & 0x7F) == 0x0A && field.LastOwner == obj;
             if (!lift)
             {
                 _pending[pad] = 0;
                 return;
             }
 
-            bool reach = ram[0x43A] >= 0x80 && ram[0x3A5] == 0 && ram[0x392] <= ReachHeight;
+            bool reach = ball.Descending && ball.HeightHigh == 0 && ball.HeightLow <= ReachHeight;
             if ((edge & 0x80) == 0 && (edge & 0x60) != 0 && !reach)
             {
                 _pending[pad] = (byte)(edge & 0x60 | Waiting);
-                ram[0x570 + pad] = (byte)(edge & ~0x60);
+                edge = (byte)(edge & ~0x60);
                 return;
             }
 
             int pending = _pending[pad];
             if (pending == 0) return;
             if (!reach) return;
-            ram[0x570 + pad] = (byte)(edge | pending & 0x60);
+            edge = (byte)(edge | pending & 0x60);
             _pending[pad] = 0;
         }
 
@@ -145,8 +147,11 @@ namespace Kunio.Game.Core.Flow
         // simultaneous A+B edges, held B and elbow strikes do not qualify.
         internal static bool KneeFollowUp(ReadOnlySpan<byte> ram, int pad, int obj)
         {
-            if (ram[0x5C] != 0 || (ram[0x57] & 0x20) != 0 || (ram[0x08 + pad] & 0xC0) != 0x40) return false;
-            return ram[0x459 + obj] == 0xA3 && (ram[0x4F1 + obj] & 0x40) != 0;
+            var cpu = ClassicImage.From(ram);
+            var field = new ClassicFieldState(ram);
+            if (cpu.MatchFlags != 0 || field.Shootout ||
+                (ClassicPadWindow.Pressed(ram, pad) & 0xC0) != 0x40) return false;
+            return field.Player(obj).Movement == 0xA3 && (cpu.Slot(obj).Skill & 0x40) != 0;
         }
 
         // E32.l: the animation requests the pass or shot only if the player still owns the
@@ -154,11 +159,15 @@ namespace Kunio.Game.Core.Flow
         // during the swing or while the router is still waiting for a possible A+B.
         internal static bool FinishingJuggle(ReadOnlySpan<byte> ram, int owner)
         {
-            if (ram[0x5C] != 0 || ram[0x650 + owner] >= 0x80 || (ram[0x52A + (owner & 1)] & 0x80) == 0) return false;
-            int move = ram[0x459 + owner] & 0x7F;
+            var cpu = ClassicImage.From(ram);
+            if (cpu.MatchFlags != 0 || ClassicPadWindow.IsCpuAtOwnerOffset(ram, (byte)owner) ||
+                (cpu.Team((owner & 1)).SideFlags & 0x80) == 0) return false;
+            // Contact may already have changed LastOwner since the caller captured it.
+            var player = new ClassicFieldState(ram).OwnerSlot((byte)owner);
+            int move = player.Movement & 0x7F;
             if (move == 9 || move == 0x0A) return true;
             if (move != 1 && move != 0x20 && move != 0x21 && move != 0x0F && move != 0x1D) return false;
-            int queued = ram[0x479 + owner]; // A turn can queue the action for one step.
+            int queued = player.QueuedAction; // A turn can queue the action for one step.
             if (queued == 9 || queued == 0x0A) return true;
             // HumanWindow restores the resident pad after routing. For 12-player games
             // read the owner's $0574 / $0578 gesture bytes from their own record.
@@ -169,10 +178,9 @@ namespace Kunio.Game.Core.Flow
                 var record = humans.Record(human);
                 return (record[4] & 0x60) != 0 && record[5] < PairWindow;
             }
-            for (int pad = 0; pad < Pads; pad++)
-                if (ram[0x568 + pad] == owner)
-                    return (ram[0x574 + pad] & 0x60) != 0 && ram[0x578 + pad] < PairWindow;
-            return false;
+            int pad = ClassicPadWindow.FirstSlot(ram, (byte)owner);
+            return pad >= 0 && (ClassicPadWindow.PendingButton(ram, pad) & 0x60) != 0 &&
+                ClassicPadWindow.PendingFrames(ram, pad) < PairWindow;
         }
 
         /// <summary>E32.j: landing on a ground ball from above (ClassicBallContact.FieldPlayer) gives ball $12, then $11.
@@ -180,18 +188,22 @@ namespace Kunio.Game.Core.Flow
         /// Exclude a jump away from the ball, which briefly retains the same possession bits.</summary>
         internal static bool StandingOnBall(ReadOnlySpan<byte> ram, int obj)
         {
-            if (obj >= Objects || ram[0x5C] != 0 || ram[0x4D6] != obj || (ram[0x52A + (obj & 1)] & 0x80) == 0) return false;
-            int state = ram[0x486 + obj];
-            int ball = ram[0x465] & 0x7F;
+            var cpu = ClassicImage.From(ram);
+            var field = new ClassicFieldState(ram);
+            if (obj >= Objects || cpu.MatchFlags != 0 || field.LastOwner != obj || (cpu.Team((obj & 1)).SideFlags & 0x80) == 0) return false;
+            var player = field.Player(obj);
+            int state = player.StateFlags;
+            int ball = field.Ball.Movement & 0x7F;
             return (state & 0x50) == 0x50 && (ball == 0x11 || ball == 0x12)
-                && (state < 0x80 || (ram[0x459 + obj] & 0x7F) == 2);
+                && (state < 0x80 || (player.Movement & 0x7F) == 2);
         }
 
         /// <summary>The existing $37/$38/$39 handlers launch a short hop themselves. Jumping first would
         /// release the ball (Ball8E21) or trigger High Jump. Leave A+B to the ordinary rules.</summary>
         internal int? OnTheBall(ReadOnlySpan<byte> ram, int obj)
         {
-            int edge = ram[0x20] & 0xE0;
+            var cpu = ClassicImage.From(ram);
+            int edge = cpu.Scratch[0x20] & 0xE0;
             if (edge == 0x40)
             {
                 _standPass = obj + 1;
@@ -199,7 +211,8 @@ namespace Kunio.Game.Core.Flow
             }
             if (edge != 0x20) return null;
             // A short tap is dispatched on release. The previous angle remembers a direction released with B.
-            bool aimed = (ram[0x1D] & 0x0F) != 0 || ((ram[0x1D] & 0x40) == 0 && ram[0x4B0 + obj] != 0xFF);
+            bool aimed = (cpu.Scratch[0x1D] & 0x0F) != 0 ||
+                ((cpu.Scratch[0x1D] & 0x40) == 0 && new ClassicFieldState(ram).Player(obj).NewAngle != 0xFF);
             return aimed ? 0x38 : 0x37;
         }
 
@@ -211,8 +224,10 @@ namespace Kunio.Game.Core.Flow
             if (Spinner != 0) Spinner--;
             if (_standPass == 0) return;
             int obj = _standPass - 1;
-            if (ram[0x4D6] != obj || (ram[0x486 + obj] & 0x40) == 0 ||
-                (ram[0x479 + obj] != 0x39 && (ram[0x459 + obj] & 0x7F) != 0x39))
+            var field = new ClassicFieldState(ram);
+            var player = field.Player(obj);
+            if (field.LastOwner != obj || (player.StateFlags & 0x40) == 0 ||
+                (player.QueuedAction != 0x39 && (player.Movement & 0x7F) != 0x39))
                 _standPass = 0;
         }
 
@@ -222,25 +237,27 @@ namespace Kunio.Game.Core.Flow
         /// </summary>
         internal void Gate(Span<byte> ram, int x)
         {
-            int action = ram[0x479 + x];
+            int action = new ClassicFieldState(ram).Player(x).QueuedAction;
             if (!(action >= 0x32 && action < 0x36 || action == 0x42 || action == 0x3B)) return;
             SetVolley(x, Pass(ram, x));
         }
 
         private static bool Pass(Span<byte> ram, int x)
         {
-            int wind = ram[0x5FC];
+            var cpu = ClassicImage.From(ram);
+            var player = new ClassicFieldState(ram).Player(x);
+            int wind = cpu.WindLevel;
             if (wind == 0)
             {
-                if (ram[0x52C + (x & 1)] != 0 || ram[0x532 + x] != 2) return false;   // $BDA5: Sadzhi, hard-coded
+                if (cpu.Team((x & 1)).Identity != 0 || cpu.Roster(x) != 2) return false;   // $BDA5: Sadzhi, hard-coded
             }
-            else if (wind == 1 && (ram[0x486 + x] & 0x08) == 0) return false;           // $BD62: a runner
-            int pad = ram[0x1D] & 0x0F;                                                   // $BD6B
+            else if (wind == 1 && (player.StateFlags & 0x08) == 0) return false;           // $BD62: a runner
+            int pad = cpu.Scratch[0x1D] & 0x0F;                                                   // $BD6B
             if (pad == 0 || pad >= 3) return false;
             if ((Direction(ram, x) & 1) != 0) return false;                               // $BD77
-            if (ram[0x486 + x] < 0x80) return false;                                      // $BD7E: in the air
-            int action = ram[0x479 + x];
-            ram[0x479 + x] = action == 0x42 || action == 0x35 ? (byte)0x34 : (byte)0x32; // $BD83 ($3B: BEQ to $32)
+            if (player.StateFlags < 0x80) return false;                                      // $BD7E: in the air
+            int action = player.QueuedAction;
+            new ClassicFieldEditor(ram).SetQueuedAction(x, action == 0x42 || action == 0x35 ? (byte)0x34 : (byte)0x32); // $BD83
             return true;
         }
 
@@ -251,8 +268,9 @@ namespace Kunio.Game.Core.Flow
         /// <summary>3D:`$7400` after the landing rule $0B: the keeper's $41 needs left or right alone (none: $22, up/down: $28).</summary>
         internal static int LandingRule(ReadOnlySpan<byte> ram, int action)
         {
+            var cpu = ClassicImage.From(ram);
             if (action != 0x41) return action;
-            int pad = ram[0x1D] & 0x0F;
+            int pad = cpu.Scratch[0x1D] & 0x0F;
             return pad == 0 ? 0x22 : pad < 3 ? 0x41 : 0x28;
         }
 
@@ -277,19 +295,22 @@ namespace Kunio.Game.Core.Flow
         /// </summary>
         internal bool Contact(Span<byte> ram)
         {
+            var cpu = ClassicImage.From(ram);
             for (int i = 1; i >= 0; i--)
             {
-                int y = ram[0x43 + i];
+                int y = cpu.Scratch[0x43 + i];
                 if (y != 0x0A && y != 0x0B) continue;
-                if ((ram[0x459 + y] & 0x7F) != 0x5C) return true;
+                var field = new ClassicFieldState(ram);
+                var keeper = field.Player(y);
+                if ((keeper.Movement & 0x7F) != 0x5C) return true;
                 if (Spinner != 0) return false;
-                int side = (ram[0x57] & 0x20) != 0 ? 1 : y & 1;
-                if (ram[0x4A3 + y] != (side == 0 ? 0x80 : 0x00)) return true;
+                int side = field.Shootout ? 1 : y & 1;
+                if (keeper.Facing != (side == 0 ? 0x80 : 0x00)) return true;
                 for (int zp = 0x30; zp >= 0x2E; zp -= 2)
                 {
-                    if (ram[zp] != 0xAB) continue;
-                    ram[zp] = SpinnerHitbox & 0xFF;
-                    ram[zp + 1] = SpinnerHitbox >> 8;
+                    if (cpu.Scratch[zp] != 0xAB) continue;
+                    cpu.Scratch[zp] = SpinnerHitbox & 0xFF;
+                    cpu.Scratch[zp + 1] = SpinnerHitbox >> 8;
                     break;
                 }
                 return true;
@@ -300,8 +321,9 @@ namespace Kunio.Game.Core.Flow
         /// <summary>3D:`$6710` with A = X: X EOR `$1D`, bit 0 flipped for an odd object while `$57` bit 5.</summary>
         internal static int Direction(ReadOnlySpan<byte> ram, int x)
         {
-            int a = x ^ ram[0x1D];
-            if ((ram[0x57] & 0x20) != 0 && (x & 1) != 0) a ^= 1;
+            var cpu = ClassicImage.From(ram);
+            int a = x ^ cpu.Scratch[0x1D];
+            if (new ClassicFieldState(ram).Shootout && (x & 1) != 0) a ^= 1;
             return a;
         }
 
@@ -311,11 +333,13 @@ namespace Kunio.Game.Core.Flow
         /// </summary>
         internal int Check(Span<byte> ram, int x, int c, int bit, ClassicPrgRom rom)
         {
-            int state = ram[0x486 + x];
+            var cpu = ClassicImage.From(ram);
+            var field = new ClassicFieldState(ram);
+            int state = field.Player(x).StateFlags;
             switch (bit)
             {
                 case 0: return c == 0x24 ? 0x2F : -1;
-                case 1: return c == 0x19 && ram[0x650 + x] >= 0x80 ? 0x58 : -1; // E32.m: AI tackle order
+                case 1: return c == 0x19 && ClassicPadWindow.IsCpu(ram, x) ? 0x58 : -1; // E32.m: AI tackle order
                 case 2:                                                                   // $A09B
                     if (!Volley(x)) return -1;
                     SetVolley(x, false);                                                  // $A0E5
@@ -330,7 +354,7 @@ namespace Kunio.Game.Core.Flow
                 case 5: return c == 0x30 && (state & 0x40) != 0 ? 0x57 : -1;
                 case 6:                                                                   // $A109
                     if (c != 0x30 && c != 0x52) return -1;
-                    if (((x ^ ram[0x4D6]) & 1) == 0 || (ram[0x5C] & 0x40) != 0) return -1;
+                    if (((x ^ field.LastOwner) & 1) == 0 || (cpu.MatchFlags & 0x40) != 0) return -1;
                     ClassicVerticalMotion.Launch(ram, x, 1, rom);                         // JSR $9B60 with A = 1
                     return 0x5B;
             }

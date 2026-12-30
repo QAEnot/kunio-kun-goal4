@@ -19,16 +19,16 @@ namespace Kunio.Game.Core
     /// </summary>
     public static class ClassicSpritePalette
     {
-        private const int Buffer = 0x6DC;
 
         /// <summary>07:D5EF. Returns the X register at RTS.</summary>
         public static int SelectForBall(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
-            if ((ram[0x466] & 0x7F) == 0x01) return x;
+            if ((cpu.WeatherEffect & 0x7F) == 0x01) return x;
             int y = 0;
-            int wet = ram[0x50D];
+            int wet = cpu.WetTimer;
             if ((wet & 0x80) == 0)
             {
                 y++;
@@ -36,10 +36,10 @@ namespace Kunio.Game.Core
             }
 
             byte palette = Fixed(rom, 0xD617 + y);
-            if (palette == ram[0x5AE]) return x;
-            ram[0x5AE] = palette;
+            if (palette == cpu.SpritePalette(0)) return x;
+            cpu.SpritePalette(0) = palette;
             x = BuildBuffer(ram, rom);
-            ram[0x6D9] = 0x3F;
+            cpu.PaletteAddressHigh = 0x3F;
             return x;
         }
 
@@ -50,66 +50,68 @@ namespace Kunio.Game.Core
         /// </summary>
         public static int BuildBuffer(Span<byte> ram, ClassicPrgRom rom, int sourceBank = 6)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             int x = 0;
-            ram[0x6DA] = 0;
-            ram[0x6DB] = 0x10;
-            ram[0x1C] = 0;
+            cpu.PaletteAddressLow = 0;
+            cpu.PaletteCount = 0x10;
+            cpu.Scratch[0x1C] = 0;
             do
             {
                 // D0E3
-                int y = (ram[0x5AC + ((x >> 3) & 1)] << 1) & 0xFF;
-                ram[0x2C] = Fixed(rom, 0xD2FB + y);
-                ram[0x2D] = Fixed(rom, 0xD2FC + y);
+                int y = (cpu.BackgroundPalette(((x >> 3) & 1)) << 1) & 0xFF;
+                cpu.Scratch[0x2C] = Fixed(rom, 0xD2FB + y);
+                cpu.Scratch[0x2D] = Fixed(rom, 0xD2FC + y);
                 do
                 {
                     // D0F9
                     y = ((x >> 2) & 1) << 1;
-                    int table = ram[0x2C] | ram[0x2D] << 8;
-                    ram[0x30] = ClassicCpuSpace.Read(ram, rom, table + y, sourceBank);
-                    ram[0x31] = ClassicCpuSpace.Read(ram, rom, table + ((y + 1) & 0xFF), sourceBank);
+                    int table = cpu.Scratch[0x2C] | cpu.Scratch[0x2D] << 8;
+                    cpu.Scratch[0x30] = ClassicCpuSpace.Read(ram, rom, table + y, sourceBank);
+                    cpu.Scratch[0x31] = ClassicCpuSpace.Read(ram, rom, table + ((y + 1) & 0xFF), sourceBank);
                     x = Colours(ram, rom, x, sourceBank);
                 } while ((x & 0x07) != 0);
             } while ((x & 0x0F) != 0);
 
-            if ((ram[0x5B2] & 0x01) == 0)
+            if ((cpu.FadeFlags & 0x01) == 0)
             {
-                ram[0x6DB] = (byte)(ram[0x6DB] + 0x10);
+                cpu.PaletteCount = (byte)(cpu.PaletteCount + 0x10);
                 do
                 {
                     // D128
-                    int y = (ram[0x5AE + ((x >> 2) & 3)] << 1) & 0xFF;
-                    ram[0x30] = Fixed(rom, 0xD1B7 + y);
-                    ram[0x31] = Fixed(rom, 0xD1B8 + y);
+                    int y = (cpu.SpritePalette(((x >> 2) & 3)) << 1) & 0xFF;
+                    cpu.Scratch[0x30] = Fixed(rom, 0xD1B7 + y);
+                    cpu.Scratch[0x31] = Fixed(rom, 0xD1B8 + y);
                     x = Colours(ram, rom, x, sourceBank);
                 } while ((x & 0x0F) != 0);
             }
 
             // D149
-            if (ram[0x6DB] == 0) return x;
-            byte backdrop = ram[Buffer];
-            for (int y = 4; y < 0x20; y += 4) ram[Buffer + y] = backdrop;
+            if (cpu.PaletteCount == 0) return x;
+            byte backdrop = cpu.Palette(0);
+            for (int y = 4; y < 0x20; y += 4) cpu.Palette(y) = backdrop;
             return x;
         }
 
         // 07:D15F: four colours from ($30) into $06DC+X, brightness-adjusted.
         private static int Colours(Span<byte> ram, ClassicPrgRom rom, int x, int sourceBank)
         {
+            var cpu = ClassicImage.From(ram);
             int y = 0;
             do
             {
                 int a;
-                int brightness = ram[0x5B4];
+                int brightness = cpu.Brightness;
                 if (brightness == 0) a = 0x0F;
                 else
                 {
-                    a = ClassicCpuSpace.Read(ram, rom, (ram[0x30] | ram[0x31] << 8) + y, sourceBank);
-                    if (x >= ram[0x1C] && a >= brightness)
+                    a = ClassicCpuSpace.Read(ram, rom, (cpu.Scratch[0x30] | cpu.Scratch[0x31] << 8) + y, sourceBank);
+                    if (x >= cpu.Scratch[0x1C] && a >= brightness)
                         a = (((a & 0x0F) | brightness) - 0x10) & 0xFF;
                 }
 
-                ram[Buffer + x] = (byte)a;
+                cpu.Palette(x) = (byte)a;
                 y++;
                 x = (x + 1) & 0xFF;
             } while ((x & 0x03) != 0);

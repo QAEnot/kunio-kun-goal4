@@ -26,8 +26,8 @@ namespace Kunio.Game.Net.Simulation
             _padHumans = padHumans.ToArray();
         }
 
-        /// <summary>The match of a network start (NETPLAY.md §5 "Start"): <see cref="MatchStarter.Start"/>, the config's
-        /// <see cref="MatchRules"/> with held breaks when a team has humans (their captains set the half settings), under the config's
+        /// <summary>The match of a network start (NETPLAY.md §5 "Start"): <see cref="MatchStarter.StartPlayable"/>, the config's
+        /// <see cref="MatchRules"/> with held breaks for the next half settings, under the config's
         /// <see cref="MatchConfig.ViewRule"/> (E5.r).</summary>
         public static ClassicNetMatch Create(ClassicPrgRom rom, MatchConfig config, ushort seed) => Create(rom, config, seed, null);
 
@@ -37,36 +37,33 @@ namespace Kunio.Game.Net.Simulation
         {
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (config is null) throw new ArgumentNullException(nameof(config));
-            if (PrimePads.Enabled(config))
-            {
-                teams ??= MatchStarter.Records(config, rom);
-                config = PrimePads.Opening(config, teams);
-            }
-            MatchStart start = MatchStarter.Start(config, rom, seed, teams);
+            teams ??= MatchStarter.Records(config, rom);
+            config = BotPads.Opening(config, teams);
+            MatchStart start = MatchStarter.StartPlayable(config, rom, seed, teams);
             ClassicMatch match = start.Match(rom, MatchRules.ForNetplay(config));
             match.ViewRule = config.ViewRule;                                   // E5.r: the room's visibility rule, as offline (E11.g, E19.c)
             return new ClassicNetMatch(match, config, start.PadHumans);
         }
 
         private JapanSquad? _squad;
-        private PrimePads? _prime;
+        private BotPads? _botPads;
         public ClassicMatch Match { get; private set; }
 
         // Server only. Predictions and playback use Step with the transmitted pads.
-        internal void FillPrimeInputs(Span<byte> inputs)
+        internal void FillBotInputs(Span<byte> inputs)
         {
-            if (!PrimePads.Enabled(_config) || Match.Humans == null) return;
-            _prime ??= new PrimePads(_config, Match.Teams!, Match.Ram);
-            _prime.Play(Match.Rules!, Match.Ram, Match.Humans, inputs, Match.Pause != 0);
+            if (!(Match.Rules is { UsesBotPads: true } rules) || Match.Humans == null) return;
+            _botPads ??= new BotPads(_config, Match.Teams!, Match.Ram);
+            _botPads.Play(rules, Match.Ram, Match.Humans, inputs, Match.Pause != 0);
         }
 
-        internal MatchConfig BreakChoices(MatchConfig config) => _prime?.Break(config, Match.Ram) ?? config;
+        internal MatchConfig BreakChoices(MatchConfig config) => _botPads?.Break(config, Match.Ram) ?? config;
 
         public void ConfigureCareer(ClassicPrgRom rom, ushort seed, JapanSquad? squad)
         {
             if (squad == null) return;
             _squad = squad;
-            var start = MatchStarter.Start(_config, rom, seed, Match.Teams, squad);
+            var start = MatchStarter.StartPlayable(_config, rom, seed, Match.Teams, squad);
             Match = start.Match(rom, MatchRules.ForNetplay(_config, japanCareer: true));
             Match.ViewRule = _config.ViewRule;
         }
@@ -79,16 +76,16 @@ namespace Kunio.Game.Net.Simulation
         // 04:B850 forever. Match the CPU pass cadence (the step increments $0300 before polling).
         internal int KickoffHuman()
         {
-            ReadOnlySpan<byte> ram = Match.Ram;
-            if (Match.Humans != null || ram[0x58] != 0 || ram[0x59] != 1 || (ram[0x5C] & 1) == 0 ||
-                (ram[0x57] & 0x20) != 0 || (ram[0x492] & 0x40) == 0 || ram[0x4D6] > 1 ||
-                ((ram[0x300] + 1) & 0x1F) != 0) return 0;
+            var image = new ClassicMatchState(Match.Ram);
+            if (Match.Humans != null || image.Screen != 0 || image.Subscreen != 1 || (image.Flags & 1) == 0 ||
+                image.Shootout || !image.Held || image.LastOwner > 1 ||
+                ((image.Frame + 1) & 0x1F) != 0) return 0;
             for (int pad = 0; pad < _padHumans.Length; pad++)
-                if (ram[0x568 + pad] == ram[0x4D6]) return _padHumans[pad];
+                if (image.AssignedObject(pad) == image.LastOwner) return _padHumans[pad];
             return 0;
         }
 
-        public int Frames => Match.Ram[0x5E6] == 0 ? 1 : Match.Ram[0x5E6];
+        public int Frames => Math.Max(1, (int)new ClassicMatchState(Match.Ram).FramesPerStep);
 
         public bool Over => Match.Over;
 
@@ -98,9 +95,9 @@ namespace Kunio.Game.Net.Simulation
         {
             get
             {
-                int left = Match.Ram[0x52E], right = Match.Ram[0x52F];
-                if (left == right) return -1;
-                return left > right ? _config.HostTeam : _config.HostTeam ^ 1;
+                var board = new ClassicScoreboard(Match.Ram);
+                if (board.Tied) return -1;
+                return board.LeftBcd > board.RightBcd ? _config.HostTeam : _config.HostTeam ^ 1;
             }
         }
 
@@ -110,14 +107,12 @@ namespace Kunio.Game.Net.Simulation
         {
             get
             {
-                ReadOnlySpan<byte> ram = Match.Ram;
-                int left = Bcd(ram[0x52E]), right = Bcd(ram[0x52F]);
-                int seconds = ram[0x5C1] * 60 + ram[0x5C0] * 10 + ram[0x5BF];
-                return _config.HostTeam == 0 ? new MatchClock(ram[0x559] + 1, seconds, left, right) : new MatchClock(ram[0x559] + 1, seconds, right, left);
+                var board = new ClassicScoreboard(Match.Ram);
+                return new MatchClock(board.Half, board.Regulation.Seconds,
+                    board.Goals(_config.HostTeam), board.Goals(_config.HostTeam ^ 1));
             }
         }
 
-        private static int Bcd(byte b) => (b >> 4) * 10 + (b & 15);
 
         public bool HeldBreak => Match.HalfBreak && Match.Rules is { HoldsBreaks: true };
 
@@ -132,6 +127,31 @@ namespace Kunio.Game.Net.Simulation
 
         public int HumanAt(int obj) => Match.Humans == null ? -1 : Match.Humans.HumanOf(obj);
 
+        // A four-pad kickoff can gain its first extra controller during play.
+        // Preserve the actual controlled objects (including a Select switch).
+        private HumanControl LiveControllers()
+        {
+            var humans = new HumanControl();
+            var image = new ClassicMatchState(Match.Ram);
+            for (int pad = 0; pad < _padHumans.Length; pad++)
+            {
+                int human = _padHumans[pad];
+                if (human == 0) continue;
+                int team = (human - 1) & 1, side = team ^ _config.HostTeam;
+                int obj = image.AssignedObject(pad);
+                // Shootout assignments are temporary, and need not be distinct.
+                if (image.Shootout || obj >= 12 || (obj & 1) != side || humans.HumanOf(obj) != 0)
+                    obj = side + 2 * _config.Lineup(team).Controllers.IndexOf((byte)human);
+                // Classic has at most two humans on this side. If one already
+                // switched to this position, use the other opening position.
+                int driver = humans.HumanOf(obj);
+                if (driver != 0) obj = side + 2 * _config.Lineup(team).Controllers.IndexOf((byte)driver);
+                humans.SetObject(human, (byte)obj);
+                if (human == _config.Lineup(team).Captain) humans.SetCaptain(side, human);
+            }
+            return humans;
+        }
+
         public string Check(Command command)
         {
             string args = MatchCommands.CheckArgs(command);
@@ -144,7 +164,13 @@ namespace Kunio.Game.Net.Simulation
                 case CommandId.EndBreak:
                     return HeldBreak ? "" : "no held break";
                 case CommandId.SetController:
-                    if (Match.Humans == null) return "a classic line-up";
+                    if (Match.Humans == null)
+                    {
+                        int team = a[0] ^ _config.HostTeam;
+                        if (_config.Mode != MatchMode.Minibattle || a[2] != TeamLineup.HumanNumber(team, _config.Humans(team)) ||
+                            _config.Lineup(team).Controllers[a[1]] != 0 || LiveControllers().HumanOf(a[0] + 2 * a[1]) != 0)
+                            return "a classic line-up";
+                    }
                     if (a[2] != 0 && !Changeable) return "a human takes a position in a pause or a break";
                     if (a[2] != 0 && ((a[2] - 1) % 2 ^ _config.HostTeam) != a[0]) return "the human plays on the other side";
                     return "";
@@ -169,7 +195,7 @@ namespace Kunio.Game.Net.Simulation
                     Match.ReleasePause();
                     break;
                 case CommandId.EndBreak:
-                    _prime = null;
+                    _botPads = null;
                     byte[] args = a.ToArray();
                     Match.EndBreak(ram =>
                     {
@@ -185,6 +211,7 @@ namespace Kunio.Game.Net.Simulation
                     });
                     break;
                 case CommandId.SetController:
+                    Match.Humans ??= LiveControllers();
                     Match.SetController(a[0], a[1], a[2]);
                     break;
                 case CommandId.SwapPositions:
@@ -193,10 +220,9 @@ namespace Kunio.Game.Net.Simulation
                         Match.Humans.SetCaptain(0, captain);
                     break;
                 case CommandId.Music:
-                    // E25.s: $055A as offline's locker room writes it (LockerRoomView: the start state, or EndBreak's edit); the snapshot
-                    // starts with the 2 KiB RAM, so the tune goes in through it (Game.Core has no single-byte edit).
+                    // Keep the command on the same snapshot path as the offline locker room.
                     byte[] state = Match.SaveState();
-                    state[0x55A] = a[0];
+                    new ClassicMatchEditor(state).SetFieldTune(a[0]);
                     Match.LoadState(state);
                     break;
             }

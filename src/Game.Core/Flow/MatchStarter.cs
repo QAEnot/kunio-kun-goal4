@@ -66,10 +66,18 @@ namespace Kunio.Game.Core.Flow
         public static MatchStart Start(MatchConfig config, ClassicPrgRom rom, ushort seed) => Start(config, rom, seed, Records(config, rom));
 
         /// <summary>E7.i: <paramref name="teams"/> null: the setup reads the original's tables (tests compare both ways).</summary>
-        public static MatchStart Start(MatchConfig config, ClassicPrgRom rom, ushort seed, TeamRecord[]? teams, JapanSquad? squad = null)
+        public static MatchStart Start(MatchConfig config, ClassicPrgRom rom, ushort seed, TeamRecord[]? teams, JapanSquad? squad = null) =>
+            Build(config, rom, seed, teams, squad, botPads: false);
+
+        /// <summary>Interactive setup. The original Start entry point remains available for CPU traces.</summary>
+        public static MatchStart StartPlayable(MatchConfig config, ClassicPrgRom rom, ushort seed, TeamRecord[]? teams = null, JapanSquad? squad = null) =>
+            Build(config, rom, seed, teams, squad, botPads: true);
+
+        private static MatchStart Build(MatchConfig config, ClassicPrgRom rom, ushort seed, TeamRecord[]? teams, JapanSquad? squad, bool botPads)
         {
             using var scope = ClassicStepState.Enter(new ClassicStepState { Teams = teams });   // E7.i: the setup reads the records
-            byte[] ram = Prepare(config, rom, seed, out byte[] pads, out HumanControl? humans);
+            byte[] ram = Prepare(config, rom, seed, botPads, out byte[] pads, out HumanControl? humans);
+            var cpu = ClassicImage.From(ram);
             if (squad != null)
             {
                 if (config.HostTeam != 0 || config.Team(0) != Teams.Japan1 || config.Humans(1) != 0)
@@ -77,14 +85,13 @@ namespace Kunio.Game.Core.Flow
                 squad.Apply(ram, config.Lineup(0).Characters);
             }
             ClassicStartTransition.Run(ram, rom, squad != null);
-            ram[0x55A] = ClassicHalfTimeMenu.Read(ram, rom, 0xA6D1 + ram[0x529]);
+            cpu.FieldTune = ClassicHalfTimeMenu.Read(ram, rom, 0xA6D1 + cpu.Continent);
             MenuRemains(ram);
-            ram[0x496] = 0x40;                                                  // the last direction of object 0, from the menus
+            cpu.Slot(0).MovementAngle = 0x40;                                                  // the last direction of object 0, from the menus
             SetClock(ram, config.HalfSeconds);                                  // a PK mode's first kickoff sets the kick's
             if (humans != null)
             {
-                using var prime = config.UsesPrime
-                    ? new PrimeControls(humans, config.HostTeam, config.PrimeTeams) : default;
+                using var bots = botPads ? new BotControls(humans, config.HostTeam, new ClassicFieldState(ram).Shootout) : default;
                 HumanSetup.Apply(ram, humans);
             }
             return new MatchStart(ram, pads, humans, teams ?? Records(config, rom));
@@ -98,45 +105,48 @@ namespace Kunio.Game.Core.Flow
         /// </summary>
         public static byte[] Versus(MatchConfig config, ClassicPrgRom rom, ushort seed)
         {
-            byte[] ram = Prepare(config, rom, seed, out _, out _);
-            ram[0x58] = 2;
-            ram[0x59] = 3;
+            byte[] ram = Prepare(config, rom, seed, botPads: true, out _, out _);
+            var cpu = ClassicImage.From(ram);
+            cpu.Screen = 2;
+            cpu.Subscreen = 3;
             return ram;
         }
 
         /// <summary>The versus screen has ended: its fade-out is done and the original would open the half-time menu (<c>$59</c> = 4).</summary>
-        public static bool VersusOver(ReadOnlySpan<byte> ram) => ram[0x58] != 2 || (ram[0x59] & 0x7F) != 3;
+        public static bool VersusOver(ReadOnlySpan<byte> ram)
+        {
+            var cpu = ClassicImage.From(ram);
+            return cpu.Screen != 2 || (cpu.Subscreen & 0x7F) != 3;
+        }
 
         // Power-on, the family $40 bytes, the teams and the weather, the match reset (05:BB47): the state at the end of the team choice.
-        private static byte[] Prepare(MatchConfig config, ClassicPrgRom rom, ushort seed, out byte[] pads, out HumanControl? humans)
+        private static byte[] Prepare(MatchConfig config, ClassicPrgRom rom, ushort seed, bool botPads, out byte[] pads, out HumanControl? humans)
         {
             if (config is null) throw new ArgumentNullException(nameof(config));
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (seed == 0) throw new ArgumentOutOfRangeException(nameof(seed), "The RNG never leaves state 0.");
-            Supported(config);
+            if (!botPads) Supported(config);
             // Engine team 0 (even objects) plays on the left. The host swaps the teams, not the human numbers.
             int left = config.HostTeam, right = left ^ 1;
-            humans = Classic(config, left, right) ? null : Humans(config, left, right);
+            humans = !botPads && Classic(config, left, right) ? null : Humans(config, left, right);
             int count = ExtendedPads;
             pads = humans == null ? Pads(config, left, right, out count) : new byte[ClassicPadPoll.PadCount];
 
             var ram = new byte[ClassicMatch.StateSize];
+            var cpu = ClassicImage.From(ram);
             ClassicPowerOn.Run(ram, rom);
-            ram[0x45] = (byte)seed;
-            ram[0x46] = (byte)(seed >> 8);
-            ram[0x57] = ModeByte(config.Mode);
-            ram[0x5D] = (byte)count;
+            cpu.RandomLow = (byte)seed;
+            cpu.RandomHigh = (byte)(seed >> 8);
+            cpu.Mode = ModeByte(config.Mode);
+            cpu.PadCount = (byte)count;
             ClassicStartDefaults.Initialize(ram);
             // Bit 7: computer-controlled; 05:BC81 then loads the team's own formation and tactics (05:BD18).
             for (int side = 0; side < 2; side++)
             {
                 int team = side == 0 ? left : right;
                 TeamLineup lineup = config.Lineup(team);
-                bool stock = config.Humans(team) == 0 && !config.IsPrime(team);
-                ram[0x52C + side] = (byte)(Teams.EngineTeam(config.Team(team)) | (stock ? 0x80 : 0));
-                ram[0x530 + side] = (byte)lineup.Formation;
-                for (int i = 0; i < TeamLineup.Positions; i++)
-                    ram[0x532 + side + 2 * i] = (byte)(Teams.FirstCharacter(config.Team(team)) + lineup.Characters[i]);
+                bool stock = !botPads && config.Humans(team) == 0;
+                new ClassicTeamEditor(ram, side).Initialize(config.Team(team), stock, lineup);
             }
 
             Environment(ram, config);
@@ -168,10 +178,11 @@ namespace Kunio.Game.Core.Flow
         {
             ClassicRam.Validate(ram);
             if (seconds < 1 || seconds > 600) throw new ArgumentOutOfRangeException(nameof(seconds));
-            ram[0x5BE] = 0;
-            ram[0x5BF] = (byte)(seconds % 10);
-            ram[0x5C0] = (byte)(seconds % 60 / 10);
-            ram[0x5C1] = (byte)(seconds / 60);
+            var clock = ClassicScoreboard.EditRegulation(ram);
+            clock.Fraction = 0;
+            clock.Units = (byte)(seconds % 10);
+            clock.Tens = (byte)(seconds % 60 / 10);
+            clock.Minutes = (byte)(seconds / 60);
         }
 
         /// <summary>What the original's menus leave and the kickoff does not reset (found by comparing matches, E13.b): their two figures,
@@ -179,16 +190,18 @@ namespace Kunio.Game.Core.Flow
         /// here it starts at 0.</summary>
         internal static void MenuRemains(Span<byte> ram)
         {
-            ram[0xDA] = ram[0xDC] = 1;
+            var cpu = ClassicImage.From(ram);
+            cpu.Slot(1).Visibility = cpu.Slot(3).Visibility = 1;
         }
 
         private static void Environment(Span<byte> ram, MatchConfig c)
         {
-            ram[0x529] = 0;                                                     // the original's region row; not a T358 setting
-            ram[0x5FB] = (byte)(c.Humidity / 20 << 4 | (int)c.Surface);
-            ram[0x494] = (byte)(c.Wind << 4 | c.Rain);
+            var cpu = ClassicImage.From(ram);
+            cpu.Continent = 0;                                                     // the original's region row; not a T358 setting
+            cpu.Surface = (byte)(c.Humidity / 20 << 4 | (int)c.Surface);
+            cpu.WeatherOptions = (byte)(c.Wind << 4 | c.Rain);
             // Bits 0-1, 03:BBB2: 0 = always one side, 2 = always the other, 1 = random each time (developer: both ways).
-            ram[0x495] = (byte)(1 | c.Lightning << 2 | c.Tornado << 4);
+            cpu.WeatherDirection = (byte)(1 | c.Lightning << 2 | c.Tornado << 4);
         }
 
         /// <summary>`$5D` (the pad count) of an extended match: the four slots of 00:BDB9 and 05:BD02 (more would run their loops past the
@@ -199,7 +212,6 @@ namespace Kunio.Game.Core.Flow
         // side one more or as many.
         private static bool Classic(MatchConfig c, int left, int right)
         {
-            if (c.UsesPrime) return false;
             int a = c.Humans(left), b = c.Humans(right);
             if (a + b == 0 || a > 2 || b > 2 || a - b < 0 || a - b > 1) return false;
             for (int t = 0; t < 2; t++)
@@ -240,7 +252,7 @@ namespace Kunio.Game.Core.Flow
             for (int t = 0; t < 2; t++)
             {
                 TeamLineup lineup = c.Lineup(t);
-                if (c.Humans(t) == 0 && !c.IsPrime(t) && lineup.Formation != Formation.F212)
+                if (c.Humans(t) == 0 && lineup.Formation != Formation.F212)
                     throw new NotSupportedException("A computer team plays its own formation (05:BD18).");
             }
         }

@@ -59,6 +59,11 @@ public sealed class KitPickTests
             {
                 KitPick pick = KitPick.RandomAgainst(image!, (byte)opponent, seed * 2654435761u);
                 Assert.False(KitPick.Clashes(image!, pick.Field, (byte)opponent));
+                var both = new KitPick((byte)opponent, (byte)(opponent >> 4));
+                var cpu = KitPick.RandomAgainst(image!, both, seed);
+                foreach (byte own in new[] { cpu.Field, cpu.Keeper })
+                    foreach (byte other in new[] { both.Field, both.Keeper })
+                        Assert.False(KitPick.Clashes(image!, own, other));
             }
         Assert.Equal(KitPick.RandomAgainst(image!, 0x3A, 77), KitPick.RandomAgainst(image!, 0x3A, 77));
     }

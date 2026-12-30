@@ -15,6 +15,18 @@ public class ClassicPadPollTests
     }
 
     [Fact]
+    public void PollReadsOverlappingInputInWriteOrder()
+    {
+        var ram = new byte[ClassicMatch.StateSize];
+        new byte[] { 1, 2, 4, 8 }.CopyTo(ram, 0x09);
+
+        // The pad 3 raw write at $0C replaces the pad 4 source before its read.
+        ClassicPadPoll.Poll(ram, ram.AsSpan(0x09, 4));
+
+        Assert.Equal(new byte[] { 1, 2, 4, 4, 1, 2, 4, 4, 4, 4 }, ram[0x04..0x0E]);
+    }
+
+    [Fact]
     public void DebugFreezeWaitsForTheNextPad3SelectPress()
     {
         byte[] ram = new byte[0x800];

@@ -23,31 +23,33 @@ namespace Kunio.Game.Core
         /// </summary>
         internal static void Run812E(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            if (ram[0x459 + x] < 0x80) ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
-            int linked = ram[0x4CA + x];
+            if (cpu.Slot(x).Movement < 0x80) ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
+            int linked = cpu.Slot(x).Partner;
             Movement879F.CopyVelocity(ram, x, linked);
-            if ((ram[0x5C] & 0x40) != 0) { ram[0x459 + x] = 0x30; return; }
-            int m = ram[0x459 + linked] & 0x7F;
+            if ((cpu.MatchFlags & 0x40) != 0) { cpu.Slot(x).Movement = 0x30; return; }
+            int m = cpu.Slot(linked).Movement & 0x7F;
             if (m == 0x01 || m == 0x21 || m == 0x1D || m == 0x20 || m == 0x0F || m == 0x11)
             {
                 ClassicPlayerAnimation.AdvanceAny(ram, x, rom);
                 ClassicFieldMotion.FlipAnimation(ram, x);
             }
-            else ram[0x459 + x] = (byte)(m == 0x07 || m == 0x22 || m == 0x43 ? 0x47 : 0x30);
+            else cpu.Slot(x).Movement = (byte)(m == 0x07 || m == 0x22 || m == 0x43 ? 0x47 : 0x30);
         }
 
         /// <summary>06:817F: on entry 9927, 9B34, facing $04A3 := 06:81A5[$0327 != 0 ? 1 : 0],
         /// $03AD &amp;= $7F. Every step the 810F tail with friction 3.</summary>
         internal static void Run817F(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            if (ram[0x459 + x] < 0x80)
+            if (cpu.Slot(x).Movement < 0x80)
             {
-                ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
                 ClassicVerticalMotion.Stop(ram, x);
-                ram[0x4A3 + x] = ClassicCpuSpace.Bank06(rom, 0x81A5 + (ram[0x327 + x] != 0 ? 1 : 0));
-                ram[0x3AD] &= 0x7F;
+                cpu.Slot(x).Facing = ClassicCpuSpace.Bank06(rom, 0x81A5 + (cpu.Slot(x).XHigh != 0 ? 1 : 0));
+                cpu.CameraTarget &= 0x7F;
             }
             ClassicPlayerHandlers.Tail(ram, x, 3, rom);
         }

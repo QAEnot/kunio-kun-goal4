@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Kunio.Client.Input;
 using Kunio.Game.Content.Text;
+using Kunio.Game.Content.Statistics;
 using Kunio.Game.Core.Flow;
 using Kunio.Game.Core.Sprites;
 using Kunio.Game.Presentation.Modern;
@@ -19,7 +20,7 @@ namespace Kunio.Client.Ui.Screens;
 /// <item>A picks, B takes the pick back (B with nothing picked by player 1: back to the menu). With both picked, A or Start of player 1
 /// raises <see cref="Done"/>.</item>
 /// </list>
-/// Not here yet: the statistics editor on SELECT.
+/// SELECT before a local Minibattle pick opens a draft of the scores and used marks.
 /// <para>E20.i (developer, 2026-12-09): with <see cref="TeamKits"/> a human side's A on a team moves its cursor to its field player
 /// (<see cref="KitStage.Field"/>): Left/Right change the shirt, Up/Down the shorts, live on the figure; A (or Start) moves to the keeper,
 /// the same, and A again ends the side's choice (<see cref="KitChosen"/>). B steps back one stage. A computer side takes
@@ -40,8 +41,11 @@ public sealed class TeamSelectScreen : UiScreen
     public enum KitStage { Team, Field, Keeper, Done }
 
     /// <summary>E20.i: where the kits come from. <see cref="Initial"/>: a human side's kit for a team (side, team); <see cref="Cpu"/>: a
-    /// computer side's kit (side, team, the other side's kit); <see cref="Clashes"/>: whether two field kit bytes clash.</summary>
-    public sealed record TeamKits(Func<int, int, KitPick> Initial, Func<int, int, KitPick, KitPick> Cpu, Func<byte, byte, bool> Clashes);
+    /// computer side's kit (side, team, the other side's kit); <see cref="Clashes"/>: whether one shirt clashes with either opposing shirt.</summary>
+    public sealed record TeamKits(Func<int, int, KitPick> Initial, Func<int, int, KitPick, KitPick> Cpu, Func<byte, KitPick, bool> ShirtClashes)
+    {
+        public bool Clashes(KitPick a, KitPick b) => ShirtClashes(a.Field, b) || ShirtClashes(a.Keeper, b);
+    }
 
     /// <summary>T358's list order (cursor 0-13 on 02/85): team ids 0, 2, 3 ... 13, 1 (research/notes/T358-LINEUP.md).</summary>
     public static readonly int[] Order = { 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 1 };
@@ -72,20 +76,20 @@ public sealed class TeamSelectScreen : UiScreen
     /// <param name="rows">E7.o: the offered teams (registry order, hidden ones left out); null: the 14 classic teams in <see cref="Order"/>.</param>
     /// <param name="picked">E7.o: the stable ids of the sides' current picks (a mod team), to show them again.</param>
     public TeamSelectScreen(Strings text, MatchConfig config, Series series, TeamKits? kits = null, IReadOnlyList<TeamRow>? rows = null,
-        string?[]? picked = null) : base(text)
+        string?[]? picked = null, bool reselecting = false) : base(text)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
         _rows = rows is { Count: > 0 } ? rows : Order.Select(t => new TeamRow(t)).ToList();
         Series = series ?? throw new ArgumentNullException(nameof(series));
         Kits = kits;
-        Autoban = series.Games == 0 && config.Mode == MatchMode.Minibattle;
+        Autoban = !reselecting && series.Games == 0 && config.Mode == MatchMode.Minibattle;
         BanCount = config.AutobanCount;
         Owners = 0x0F;
         for (int side = 0; side < 2; side++)
         {
-            int look = series.Pick(side) >= 0 ? series.Pick(side) : side == 0 ? Order[0] : Order[1];
+            int look = series.Pick(side) >= 0 ? series.Pick(side) : reselecting ? config.Team(side) : Order[side];
             List<TeamRow> visible = VisibleRows();
-            string? id = series.Pick(side) >= 0 ? picked?[side] : null;
+            string? id = reselecting || series.Pick(side) >= 0 ? picked?[side] : null;
             int at = visible.FindIndex(r => r.Look == look && r.StableId == id);
             _cursor[side] = Math.Max(0, at >= 0 ? at : visible.FindIndex(r => r.Look == look));
             if (series.Pick(side) < 0) continue;
@@ -105,8 +109,8 @@ public sealed class TeamSelectScreen : UiScreen
     /// <summary>E20.i: a side's kit (meaningful once its team is picked).</summary>
     public KitPick KitOf(int side) => _kits[side];
 
-    /// <summary>E20.i: both sides have a team and their field kits clash.</summary>
-    public bool Clash => Kits != null && _stage[0] != KitStage.Team && _stage[1] != KitStage.Team && Kits.Clashes(_kits[0].Field, _kits[1].Field);
+    /// <summary>E20.i: both sides have a team and their kits clash.</summary>
+    public bool Clash => Kits != null && _stage[0] != KitStage.Team && _stage[1] != KitStage.Team && Kits.Clashes(_kits[0], _kits[1]);
 
     /// <summary>E20.i: a human side ended its kit choice: (side, team, kit), to be saved.</summary>
     public event Action<int, int, KitPick>? KitChosen;
@@ -193,6 +197,7 @@ public sealed class TeamSelectScreen : UiScreen
 
     /// <summary>0: Команды, 1: Статистика.</summary>
     public int Tab { get; private set; }
+    internal MinibattleSummary? Summary { get; set; }
 
     /// <summary>Both sides have picked and player 1 confirmed: the config with the teams.</summary>
     public event Action<MatchConfig>? Done;
@@ -220,6 +225,7 @@ public sealed class TeamSelectScreen : UiScreen
 
     protected override void Build()
     {
+        if (EditingSeries) { Elements.Add(new SeriesEditor(this)); return; }
         Strings t = Text;
         string mode = _config.Mode switch
         {
@@ -231,6 +237,8 @@ public sealed class TeamSelectScreen : UiScreen
         Elements.Add(new UiHeader(mode) { Y = 16, X = HackCentre(UiHeader.Ball + " " + mode) });
         string Count(int side) => _config.Humans(side) == 0 ? t["menu.cpu"] : _config.Humans(side).ToString();
         string vs = t.Format("teams.vs", Count(0), Count(1));
+        if (_config.Mode == MatchMode.Minibattle)
+            vs += "  " + t.Format("menu.left_team", _config.HostTeam + 1);
         Elements.Add(new UiLabel(vs) { Y = 32, X = HackCentre(vs) });
         Elements.Add(new Bar(this) { Y = 48 });
         Elements.Add(new Lists(this) { Y = ListTop });
@@ -248,6 +256,11 @@ public sealed class TeamSelectScreen : UiScreen
 
         public override void Draw(UiCanvas canvas, bool focused)
         {
+            if (_s.CanEditSeries)
+            {
+                canvas.Centred(Y, _s.Text["teams.edit.hint"], UiColors.Tab);
+                _s.Click(28, Y, 200, 11, _s.BeginEditor);
+            }
             if (_s.Autoban || !_s.Clash) return;
             canvas.Centred(Y, _s.Text["teams.kit_clash"], UiColors.Used);
         }
@@ -315,8 +328,119 @@ public sealed class TeamSelectScreen : UiScreen
         if (_stage[0] == KitStage.Done && _stage[1] == KitStage.Done) _mousePad = 0;
     }
 
+    // The local editor works on a copy. Keep the identity of the live Series:
+    // MatchRunner attaches the referee archive to that instance across games.
+    private Series? _draft;
+    private int _editSide, _editRow;
+    public bool EditingSeries => _draft != null;
+    private bool CanEditSeries => !Net && !Autoban && _config.Mode == MatchMode.Minibattle
+        && _stage[0] == KitStage.Team && _stage[1] == KitStage.Team;
+
+    private void BeginEditor()
+    {
+        if (!CanEditSeries) return;
+        _draft = Series.Read(Series.ToBytes());
+        _editSide = _editRow = 0;
+        Init();
+    }
+
+    private void EditorPress(byte pressed)
+    {
+        if (_draft is not { } draft) return;
+        if ((pressed & (PadBits.B | PadBits.Start)) != 0)
+        {
+            if ((pressed & PadBits.B) == 0)
+            {
+                for (int side = 0; side < 2; side++)
+                {
+                    Series.SetWins(side, draft.Wins(side));
+                    foreach (int team in Order) Series.SetUsed(side, team, draft.IsUsed(side, team));
+                }
+            }
+            _draft = null;
+            Init();
+            return;
+        }
+        if ((pressed & (PadBits.Left | PadBits.Right)) != 0) _editSide ^= 1;
+        if ((pressed & PadBits.Up) != 0) _editRow = UiElement.Cycle(_editRow, -1, _rows.Count + 1);
+        if ((pressed & PadBits.Down) != 0) _editRow = UiElement.Cycle(_editRow, 1, _rows.Count + 1);
+        if (_editRow == 0)
+        {
+            int delta = (pressed & PadBits.A) != 0 ? 1 : (pressed & PadBits.Select) != 0 ? -1 : 0;
+            if (delta != 0) draft.SetWins(_editSide, Math.Clamp(draft.Wins(_editSide) + delta, 0, _config.WinTarget - 1));
+        }
+        else if ((pressed & PadBits.A) != 0)
+        {
+            int team = _rows[_editRow - 1].Look;
+            if (!draft.IsBanned(team)) draft.SetUsed(_editSide, team, !draft.IsUsed(_editSide, team));
+        }
+    }
+
+    private sealed class SeriesEditor(TeamSelectScreen screen) : UiElement
+    {
+        public override void Draw(UiCanvas canvas, bool focused)
+        {
+            var draft = screen._draft!;
+            var text = screen.Text;
+            int side = screen._editSide, row = screen._editRow;
+            canvas.Centred(8, text["teams.edit.title"], UiColors.Tab);
+            canvas.Centred(24, text.Format("teams.edit.limit", screen._config.WinTarget - 1), UiColors.Text);
+            for (int i = 0; i < 2; i++)
+            {
+                int column = i, x = 56 + 144 * i;
+                canvas.Text(x - 24, 42, $"{i + 1}P  {draft.Wins(i):00}", side == i ? UiColors.Text : UiColors.Tab);
+                if (row == 0 && side == i) canvas.Text(x - 36, 42, "▶", UiColors.Text);
+                screen.Click(x - 32, 38, 84, 15, () => { screen._editSide = column; screen._editRow = 0; });
+            }
+            int top = Math.Clamp(row - 3, 0, Math.Max(0, screen._rows.Count - 5));
+            for (int n = top; n < Math.Min(top + 5, screen._rows.Count); n++)
+            {
+                var team = screen._rows[n];
+                int y = 62 + 16 * (n - top), index = n + 1;
+                bool banned = draft.IsBanned(team.Look);
+                string name = team.Name ?? text[$"team.{team.Look}"];
+                while (name.Length > 0 && UiCanvas.Measure(name) > 104) name = name[..^1];
+                canvas.Centred(y, name, banned ? UiColors.Used : row == index ? UiColors.Text : UiColors.Tab);
+                for (int i = 0; i < 2; i++)
+                {
+                    int column = i, x = 44 + 160 * i;
+                    bool used = draft.IsUsed(i, team.Look);
+                    canvas.Text(x, y, banned ? "X" : used ? "+" : "-", banned || used ? UiColors.Used : UiColors.Text);
+                    if (row == index && side == i) canvas.Text(x - 12, y, "▶", UiColors.Text);
+                    screen.Click(x - 25, y - 3, 56, 14, () =>
+                    {
+                        screen._editSide = column;
+                        screen._editRow = index;
+                        screen.EditorPress(PadBits.A);
+                    });
+                }
+            }
+            canvas.Centred(146, text["teams.edit.legend"], UiColors.Tab);
+            canvas.Centred(164, text["teams.edit.side"], UiColors.Text);
+            canvas.Centred(180, text[row == 0 ? "teams.edit.wins" : "teams.edit.mark"], UiColors.Text);
+            if (row == 0)
+            {
+                screen.Click(16, 176, 112, 14, () => screen.EditorPress(PadBits.A));
+                screen.Click(128, 176, 112, 14, () => screen.EditorPress(PadBits.Select));
+            }
+            canvas.Centred(202, text["teams.edit.save"], UiColors.Text);
+            screen.Click(8, 198, 140, 16, () => screen.EditorPress(PadBits.Start));
+            screen.Click(148, 198, 100, 16, () => screen.EditorPress(PadBits.B));
+        }
+    }
+
     protected override bool Handle(int pad, byte pressed)
     {
+        if (EditingSeries)
+        {
+            if (pad == 0) EditorPress(pressed);
+            return true;
+        }
+        if (pad == 0 && CanEditSeries && (pressed & PadBits.Select) != 0)
+        {
+            BeginEditor();
+            return true;
+        }
         if (Autoban)
         {
             if (pad != 0) return true;
@@ -440,7 +564,7 @@ public sealed class TeamSelectScreen : UiScreen
         if (Human(side)) KitChosen?.Invoke(side, Series.Pick(side), _kits[side]);
         if (Net) return;                                                        // E20.l: the server re-rolls a computer side
         int other = side ^ 1;
-        if (!Human(other) && _stage[other] == KitStage.Done && Kits.Clashes(_kits[0].Field, _kits[1].Field))
+        if (!Human(other) && _stage[other] == KitStage.Done && Kits.Clashes(_kits[0], _kits[1]))
             _kits[other] = Kits.Cpu(other, Series.Pick(other), _kits[side]);
     }
 
@@ -495,6 +619,23 @@ public sealed class TeamSelectScreen : UiScreen
             {
                 Series s = _s.Series;
                 int used = Order.Count(t => s.IsUsed(0, t) || s.IsUsed(1, t)), banned = Order.Count(s.IsBanned);
+                if (!_s.Net && _s.Summary is { } summary)
+                {
+                    canvas.Centred(Y, t.Format("teams.stats.played", s.Games, banned), UiColors.Text);
+                    canvas.Centred(Y + 12, t.Format("teams.stats.marked", used), UiColors.Text);
+                    void Pair(int y, string key, MinibattleSummary.Pair? pair)
+                    {
+                        canvas.Text(20, y, t[key], UiColors.Tab);
+                        string score = pair == null ? "—" : $"{pair.First}-{pair.Second}";
+                        canvas.Text(236 - UiCanvas.Measure(score), y, score, UiColors.Text);
+                    }
+                    Pair(Y + 28, "teams.stats.goals", summary.Goals);
+                    Pair(Y + 40, "teams.stats.away", summary.Away);
+                    Pair(Y + 52, summary.LastShootout ? "teams.stats.pk" : "teams.stats.last", summary.Last);
+                    if (!summary.Complete || summary.Edited(s))
+                        canvas.Centred(Y + 68, t[summary.Complete ? "teams.stats.edited" : "teams.stats.gaps"], UiColors.Used);
+                    return;
+                }
                 canvas.Centred(Y, t.Format("teams.games", s.Games), UiColors.Text);
                 canvas.Centred(Y + RowHeight, t.Format("teams.used", used), UiColors.Text);
                 canvas.Centred(Y + 2 * RowHeight, t.Format("teams.banned", banned), UiColors.Text);

@@ -21,8 +21,9 @@ namespace Kunio.Game.Presentation.Port
             ClassicRam.Validate(ram);
             if (bus is null) throw new ArgumentNullException(nameof(bus));
             if ((uint)sourceBank > 6) throw new ArgumentOutOfRangeException(nameof(sourceBank), "07:EED3 maps source banks 0..6 only.");
-            ram[0x4E] = 7; bus.Write(0x8000, 7); bus.Write(0x8001, (byte)((sourceBank << 1) | 1));
-            ram[0x4E] = 6; bus.Write(0x8000, 6); bus.Write(0x8001, (byte)(sourceBank << 1));
+            var game = new ClassicImage(ram);
+            game.BankSelect = 7; bus.Write(0x8000, 7); bus.Write(0x8001, (byte)((sourceBank << 1) | 1));
+            game.BankSelect = 6; bus.Write(0x8000, 6); bus.Write(0x8001, (byte)(sourceBank << 1));
         }
 
         /// <summary>07:EE7D: background CHR R0 := $05BC, R1 := $05BD; $4E ends at 1.</summary>
@@ -30,7 +31,8 @@ namespace Kunio.Game.Presentation.Port
         {
             ClassicRam.Validate(ram);
             if (bus is null) throw new ArgumentNullException(nameof(bus));
-            for (int r = 0; r < 2; r++) { ram[0x4E] = (byte)r; bus.Write(0x8000, (byte)r); bus.Write(0x8001, ram[0x5BC + r]); }
+            var game = new ClassicImage(ram);
+            for (int r = 0; r < 2; r++) { game.BankSelect = (byte)r; bus.Write(0x8000, (byte)r); bus.Write(0x8001, game.BackgroundBank(r)); }
         }
 
         /// <summary>07:EE9A: sprite CHR R2..R5 := $05B8..$05BB; $4E ends at 5.</summary>
@@ -38,7 +40,8 @@ namespace Kunio.Game.Presentation.Port
         {
             ClassicRam.Validate(ram);
             if (bus is null) throw new ArgumentNullException(nameof(bus));
-            for (int r = 2; r < 6; r++) { ram[0x4E] = (byte)r; bus.Write(0x8000, (byte)r); bus.Write(0x8001, ram[0x5B8 + r - 2]); }
+            var game = new ClassicImage(ram);
+            for (int r = 2; r < 6; r++) { game.BankSelect = (byte)r; bus.Write(0x8000, (byte)r); bus.Write(0x8001, game.SpriteBank(r - 2)); }
         }
     }
 }

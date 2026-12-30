@@ -25,42 +25,44 @@ namespace Kunio.Game.Core
         /// <summary>06:ABB3.</summary>
         public static void CopyCommands(Span<byte> ram)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicRam.Validate(ram);
             for (int x = 0; x < Players; x++)
             {
-                if ((ram[0x459 + x] & 0x7F) != LinkedMovement) continue;
-                int y = ram[0x4CA + x];
-                ram[0x4B0 + y] = ram[0x4B0 + x];
-                ram[0x479 + y] = ram[0x479 + x];
-                ram[0x4A3 + x] = ram[0x4A3 + y];
-                ram[0x479 + x] = 0xFF;
+                if ((cpu.MovementAt(x) & 0x7F) != LinkedMovement) continue;
+                int y = cpu.Slot(x).Partner;
+                cpu.Slot(y).NewAngle = cpu.Slot(x).NewAngle;
+                cpu.Slot(y).QueuedAction = cpu.Slot(x).QueuedAction;
+                cpu.Slot(x).Facing = cpu.Slot(y).Facing;
+                cpu.Slot(x).QueuedAction = 0xFF;
             }
         }
 
         /// <summary>06:ABDE.</summary>
         public static void SyncPositions(Span<byte> ram)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicRam.Validate(ram);
-            for (int x = 0; x < Players; x++) ram[0x486 + x] &= 0xFE;
+            for (int x = 0; x < Players; x++) cpu.Slot(x).StateFlags &= 0xFE;
 
             for (int x = 0; x < Players; x++)
             {
-                if ((ram[0x459 + x] & 0x7F) != LinkedMovement) continue;
-                int y = ram[0x4CA + x];
-                byte state = (byte)(ram[0x486 + y] | 0x01);
-                ram[0x486 + x] = state;
-                ram[0x486 + y] = state;
-                ram[0x314 + x] = ram[0x314 + y];
-                ram[0x327 + x] = ram[0x327 + y];
-                ram[0x34D + x] = ram[0x34D + y];
-                ram[0x360 + x] = ram[0x360 + y];
-                int zLow = ram[0x386 + y] + 0x20;
-                ram[0x386 + x] = (byte)zLow;
-                ram[0x399 + x] = (byte)(ram[0x399 + y] + (zLow >> 8));
-                ram[0x3E8 + x] = ram[0x3E8 + y];
-                ram[0x3F6 + x] = ram[0x3F6 + y];
-                ram[0x404 + x] = ram[0x404 + y];
-                ram[0x412 + x] = ram[0x412 + y];
+                if ((cpu.MovementAt(x) & 0x7F) != LinkedMovement) continue;
+                int y = cpu.Slot(x).Partner;
+                byte state = (byte)(cpu.Slot(y).StateFlags | 0x01);
+                cpu.Slot(x).StateFlags = state;
+                cpu.Slot(y).StateFlags = state;
+                cpu.Slot(x).XLow = cpu.Slot(y).XLow;
+                cpu.Slot(x).XHigh = cpu.Slot(y).XHigh;
+                cpu.Slot(x).YLow = cpu.Slot(y).YLow;
+                cpu.Slot(x).YHigh = cpu.Slot(y).YHigh;
+                int zLow = cpu.Slot(y).ZLow + 0x20;
+                cpu.Slot(x).ZLow = (byte)zLow;
+                cpu.Slot(x).ZHigh = (byte)(cpu.Slot(y).ZHigh + (zLow >> 8));
+                cpu.Slot(x).VelocityXLow = cpu.Slot(y).VelocityXLow;
+                cpu.Slot(x).VelocityXHigh = cpu.Slot(y).VelocityXHigh;
+                cpu.Slot(x).VelocityYLow = cpu.Slot(y).VelocityYLow;
+                cpu.Slot(x).VelocityYHigh = cpu.Slot(y).VelocityYHigh;
             }
         }
     }

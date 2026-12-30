@@ -124,5 +124,23 @@ namespace Kunio.Game.Audio
                 return Envelope.Output;
             }
         }
+
+        internal void CopyFrom(ApuPulse source)
+        {
+            Enabled = source.Enabled;
+            Length = source.Length;
+            Halt = source.Halt;
+            DutyMode = source.DutyMode;
+            Step = source.Step;
+            Period = source.Period;
+            Timer = source.Timer;
+            SweepEnabled = source.SweepEnabled;
+            SweepPeriod = source.SweepPeriod;
+            SweepNegate = source.SweepNegate;
+            SweepShift = source.SweepShift;
+            SweepDivider = source.SweepDivider;
+            SweepReload = source.SweepReload;
+            Envelope.CopyFrom(source.Envelope);
+        }
     }
 }

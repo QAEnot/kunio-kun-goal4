@@ -16,15 +16,16 @@ namespace Kunio.Game.Core
     {
         internal static void Run(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            if (ram[0x459 + x] < 0x80)
+            if (cpu.Slot(x).Movement < 0x80)
             {
-                ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
                 ClassicSoundEffects.Request(ram, 0x3C, rom);
-                ram[0x420 + x] = ram[0x42E + x] = 0;
-                ram[0x4BD + x] = (byte)((ram[0x5FD] + 2) << 2);
+                cpu.Slot(x).VelocityZLow = cpu.Slot(x).VelocityZHigh = 0;
+                cpu.Slot(x).ActionTimer = (byte)((cpu.WindStrength + 2) << 2);
             }
-            if (ram[0x4BD + x] == 0) ClassicPlayerAnimation.EndMovement(ram, x, rom);
+            if (cpu.Slot(x).ActionTimer == 0) ClassicPlayerAnimation.EndMovement(ram, x, rom);
             ClassicAirMovement.AngleBoost(ram, x, rom);
             ClassicAirMovement.Tail8A1F(ram, x, rom);
         }

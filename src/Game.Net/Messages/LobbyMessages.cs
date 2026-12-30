@@ -29,11 +29,12 @@ namespace Kunio.Game.Net.Messages
     /// <summary>
     /// 0x10 S→C: U16 revision, 12 × (B player id or 0, B flags), B host player id, 32-byte gameplay hash, Cfg, Ser, Kits, Picks, B phase,
     /// S room name, Draft (E24, <see cref="LobbyDraft"/>). <c>Slots[i]</c> is human number i + 1. Kits (E20.e): the match's kits, <see cref="MatchKits"/> wire form (130-162 bytes).
-    /// Picks (E20.k): 2 × (B field kit, B keeper kit) by config team (T358 kit bytes), then B flags (bit 0: the kits clash).
+    /// Picks (E20.k): 2 × (B field kit, B keeper kit), host interval and flags. See NETPLAY §5 for phase-specific data.
     /// </summary>
     public sealed class LobbyState : Message
     {
         public const int Humans = 12, HashSize = 32, MaxTeams = 255;
+        private const byte ClashFlag = 1, OpeningFlag = 2, RetryFlag = 4;
 
         /// <summary>E7.m (protocol 4): config team 0's and 1's mod team (registry number from 14), -1 for a classic team.</summary>
         public int[] ModTeams { get; set; } = { -1, -1 };
@@ -135,6 +136,64 @@ namespace Kunio.Game.Net.Messages
         public ushort Revision { get; }
         public IReadOnlyList<LobbySlot> Slots => _slots;
         public byte HostPlayerId { get; }
+
+        /// <summary>Completed Minibattle games per turn. Zero keeps the room owner's settings.</summary>
+        public int HostInterval { get; internal set; } = Series.DefaultHostInterval;
+
+        /// <summary>Captain who made the pending proposal. Zero means no pending request.</summary>
+        public int ReturnAskedBy { get; internal set; }
+        internal ulong Guests { get; set; }
+        public bool CanInvite(int id) => id >= 1 && id <= Welcome.MaxPlayerId && (Guests & (1UL << (id - 1))) != 0;
+        public SeatInvite? Invitation { get; internal set; }
+        public ReturnAction RequestedAction { get; internal set; }
+        public bool RematchRequested => RequestedAction == ReturnAction.Rematch;
+        public bool EndedEarly { get; internal set; }
+        public bool SeriesOver => EndedEarly || Config.SeriesComplete(Series);
+
+        public bool CanEndSeries(int playerId)
+        {
+            if (playerId <= 0 || Career != null || EndedEarly || !_slots.Any(s => s.PlayerId == playerId && s.Captain)) return false;
+            var config = Config;
+            var series = Series;
+            return config.Mode == MatchMode.Minibattle && (Phase != LobbyPhase.Room || series.Games > 0) &&
+                !config.SeriesComplete(series);
+        }
+
+        public bool Reselecting { get; internal set; }
+        internal MatchOpening? Opening { get; set; }
+
+        public bool CanRequestReturn(int playerId)
+        {
+            if (playerId <= 0 || Phase != LobbyPhase.Match || Career != null || Config.Mode != MatchMode.Minibattle) return false;
+            return _slots.Any(s => s.PlayerId == playerId && s.Captain);
+        }
+
+        /// <summary>Only the home captain can change match conditions before picking a team.
+        /// The owner acts for a computer side. This grants no room administration rights.</summary>
+        public bool CanEditConditions(int playerId)
+        {
+            if (playerId == 0 || Phase != LobbyPhase.TeamSelect || Career != null) return false;
+            MatchConfig config = Config;
+            int team = config.HostTeam;
+            if (config.Mode != MatchMode.Minibattle || Series.Pick(team) >= 0) return false;
+            if (HostInterval == 0) return Reselecting && playerId == HostPlayerId;
+            int captain = config.Lineup(team).Captain;
+            return captain == 0 ? playerId == HostPlayerId : _slots[captain - 1].PlayerId == playerId;
+        }
+
+        /// <summary>The last pick can come from the owner on behalf of the computer, after all humans
+        /// are ready. Only the human captain should then confirm the completed selection.</summary>
+        public bool NeedsComputerConfirmation(int playerId)
+        {
+            if (playerId == 0 || Phase != LobbyPhase.TeamSelect || KitClash ||
+                _slots.Any(slot => slot.PlayerId != 0 && !slot.Ready)) return false;
+            MatchConfig config = Config;
+            int captain = config.Lineup(0).Captain;
+            if (captain == 0 || _slots[captain - 1].PlayerId != playerId || config.Humans(1) != 0) return false;
+            Series series = Series;
+            return series.Pick(0) >= 0 && series.Pick(1) >= 0;
+        }
+
         public ReadOnlySpan<byte> GameplayHash => _hash;
         public MatchConfig Config => MatchConfig.Read(_config);
         /// <summary>A fresh copy of the series each time.</summary>
@@ -166,8 +225,24 @@ namespace Kunio.Game.Net.Messages
             w.Bytes(_series);
             WriteKits(ref w, Kits);
             WritePicks(ref w, _picks);
-            w.U8((byte)(KitClash ? 1 : 0));
+            w.U8((byte)HostInterval);
+            w.U8((byte)((KitClash ? ClashFlag : 0) | (Opening != null ? OpeningFlag : 0) | (Reselecting ? RetryFlag : 0)));
             w.U8((byte)Phase);
+            // The initial draft has no active series and keeps its original layout.
+            if (Phase != LobbyPhase.Room || Series.Games > 0)
+            {
+                w.U8((byte)ReturnAskedBy);
+                if (ReturnAskedBy != 0) w.U8((byte)RequestedAction);
+            }
+            if (Phase == LobbyPhase.Result) w.U8((byte)(EndedEarly ? 1 : 0));
+            if (Phase == LobbyPhase.Match)
+            {
+                w.U64(Guests);
+                w.U8((byte)(Invitation?.Guest ?? 0));
+                if (Invitation is SeatInvite offer)
+                    w.U8((byte)(2 * offer.Position + offer.Team + (offer.Accepted ? 128 : 0)));
+            }
+            Opening?.Write(ref w, _config);
             w.String(RoomName);
             Draft.Write(ref w);
             WriteModTeams(ref w, ModTeams);
@@ -194,9 +269,36 @@ namespace Kunio.Game.Net.Messages
             Series series = Series.Read(r.Bytes(Series.Size));
             MatchKits kits = ReadKits(ref r);
             KitPick[] picks = ReadPicks(ref r);
+            int interval = r.U8();
+            if (interval > Series.MaxHostInterval) throw new FormatException("Invalid host interval.");
             byte flags = r.U8();
-            if (flags > 1) throw new FormatException("Unknown kit flags.");
+            if ((flags & ~(ClashFlag | OpeningFlag | RetryFlag)) != 0) throw new FormatException("Unknown lobby flags.");
             var phase = (LobbyPhase)r.U8();
+            int requester = phase != LobbyPhase.Room || series.Games > 0 ? r.U8() : 0;
+            var requested = requester == 0 ? ReturnAction.Request : (ReturnAction)r.U8();
+            int ended = phase == LobbyPhase.Result ? r.U8() : 0;
+            if (ended > 1 || ended != 0 && (config.Mode != MatchMode.Minibattle || series.Games == 0 ||
+                config.SeriesComplete(series) || requester != 0))
+                throw new FormatException("Invalid early series completion.");
+            SeatInvite? invitation = null;
+            ulong guests = phase == LobbyPhase.Match ? r.U64() : 0;
+            int guest = phase == LobbyPhase.Match ? r.U8() : 0;
+            if (guest != 0)
+            {
+                int bits = r.U8(), team = bits & 1, position = (bits & 127) >> 1;
+                int captain = config.Lineup(team).Captain;
+                if (guest > Welcome.MaxPlayerId || position >= TeamLineup.Positions || captain == 0 ||
+                    slots[captain - 1].PlayerId == 0 || slots.Any(s => s.PlayerId == guest) ||
+                    config.Mode != MatchMode.Minibattle || config.Lineup(team).Controllers[position] != 0)
+                    throw new FormatException("Invalid spectator invitation.");
+                invitation = new SeatInvite(slots[captain - 1].PlayerId, guest, team, position, (bits & 128) != 0);
+            }
+            bool reselect = (flags & RetryFlag) != 0;
+            if (reselect && (config.Mode != MatchMode.Minibattle ||
+                phase != LobbyPhase.Room && phase != LobbyPhase.TeamSelect && phase != LobbyPhase.Tactics))
+                throw new FormatException("Invalid retry phase.");
+            if ((flags & OpeningFlag) != 0 && phase != LobbyPhase.Match) throw new FormatException("Invalid restart phase.");
+            var opening = (flags & OpeningFlag) != 0 ? MatchOpening.Read(ref r, config) : null;
             string room = r.String();
             LobbyDraft draft = LobbyDraft.Read(ref r);
             int[] mods = ReadModTeams(ref r);
@@ -204,7 +306,10 @@ namespace Kunio.Game.Net.Messages
             if (count < MatchConfig.TeamCount || mods.Any(m => m >= count)) throw new FormatException("Bad team count.");
             byte[] music = { r.U8(), r.U8() };
             if (music[0] > MatchCommands.MaxTune || music[1] > MatchCommands.MaxTune) throw new FormatException("A tune is 0-127.");
-            var result = new LobbyState(revision, slots, host, hash, config, series, phase, room, kits, picks, flags == 1, draft) { ModTeams = mods, TeamCount = count, Music = music };
+            var result = new LobbyState(revision, slots, host, hash, config, series, phase, room, kits, picks, (flags & ClashFlag) != 0, draft)
+                { ModTeams = mods, TeamCount = count, Music = music, HostInterval = interval,
+                    Guests = guests, Invitation = invitation, ReturnAskedBy = requester, RequestedAction = requested, EndedEarly = ended != 0,
+                    Reselecting = reselect, Opening = opening };
             if (!r.Rest.IsEmpty)
             {
                 result.Tracks = new[] { r.String(), r.String() };
@@ -212,6 +317,17 @@ namespace Kunio.Game.Net.Messages
                 if (result.Tracks.Append(result.MatchTrack).Any(key => key.Length > 0 && !ValidTrack(key)))
                     throw new FormatException("Invalid NSF track key.");
                 if (!r.Rest.IsEmpty) result.Career = CareerState.Read(ref r);
+            }
+            if (requester != 0)
+            {
+                bool allowed = requested switch
+                {
+                    ReturnAction.EndSeries => result.CanEndSeries(requester),
+                    ReturnAction.Request => result.CanRequestReturn(requester),
+                    ReturnAction.Rematch => result.CanRequestReturn(requester),
+                    _ => false
+                };
+                if (!allowed) throw new FormatException("Invalid captain request.");
             }
             return result;
         }
@@ -387,11 +503,21 @@ namespace Kunio.Game.Net.Messages
     public sealed class MenuEdit : Message
     {
         public const int MaxPayload = 255;
+
+        /// <summary>The rotation belongs to the lobby, outside the recorded match configuration.</summary>
+        public static byte[] SettingsPayload(MatchConfig config, int hostInterval)
+        {
+            Wire.Range(hostInterval, 0, Series.MaxHostInterval, nameof(hostInterval));
+            var bytes = new byte[MatchConfig.Size + 1];
+            config.Write(bytes);
+            bytes[MatchConfig.Size] = (byte)hostInterval;
+            return bytes;
+        }
         private readonly byte[] _payload;
 
         public MenuEdit(MenuEditKind kind, ushort baseRevision, ReadOnlySpan<byte> payload)
         {
-            Wire.Range((int)kind, (int)MenuEditKind.Settings, (int)MenuEditKind.Career, nameof(kind));
+            Wire.Range((int)kind, (int)MenuEditKind.Settings, (int)MenuEditKind.SeatInvite, nameof(kind));
             Wire.Range(payload.Length, 0, kind == MenuEditKind.Career ? CareerBook.Limit + 1 : MaxPayload, nameof(payload));
             if (kind == MenuEditKind.Career)
             {

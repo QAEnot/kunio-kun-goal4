@@ -125,7 +125,7 @@ internal sealed class Fixture(ClassicPrgRom rom, int left, int right, ushort see
 
     // Referee only. Count one test per field possession. Follow loose
     // passes to the next owner, keeping shots and stoppages separate.
-    private void ObservePressure(ReadOnlySpan<byte> ram, bool live, int owner, List<MatchFact> facts)
+    private void ObservePressure(ClassicMatchState state, bool live, int owner, List<MatchFact> facts)
     {
         if (!live) { _lastOwner = _under = -1; return; }
         if (_under >= 0)
@@ -151,15 +151,17 @@ internal sealed class Fixture(ClassicPrgRom rom, int left, int right, ushort see
         if (owner != _lastOwner) _tested = false;
         _lastOwner = owner;
         if (owner < 0 || owner >= 10) return;
-        int side = owner & 1, x = X(ram, owner), y = ram[0x34D + owner] | ram[0x360 + owner] << 8;
+        var carrier = state.Object(owner);
+        int side = owner & 1, x = carrier.X, y = carrier.Y;
         int depth = side == 0 ? x - 112 : 912 - x;
         if (depth > 400) Stats[side].High++;
-        if (_tested || _under >= 0 || depth > 510 || ram[0x386 + owner] > 10) return;
+        if (_tested || _under >= 0 || depth > 510 || state.HeightLow(owner) > 10) return;
         int closest = 999, next = 999;
         for (int o = 1 - side; o < 10; o += 2)
         {
-            int dx = Math.Abs(x - X(ram, o));
-            int dy = Math.Abs(y - (ram[0x34D + o] | ram[0x360 + o] << 8));
+            var opponent = state.Object(o);
+            int dx = Math.Abs(x - opponent.X);
+            int dy = Math.Abs(y - opponent.Y);
             int dist = Math.Max(dx, dy) + Math.Min(dx, dy) / 2;
             if (dist < closest) { next = closest; closest = dist; }
             else next = Math.Min(next, dist);
@@ -172,8 +174,6 @@ internal sealed class Fixture(ClassicPrgRom rom, int left, int right, ushort see
     }
     private readonly int[] _movement = new int[12];
     private int _reboundSide = -1, _reboundLife;
-    private static int X(ReadOnlySpan<byte> ram, int o) => ram[0x314 + o] | ram[0x327 + o] << 8;
-    private static int Goals(ReadOnlySpan<byte> ram, int side) => 10 * (ram[0x52E + side] >> 4) + (ram[0x52E + side] & 15);
 
     public void Play(CoachPlan a, CoachPlan b, bool capture = false, int cpu = -1, BotSpeed level = BotSpeed.Normal)
         => Run(a, b, capture, cpu, level, null);
@@ -205,7 +205,11 @@ internal sealed class Fixture(ClassicPrgRom rom, int left, int right, ushort see
         _config = config;
         var start = MatchStarter.Start(config, rom, seed, records);
         var match = start.Match(rom, new MatchRules(config, holdsBreaks: true));
-        if (cpu >= 0) First[cpu] = CpuLineup(match.Ram, cpu);
+        // These views follow the match's live image across steps and half-time.
+        var state = new ClassicMatchState(match.Ram);
+        var field = state.Fields;
+        var score = state.Scoreboard;
+        if (cpu >= 0) First[cpu] = CpuLineup(state.Team(cpu));
         for (int s = 0; s < 2; s++)
             coaches[s].Scout(records[1 - s], Teams[1 - s], First[1 - s]);
         match.ViewRule = config.ViewRule;
@@ -217,14 +221,14 @@ internal sealed class Fixture(ClassicPrgRom rom, int left, int right, ushort see
         while (!match.Over)
         {
             if (match.Steps > 200 * seconds + 10000)
-                throw new InvalidOperationException($"Stalled: {left} vs {right}, seed {seed}, screen {match.Ram[0x59]:X}, state {match.Ram[0x5C]:X}, taker {match.Ram[0x4D6]}, CPU {cpu} {level}, {JsonSerializer.Serialize(a)}, {JsonSerializer.Serialize(b)}, frame {string.Join(',',Frame(match.Ram))}");
+                throw new InvalidOperationException($"Stalled: {left} vs {right}, seed {seed}, screen {state.Subscreen:X}, state {state.Flags:X}, taker {state.LastOwner}, CPU {cpu} {level}, {JsonSerializer.Serialize(a)}, {JsonSerializer.Serialize(b)}, frame {string.Join(',', Frame(match.Ram))}");
             if (match.HalfBreak)
             {
                 foreach (var attack in Attacks) attack.Reset();
                 _pass = _shot = -1;
                 for (int s = 0; s < 2; s++) Second[s] = cpu == s ? First[s] : coaches[s].Break(match.Ram);
                 Resume(match, config, Second);
-                if (cpu >= 0) Second[cpu] = CpuLineup(match.Ram, cpu);
+                if (cpu >= 0) Second[cpu] = CpuLineup(state.Team(cpu));
                 for (int s = 0; s < 2; s++) coaches[s].UpdateOpposition(Second[1 - s]);
             }
             for (int s = 0; s < 2; s++) if (s != cpu) coaches[s].Play(match.Ram, match.Humans!, pads);
@@ -235,17 +239,17 @@ internal sealed class Fixture(ClassicPrgRom rom, int left, int right, ushort see
             match.Step(pads);
             // Count the actual effects in open play, not the forecast options. See
             // ClassicMatchClock.ChooseWeather ($0466) and ClassicWind.Update ($05FD).
-            if (match.Ram[0x58] == 0 && match.Ram[0x59] == 2)
+            if (state.OnField)
             {
-                if ((match.Ram[0x466] & 0x7F) == 2) RainSteps++;
-                if (match.Ram[0x5FD] != 0) WindSteps++;
+                if ((state.WeatherEffect & 0x7F) == 2) RainSteps++;
+                if (state.WindStrength != 0) WindSteps++;
             }
-            bool frame = capture && match.Ram[0x58] == 0 && match.Ram[0x59] is 1 or 2 or 3 or 6 && X(match.Ram, 12) > 0;
-            Record(match.Ram, match.Facts, frame);
+            bool frame = capture && state.Screen == 0 && state.Subscreen is 1 or 2 or 3 or 6 && field.Ball.X > 0;
+            Record(state, match.Facts, frame);
             if (TrackControl)
                 for (int s = 0; s < 2; s++)
-                    Attacks[s].Observe(match.Ram, Owner(match.Ram), match.Facts, Stats[s],
-                        s != cpu && coaches[s].ChangedFinish, Frames.Count, Goals(match.Ram, s) < Goals(match.Ram, 1-s));
+                    Attacks[s].Observe(match.Ram, field.Carrier, match.Facts, Stats[s],
+                        s != cpu && coaches[s].ChangedFinish, Frames.Count, score.Goals(s) < score.Goals(1 - s));
             Audit.Record(match.Ram, match.Facts, frame ? Frames.Count : -1);
             Variety?.Observe(match.Ram, coaches, Audit.Step, match.Facts, frame ? Frames.Count : -1);
             Zones?.Observe(match.Ram, coaches, Audit, match.Facts, frame ? Frames.Count : -1, match.Humans!, pads);
@@ -271,7 +275,7 @@ internal sealed class Fixture(ClassicPrgRom rom, int left, int right, ushort see
         }
         if (study != null) return;
         Audit.Finish();
-        for (int s = 0; s < 2; s++) Stats[s].Goals = Goals(match.Ram, s);
+        for (int s = 0; s < 2; s++) Stats[s].Goals = score.Goals(s);
         Steps = match.Steps;
         FinalHash = match.Hash();
     }
@@ -294,11 +298,11 @@ internal sealed class Fixture(ClassicPrgRom rom, int left, int right, ushort see
     }
 
     // The built-in CPU chooses its own formation at the start of each half.
-    private static TeamLineup CpuLineup(ReadOnlySpan<byte> ram, int side)
+    private static TeamLineup CpuLineup(ClassicTeamState team)
     {
-        var characters = new byte[6];
-        for (int p = 0; p < 6; p++) characters[p] = (byte)(ram[0x532 + side + p * 2] % 6);
-        return new TeamLineup((Formation)(ram[0x530 + side] & 3), characters, new byte[6], 0);
+        var characters = new byte[TeamLineup.Positions];
+        for (int p = 0; p < characters.Length; p++) characters[p] = (byte)(team.RosterIndex(p) % TeamLineup.Positions);
+        return new TeamLineup((Formation)((byte)team.Formation & 3), characters, new byte[TeamLineup.Positions], 0);
     }
 
     private static void Resume(ClassicMatch match, MatchConfig config, TeamLineup[] lineup) =>
@@ -331,48 +335,52 @@ internal sealed class Fixture(ClassicPrgRom rom, int left, int right, ushort see
             throw new InvalidOperationException("Checkpoint failed replay verification.");
     }
 
-    private static int Owner(ReadOnlySpan<byte> ram) => (ram[0x492] & 64) != 0 && ram[0x4D6] < 12 ? ram[0x4D6] : -1;
     internal static int[] Frame(ReadOnlySpan<byte> ram)
     {
-        int[] f = new int[5 + 13 * 3];
-        f[0] = ram[0x5C1] * 60 + ram[0x5C0] * 10 + ram[0x5BF];
-        f[1] = ram[0x559] + 1;
-        f[2] = Goals(ram, 0);
-        f[3] = Goals(ram, 1);
-        f[4] = Owner(ram);
-        for (int o = 0; o < 13; o++)
+        var state = new ClassicMatchState(ram);
+        var score = state.Scoreboard;
+        var field = state.Fields;
+        int[] f = new int[5 + (ClassicFieldState.BallIndex + 1) * 3];
+        f[0] = score.Regulation.Seconds;
+        f[1] = score.Half;
+        f[2] = score.Goals(0);
+        f[3] = score.Goals(1);
+        f[4] = field.Carrier;
+        for (int o = 0; o <= ClassicFieldState.BallIndex; o++)
         {
-            f[5 + 3 * o] = X(ram, o);
-            f[6 + 3 * o] = ram[0x34D + o] | ram[0x360 + o] << 8;
-            f[7 + 3 * o] = (short)(ram[0x386 + o] | ram[0x399 + o] << 8);
+            var obj = field.Object(o);
+            f[5 + 3 * o] = obj.X;
+            f[6 + 3 * o] = obj.Y;
+            f[7 + 3 * o] = (short)obj.Z;
         }
         return f;
     }
 
     private PlayerLog Player(int obj, int half) => Stats[obj & 1].Players[(half == 0 ? First : Second)[obj & 1].Characters[obj / 2]];
 
-    private void Record(ReadOnlySpan<byte> ram, List<MatchFact> facts, bool capture)
+    private void Record(ClassicMatchState state, List<MatchFact> facts, bool capture)
     {
         void Mark(int obj, string move)
         {
             if (capture && Roles[obj & 1]) Highlights.Add((Frames.Count, obj, move));
         }
-        int half = ram[0x559], owner = Owner(ram);
-        bool live = ram[0x59] == 2 && ram[0x58] == 0 && ram[0x5C] == 0;
-        if (TrackControl) ObservePressure(ram, live, owner, facts);
+        var field = state.Fields;
+        int half = state.HalfIndex, owner = field.Carrier;
+        bool live = state.OnField && state.Flags == 0;
+        if (TrackControl) ObservePressure(state, live, owner, facts);
         if (!live || --_reboundLife <= 0) _reboundSide = -1;
         if (live)
         {
             for (int s = 0; s < 2; s++)
             {
                 Stats[s].OpenSteps++;
-                if (s == 0 ? X(ram, 2) > 512 : X(ram, 3) < 512) Stats[s].ForwardHigh++;
-                if (s == 0 ? X(ram, 8) < 512 : X(ram, 9) > 512) Stats[s].LastManHome++;
+                if (s == 0 ? field.Player(2).X > 512 : field.Player(3).X < 512) Stats[s].ForwardHigh++;
+                if (s == 0 ? field.Player(8).X < 512 : field.Player(9).X > 512) Stats[s].LastManHome++;
             }
         }
         for (int obj = 0; obj < 10; obj++)
         {
-            int move = ram[0x459 + obj] & 127;
+            int move = state.Movement(obj) & 127;
             int previous = _movement[obj];
             _movement[obj] = move;
             if (!live || move == previous) continue;
@@ -384,10 +392,10 @@ internal sealed class Fixture(ClassicPrgRom rom, int left, int right, ushort see
                 case 0x31: Player(obj, half).Dives++; Mark(obj, "Нырок"); break;
             }
         }
-        if (ram[0x59] == 2 && ram[0x58] == 0 && ram[0x5C] == 0 && owner >= 0)
+        if (live && owner >= 0)
         {
             Player(owner, half).Holds++;
-            int x = X(ram, owner);
+            int x = field.Player(owner).X;
             if ((owner % 2 == 0 ? x : 1024 - x) >= 672) Stats[owner & 1].AttackingSteps++;
         }
         foreach (var fact in facts)
@@ -407,12 +415,14 @@ internal sealed class Fixture(ClassicPrgRom rom, int left, int right, ushort see
                 case MatchAction.PassShot:
                     actor.Shots++;
                     if (fact.Action == MatchAction.PassShot) { actor.PassShots++; Mark(o, "Пас-удар"); }
-                    if (ram[0x386 + o] > 0) actor.AirShots++;
-                    if ((o % 2 == 0 ? 912 - X(ram, o) : X(ram, o) - 112) <= 180) actor.CloseShots++;
+                    bool airborne = state.HeightLow(o) > 0;
+                    if (airborne) actor.AirShots++;
+                    int shotX = field.Player(o).X;
+                    if ((o % 2 == 0 ? 912 - shotX : shotX - 112) <= 180) actor.CloseShots++;
                     if (_reboundSide == (o & 1)) { actor.FollowUps++; Mark(o, "Повторный удар"); }
                     _reboundSide = -1;
                     if (fact.Action == MatchAction.Shot && fact.Detail != 0) { actor.Supers++; Mark(o, "Супер"); }
-                    else if (ram[0x386 + o] > 0 && Math.Abs(X(ram, o) - ((o & 1) == 0 ? 912 : 112)) <= 180)
+                    else if (airborne && Math.Abs(shotX - ((o & 1) == 0 ? 912 : 112)) <= 180)
                         Mark(o, "Удар в прыжке вблизи ворот");
                     _shot = o;
                     _pass = -1;

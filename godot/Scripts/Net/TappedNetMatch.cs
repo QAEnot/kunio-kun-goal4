@@ -20,7 +20,7 @@ public sealed class TappedNetMatch : INetMatch
 {
     /// <summary>A recorded step: the state before it (after its commands), the inputs it ran with, the APU register shadow before it,
     /// its step number (-1: unknown, after a server state) and the APU writes it made (address &lt;&lt; 8 | value).</summary>
-    public sealed record Entry(byte[] Before, byte[] Inputs, byte[] ApuBefore, int Step, int[] Writes);
+    public readonly record struct Entry(ReadOnlyMemory<byte> Before, byte[] Inputs, ReadOnlyMemory<byte> ApuBefore, int Step, int[] Writes);
 
     private const int KeptShadows = 512;                                        // more than the session's ring
 
@@ -33,6 +33,7 @@ public sealed class TappedNetMatch : INetMatch
     {
         Inner = inner ?? throw new ArgumentNullException(nameof(inner));
         Inner.Match.Apu.Write = (address, value) => _writes.Add(address << 8 | value);
+        Inner.Match.Apu.Requested += (sound, music) => Audio?.Request(sound, music);
     }
 
     public ClassicNetMatch Inner { get; }
@@ -40,11 +41,20 @@ public sealed class TappedNetMatch : INetMatch
     /// <summary>E5.n: gets every recorded step (the measurement).</summary>
     public AudioRollback? Audio { get; set; }
 
-    /// <summary>Steps recorded since <see cref="Take"/> last ran.</summary>
+    /// <summary>Steps recorded since the last batch was taken.</summary>
     public int Recorded => _entries.Count;
 
     /// <summary>Loads of a state the tap did not save (a server state, E5.j): the register shadow stays the predicted run's.</summary>
     public int UnknownLoads { get; private set; }
+
+    internal void DrainTo(List<Entry> batch)
+    {
+        batch.Clear();
+        batch.AddRange(_entries);
+        _entries.Clear();
+    }
+
+    internal void DiscardRecorded() => _entries.Clear();
 
     /// <summary>The newest <paramref name="count"/> recorded steps, oldest first (fewer when fewer were recorded: a resync jumped);
     /// clears the record.</summary>
@@ -67,10 +77,18 @@ public sealed class TappedNetMatch : INetMatch
     public string Check(Command command) => Inner.Check(command);
     public void Apply(Command command) => Inner.Apply(command);                 // its APU writes count to the next step
 
-    public void Step(ReadOnlySpan<byte> inputs)
+    public void Step(ReadOnlySpan<byte> inputs) =>
+        RecordStep(inputs, Inner.SaveState(), (byte[])Inner.Match.Apu.Registers.Clone());
+
+    public ReadOnlyMemory<byte> SaveAndStep(ReadOnlySpan<byte> inputs)
     {
-        byte[] before = Inner.SaveState();
-        byte[] apu = (byte[])Inner.Match.Apu.Registers.Clone();
+        byte[] before = Capture(out byte[] apu);
+        RecordStep(inputs, before, apu);
+        return before;
+    }
+
+    private void RecordStep(ReadOnlySpan<byte> inputs, byte[] before, byte[] apu)
+    {
         Inner.Step(inputs);
         var entry = new Entry(before, inputs.ToArray(), apu, _next, _writes.ToArray());
         _writes.Clear();
@@ -82,10 +100,13 @@ public sealed class TappedNetMatch : INetMatch
 
     public ulong Hash() => Inner.Hash();
 
-    public byte[] SaveState()
+    public byte[] SaveState() => Capture(out _);
+
+    private byte[] Capture(out byte[] apu)
     {
         byte[] state = Inner.SaveState();
-        _shadows.Enqueue((state, (byte[])Inner.Match.Apu.Registers.Clone(), _next));
+        apu = (byte[])Inner.Match.Apu.Registers.Clone();
+        _shadows.Enqueue((state, apu, _next));
         if (_shadows.Count > KeptShadows) _shadows.Dequeue();
         return state;
     }
@@ -99,10 +120,12 @@ public sealed class TappedNetMatch : INetMatch
             if (s.State.Length != state.Length || !state.Overlaps(s.State)) continue;
             s.Registers.CopyTo(Inner.Match.Apu.Registers, 0);
             _next = s.Step;
+            Audio?.Loaded(localSnapshot: true);
             return;
         }
 
         UnknownLoads++;
+        Audio?.Loaded(localSnapshot: false);
         _next = -1;
     }
 

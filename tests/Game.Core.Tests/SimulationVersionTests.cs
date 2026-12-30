@@ -36,6 +36,15 @@ public class SimulationVersionTests(ITestOutputHelper output)
         [21] = 0xA5F09BEA7FFD1D24UL, // E44.d: Last shot lead time in playable matches.
         [22] = 0xA5F09BEA7FFD1D24UL, // E46.n: Prime penalty pads in configured matches.
         [23] = 0xA5F09BEA7FFD1D24UL, // E28.g: R5 only in configured matches.
+        [24] = 0xA76968B42E5A7853UL, // E47.d: headless field uploads control footprint reuse and carrier decisions.
+        [25] = 0xA76968B42E5A7853UL, // E47.o: restart takers in configured games and playable career only.
+        [26] = 0xA76968B42E5A7853UL, // E47.l.1: R5 keeper orders only.
+        [27] = 0xA76968B42E5A7853UL, // E47.l.2: R5 field decisions only.
+        [28] = 0xA76968B42E5A7853UL, // E47.l.2.1: R5 order handlers only.
+        [29] = 0xA76968B42E5A7853UL, // E47.l.2.2: R5 keeper pass targets.
+        [30] = 0xA76968B42E5A7853UL, // E47.l.2.2.1: R5 restart targets and keeper jump.
+        [31] = 0xA76968B42E5A7853UL, // E47.l.2.2.1.1: R5 kick requests and busy receivers.
+        [32] = 0xA76968B42E5A7853UL, // E9.d: all Minibattle levels use pad inputs. Raw CPU trace unchanged.
     };
 
     [SkippableFact]

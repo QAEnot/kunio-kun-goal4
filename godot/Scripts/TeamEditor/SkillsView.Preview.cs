@@ -32,6 +32,7 @@ public partial class SkillsView
         _elapsed = 0;
         _tick = 0;
         var ram = new byte[ClassicMatch.StateSize];
+        var player = new ClassicFieldState(ram).Player(0);
         Vector2 min = Vector2.Zero, max = Vector2.Zero;
         int height = 0, action = 0x20;
         if (_skill!.InAir && KunioSession.Prg is { } source)
@@ -40,7 +41,7 @@ public partial class SkillsView
             // existing vertical velocity and height are carried through unchanged.
             CustomSkillState.Launch(ram, 0, SkillJump.Normal, source);
             ClassicMotionIntegrator.Integrate(ram, 0);
-            height = ram[0x386];
+            height = (byte)player.Z;
             action = 0x30;
         }
         for (int i = 0; i < _skill!.Phases.Count; i++)
@@ -59,16 +60,16 @@ public partial class SkillsView
                     CustomSkillState.ApplyVelocity(ram, 0, p.Direction, p.Speed, 0, rom);
                     if (action != 0x20) ClassicShot.ClampSpeed(ram, 0, rom);
                     ClassicMotionIntegrator.Integrate(ram, 0);
-                    height = (short)(ram[0x386] | ram[0x399] << 8);
+                    height = (short)player.Z;
                     if (height <= 0 && action != 0x20)
                     {
                         height = 0;
                         action = 0x20;
-                        ram[0x373] = ram[0x386] = ram[0x399] = 0;
+                        new ClassicMatchEditor(ram).GroundPlayer(0);
                         ClassicVerticalMotion.Stop(ram, 0);
                     }
                 }
-                var pos = new Vector2((short)(ram[0x314] | ram[0x327] << 8), (short)(ram[0x34D] | ram[0x360] << 8));
+                var pos = new Vector2((short)player.X, (short)player.Y);
                 _path.Add((i, pos, height, action, j));
                 min = min.Min(pos - new Vector2(0, height));
                 max = max.Max(pos);

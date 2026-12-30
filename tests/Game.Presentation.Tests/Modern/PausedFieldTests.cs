@@ -21,6 +21,7 @@ public class PausedFieldTests
             Field = new FieldLayer(), Sprites = new SpriteLayer(), SmoothMotion = smooth, SmoothCamera = true
         };
         view.StepState.Rules = new MatchRules(config);
+        view.LocalFieldSize = (WideView.Width, WideView.FieldLines);
         view.StepState.ViewRule = ClassicViewRule.Wide;
         var hud = new Hud(_ => new byte[8], new HudLabels());
         start.PadHumans.CopyTo(hud.PadHumans);
@@ -65,6 +66,7 @@ public class PausedFieldTests
             Field = new FieldLayer(), Sprites = new SpriteLayer(), SmoothMotion = smooth, SmoothCamera = smooth
         };
         view.StepState.Rules = MatchRules.ForNetplay(config);
+        view.LocalFieldSize = (WideView.Width, WideView.FieldLines);
         view.StepState.ViewRule = ClassicViewRule.Wide;
         byte[] ram = start.Ram.ToArray(), pads = new byte[4];
         view.InterruptsFromState(ram);

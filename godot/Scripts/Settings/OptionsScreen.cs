@@ -42,6 +42,7 @@ public partial class OptionsScreen : UiScreenView
 
     /// <summary>E22.f: "Покинуть комнату" chosen (saved first).</summary>
     public event Action? LeaveRoom;
+    internal event Action<bool>? ReturnChosen;
 
     protected override byte Tune => Overlay ? (byte)0 : Audio.MenuMusic.Menu;
 
@@ -62,6 +63,7 @@ public partial class OptionsScreen : UiScreenView
         _menu.InRoom = InRoom;
         if (InRoom) _menu.Relabel(t);
         _menu.LeaveRoom += () => { Save(); LeaveRoom?.Invoke(); };
+        _menu.ReturnChosen += yes => { Save(); ReturnChosen?.Invoke(yes); };
         ListVersions();
         return _menu;
     }

@@ -7,6 +7,7 @@ using Kunio.Client.Settings;
 using Kunio.Game.Content.Text;
 using Kunio.Game.Core.Flow;
 using Kunio.Game.Core.Sprites;
+using Kunio.Game.Net.Messages;
 
 namespace Kunio.Client.Ui.Screens;
 
@@ -25,9 +26,33 @@ namespace Kunio.Client.Ui.Screens;
 /// E25.aa: the mouse: a row under it takes the focus, a click chooses it (a value row steps to the next value).
 /// Misako points to the hints. Older packs keep the music screen's cheerleader.
 /// </summary>
-public sealed class SettingsMenuScreen : UiScreen
+public sealed partial class SettingsMenuScreen : UiScreen
 {
-    public enum Page { Main, Controls, Versions }
+    public enum Page { Main, Controls, Versions, ConfirmReturn, Seats }
+    public enum ReturnKind { None, Local, Ask, Answer }
+    public ReturnKind ReturnMode { get; private set; }
+    public event Action<bool>? ReturnChosen;
+
+    public ReturnAction Choice { get; private set; }
+    public bool Rematch => Choice == ReturnAction.Rematch;
+    private bool _inFixture;
+    private bool _canFinish;
+    private int _games;
+
+    public void ShowReturn(ReturnKind mode, ReturnAction incoming = ReturnAction.Request,
+        bool inFixture = true, bool canFinish = true, int games = 0)
+    {
+        if (mode == ReturnMode && (mode != ReturnKind.Answer || incoming == Choice) &&
+            _inFixture == inFixture && _canFinish == canFinish && _games == games) return;
+        _inFixture = inFixture;
+        _canFinish = canFinish;
+        _games = games;
+        Choice = incoming;
+        ReturnMode = mode;
+        if (mode == ReturnKind.Answer && Shown is Page.Main or Page.ConfirmReturn) Open(Page.ConfirmReturn);
+        else if (Shown == Page.ConfirmReturn) Open(Page.Main);
+        else if (Shown == Page.Main) Relabel(Text);
+    }
 
     private int _section;
     public const int RowStep = 12, MainRowStep = 12, FirstRow = 24, CheerX = 224, CheerY = 168, HintY = 172;
@@ -40,7 +65,14 @@ public sealed class SettingsMenuScreen : UiScreen
     public static readonly AspectMode[] Aspects = { AspectMode.Nes8x7, AspectMode.SquarePixels };
     public static readonly ScreenFilter[] Filters = { ScreenFilter.Nearest, ScreenFilter.Linear };
     public static readonly ShotRule[] ShotRules = { ShotRule.Hack, ShotRule.Original };
-    public static readonly int[] SimulationRates = { 20, 30, 60 };
+    // A server can still send a legacy rate. Show its current value only
+    // while it is active, so editing other settings preserves the match.
+    internal static (string[] Labels, int Selected) SpeedChoices(Strings text, int fps)
+    {
+        string[] labels = { "×1", text["settings.speed.fast"] };
+        int index = Array.IndexOf(ClientSettings.PlayerRates, fps);
+        return index >= 0 ? (labels, index) : ([.. labels, text["settings.speed.legacy"]], labels.Length);
+    }
     public static readonly SkillRule[] SkillRules = { SkillRule.Hack, SkillRule.Original };
     public static readonly string[] ButtonNames = { "button.a", "button.b", "button.select", "button.start", "button.up", "button.down", "button.left", "button.right" };
 
@@ -127,7 +159,8 @@ public sealed class SettingsMenuScreen : UiScreen
     private int _y;
 
     /// <summary>The distance of the shown page's rows.</summary>
-    public int Step => Shown == Page.Main ? MainRowStep : RowStep;
+    public int Step => Shown == Page.Main && (HasSeats || _canFinish && ReturnMode != ReturnKind.None)
+        ? 10 : Shown == Page.Main ? MainRowStep : RowStep;
 
     private int NextY() { int y = _y; _y += Step; return y; }
 
@@ -136,6 +169,34 @@ public sealed class SettingsMenuScreen : UiScreen
         Rows.Clear();
         _y = Shown == Page.Main ? 20 : FirstRow;
         Strings t = Text;
+        if (Shown == Page.Seats) { BuildSeats(t); return; }
+        if (Shown == Page.ConfirmReturn)
+        {
+            bool end = Choice == ReturnAction.EndSeries;
+            string prefix = end ? "settings.end" : Rematch ? "settings.rematch" : "settings.return";
+            string suffix = ReturnMode switch { ReturnKind.Ask => ".ask", ReturnKind.Answer => ".answer", _ => ".title" };
+            Elements.Add(new UiHeader(t[prefix + suffix]) { Y = 40 });
+            if (end)
+            {
+                Elements.Add(new UiLabel(t["settings.end.keep"], UiColors.Text) { Y = 65 });
+                Elements.Add(new UiLabel(t.Format("settings.end.count", _games), UiColors.Tab) { Y = 81 });
+                if (_inFixture) Elements.Add(new UiLabel(t["settings.end.void"], UiColors.Tab) { Y = 95 });
+            }
+            else
+            {
+                Elements.Add(new UiLabel(t[prefix + ".teams"], UiColors.Text) { Y = 69 });
+                Elements.Add(new UiLabel(t["settings.return.void"], UiColors.Tab) { Y = 85 });
+                Elements.Add(new UiLabel(t["settings.return.series"], UiColors.Tab) { Y = 97 });
+            }
+            if (ReturnMode == ReturnKind.Ask)
+                Elements.Add(new UiLabel(t["settings.return.timer"], UiColors.Tab) { Y = 109 });
+            _y = 140;
+            AddAction("keep", t[end ? "settings.end.no" : "settings.return.no"], () => ReturnChosen?.Invoke(false));
+            _y += 6;
+            AddAction("confirm", t[ReturnMode == ReturnKind.Ask ? "settings.return.send" : prefix + ".yes"],
+                () => ReturnChosen?.Invoke(true));
+            return;
+        }
         string title = Shown switch { Page.Main => "options.title", Page.Controls => "options.tab.controls", _ => "settings.versions" };
         Elements.Add(new UiHeader(t[title]) { Y = Shown == Page.Main ? 5 : 8, X = 16 });
         if (Shown == Page.Main) BuildMain(t); else if (Shown == Page.Controls) BuildControls(t); else BuildVersions(t);
@@ -201,8 +262,9 @@ public sealed class SettingsMenuScreen : UiScreen
         {
             Elements.Add(new UiLabel(t[InRoom ? "ui.room" : "ui.defaults"], UiColors.Tab) { Y = NextY() });
             var room = InRoom ? Net.NetSession.Client?.Lobby?.Config : null;
-            AddValue("simulation_fps", t["settings.simulation_fps"], new[] { "20 (x1)", "30 (x1.5)", "60 (x3)" },
-                Array.IndexOf(SimulationRates, room?.SimulationFps ?? Settings.SimulationFps), i => Settings.SimulationFps = SimulationRates[i]);
+            var speed = SpeedChoices(t, room?.SimulationFps ?? Settings.SimulationFps);
+            AddValue("simulation_fps", t["settings.simulation_fps"], speed.Labels,
+                speed.Selected, i => Settings.SimulationFps = ClientSettings.PlayerRates[i]);
             AddValue("shots", t["settings.shots"], new[] { t["settings.shots.hack"], t["settings.shots.original"] }, Array.IndexOf(ShotRules, room?.ShotRule ?? Settings.ShotRule),
                 i => Settings.ShotRule = ShotRules[i]);
             AddValue("skills", t["settings.skills"], new[] { t["settings.shots.hack"], t["settings.shots.original"] }, Array.IndexOf(SkillRules, room?.SkillRule ?? Settings.SkillRule),
@@ -221,9 +283,22 @@ public sealed class SettingsMenuScreen : UiScreen
             if (InRoom)
                 foreach (var row in Rows.Values.OfType<UiValueRow>()) row.Enabled = false;
         }
-        _y += 8;
+        _y += ReturnMode != ReturnKind.None ? 2 : 8;
         AddAction("controls", t["options.tab.controls"], () => Open(Page.Controls));
         AddAction("versions", t["settings.versions"], () => Open(Page.Versions));      // E30.i
+        if (HasSeats) AddAction("seat", t[_invite == null ? "seat.invite" : "seat.title"], () => Open(Page.Seats));
+        void Confirm(ReturnAction action) { Choice = action; Open(Page.ConfirmReturn); }
+        if (ReturnMode is ReturnKind.Ask or ReturnKind.Local)
+        {
+            if (_inFixture)
+            {
+                AddAction("rematch", t["settings.rematch"], () => Confirm(ReturnAction.Rematch));
+                AddAction("return", t["settings.return"], () => Confirm(ReturnAction.Request));
+            }
+            if (_canFinish) AddAction("endSeries", t["settings.end"], () => Confirm(ReturnAction.EndSeries));
+        }
+        else if (ReturnMode == ReturnKind.Answer)
+            AddAction("return", t["settings.return.reply"], () => Open(Page.ConfirmReturn));
         if (InRoom) AddAction("leave", t["settings.leave_room"], () => LeaveRoom?.Invoke());   // E22.f
         AddAction("back", t["common.back"], () => Done?.Invoke());
     }
@@ -315,8 +390,12 @@ public sealed class SettingsMenuScreen : UiScreen
         Page from = Shown;
         Shown = page;
         Relabel(Text);
-        if (page == Page.Controls) Focus = Elements.IndexOf(Rows["pad"]);
+        if (page == Page.Seats) Focus = Elements.FindIndex(row => row.Focusable);
+        else if (page == Page.ConfirmReturn) Focus = Elements.IndexOf(Rows["keep"]);
+        else if (page == Page.Controls) Focus = Elements.IndexOf(Rows["pad"]);
         else if (page == Page.Versions) Focus = Elements.IndexOf(Rows[Rows.ContainsKey("start") ? "start" : "back"]);
+        else if (from == Page.ConfirmReturn && Rows.TryGetValue(ReturnMode == ReturnKind.Answer
+            ? "return" : Choice == ReturnAction.EndSeries ? "endSeries" : Rematch ? "rematch" : "return", out var row)) Focus = Elements.IndexOf(row);
         else Focus = Elements.IndexOf(Rows[from == Page.Versions ? "versions" : "controls"]);
     }
 

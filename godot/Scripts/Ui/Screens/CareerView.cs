@@ -1,3 +1,4 @@
+using Kunio.Game.Core;
 using System;
 using System.IO;
 using System.Text.Json;
@@ -185,7 +186,9 @@ public partial class CareerView : UiScreenView
             byte[]? kickoff = null;
             screen.Kickoff += state => kickoff = state;
             Tap(PadBits.Start);
-            if (kickoff == null || kickoff[0x532] != 6 || kickoff[0x57] != 0x81 || kickoff[0x530] != 1 || kickoff[0x5D3] != 0x54)
+            var opening = new ClassicMatchState(kickoff);
+            if (kickoff == null || opening.RosterIndex(0) != 6 || opening.Mode != 0x81 ||
+                (byte)opening.Team(0).Formation != 1 || opening.Team(0).Tactics != 0x54)
                 throw new InvalidOperationException("Career squad or match failed");
             var career = screen.Career!;
             void ReturnToMenu(ClassicCareer? match)
@@ -201,7 +204,7 @@ public partial class CareerView : UiScreenView
                 // Short fixture with a goal already scored. Use the actual pack and both field transitions.
                 byte[] state = kickoff ?? throw new InvalidOperationException("No career kickoff");
                 kickoff = null;
-                state[0x52E] = 1;
+                new ClassicMatchEditor(state).SetScore(0, 1);
                 MatchStarter.SetClock(state, 1);
                 using var field = new Video.PpuFrameSource(KunioSession.Prg!, KunioSession.Chr!, state,
                     Kunio.Game.Core.ClassicViewRule.Wide)
@@ -226,12 +229,12 @@ public partial class CareerView : UiScreenView
                     using var frame = Image.CreateFromData(field.Width, field.Height, false, Image.Format.Rgb8, rgb);
                     frame.SavePng(Path.Combine(shots, name + ".png"));
                 }
-                for (int i = 0; i < 2500 && field.Ram[0x58] == 0; i++)
+                for (int i = 0; i < 2500 && field.ReadState().Screen == 0; i++)
                 {
                     pads[0] = i % 20 == 0 ? PadBits.A : (byte)0;
                     field.Step(pads);
                     // Wait for live play, past the pitch fade-in.
-                    while (checkKits && field.Ram[0x59] == 2 && field.TryTake(pixels, null, colours))
+                    while (checkKits && field.ReadState().Subscreen == 2 && field.TryTake(pixels, null, colours))
                     {
                         if (!field.TakenField || !CheckFieldKits(art!, pixels, colours, half)) continue;
                         SaveFrame($"career-field-{half + 1}");
@@ -239,7 +242,7 @@ public partial class CareerView : UiScreenView
                     }
                     // The running figures at half-time require both pack assets. Only the
                     // T358 figures use indices above the NES palette on this screen.
-                    while (checkBreak && field.Ram[0x59] == 8 && field.Ram[0x5B2] == 0x80 && field.TryTake(pixels, null, colours))
+                    while (checkBreak && field.ReadState() is { Subscreen: 8, FadeFlags: 0x80 } && field.TryTake(pixels, null, colours))
                     {
                         if (!field.TakenStadium || !pixels.AsSpan().ContainsAnyInRange((byte)SpritePalettes.FirstColour, byte.MaxValue)) continue;
                         SaveFrame("career-half-time");
@@ -255,7 +258,7 @@ public partial class CareerView : UiScreenView
                 if ((held != null) != career.HalfTime) throw new InvalidOperationException("Career recorder lost");
                 ReturnToMenu(career);
             }
-            if (kickoff[0x55A] != 3) throw new InvalidOperationException("Career tune not applied");
+            if (new ClassicMatchState(kickoff).FieldTune != 3) throw new InvalidOperationException("Career tune not applied");
             string saved = File.ReadAllText(slot);
             for (int half = 0; half < 2; half++)
             {
@@ -269,7 +272,8 @@ public partial class CareerView : UiScreenView
                     Tap(PadBits.Right);
                     Tap(PadBits.A);
                     Tap(PadBits.Start);
-                    if (saved != File.ReadAllText(slot) || kickoff == null || kickoff[0x530] != 2 || kickoff[0x5D3] != 0x54)
+                    var next = new ClassicMatchState(kickoff);
+                    if (saved != File.ReadAllText(slot) || kickoff == null || (byte)next.Team(0).Formation != 2 || next.Team(0).Tactics != 0x54)
                         throw new InvalidOperationException("Second half lost tactics");
                 }
             }

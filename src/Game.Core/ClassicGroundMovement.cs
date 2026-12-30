@@ -14,18 +14,19 @@ namespace Kunio.Game.Core
     {
         public static void RunHandler(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, objectIndex);
-            int x = objectIndex, movement = ram[0x459 + x] & 0x7F;
+            int x = objectIndex, movement = cpu.Slot(x).Movement & 0x7F;
             if (movement != 1 && movement != 0x20 && movement != 0x21 && movement != 0x0F && movement != 0x12 && movement != 0x26 && movement != 0x1B && movement != 0x1C)
                 throw new NotSupportedException("Only movement handlers 01, 0F, 12, 1B, 1C, 20, 21 and 26 are ported.");
-            byte dispatchY = unchecked((byte)(ram[0x459 + x] << 1));
-            bool fresh = ram[0x459 + x] < 0x80;
+            byte dispatchY = unchecked((byte)(cpu.Slot(x).Movement << 1));
+            bool fresh = cpu.Slot(x).Movement < 0x80;
             switch (movement)
             {
                 case 0x01:
                     if (fresh)
                     {
-                        ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                        ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
                         ClassicVerticalMotion.Stop(ram, x);
                     }
                     ClassicPlayerAnimation.SelectSubtype(ram, x, 0, dispatchY, rom);
@@ -33,7 +34,7 @@ namespace Kunio.Game.Core
                     ClassicPlanarMotion.ApplyFriction(ram, x, 4, rom);
                     break;
                 case 0x20:
-                    if (fresh) ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                    if (fresh) ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
                     ClassicPlayerAnimation.SelectSubtype(ram, x, 0, dispatchY, rom);
                     if (ClassicStepState.Current is { Rules: { }, Teams: { } teams } step && step.Moves.Frame(teams, x) is { } phase)
                     {
@@ -45,17 +46,17 @@ namespace Kunio.Game.Core
                     ClassicPlanarMotion.UpdateAnimationFacing(ram, x);
                     break;
                 case 0x1B: case 0x1C:                                            // 83C1 / 83DB
-                    if (fresh) ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
-                    ram[0x496 + x] = (byte)((movement == 0x1B ? ram[0x4A3 + x] ^ 0x80 : ram[0x4A3 + x]) | 0x40);
+                    if (fresh) ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
+                    cpu.Slot(x).MovementAngle = (byte)((movement == 0x1B ? cpu.Slot(x).Facing ^ 0x80 : cpu.Slot(x).Facing) | 0x40);
                     ClassicPlanarMotion.SetProfileVelocity(ram, x, movement == 0x1B ? (byte)2 : (byte)4, rom);
                     break;
                 case 0x12:                                                       // 84CB
-                    if (fresh) ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                    if (fresh) ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
                     break;
                 case 0x26:                                                       // 84D6
                     if (fresh)
                     {
-                        ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                        ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
                         ClassicPlayerAnimation.SelectSubtype(ram, x, 2, 0, rom);
                     }
                     break;
@@ -65,12 +66,12 @@ namespace Kunio.Game.Core
                 case 0x0F:
                     if (fresh)
                     {
-                        ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                        ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
                         ClassicVerticalMotion.Stop(ram, x);
                     }
                     ClassicPlayerAnimation.SelectSubtype(ram, x, 0, dispatchY, rom);
                     ClassicPlanarMotion.ApplyFriction(ram, x, 2, rom);
-                    if ((ram[0x3F6 + x] | ram[0x3E8 + x] | ram[0x412 + x] | ram[0x404 + x]) == 0)
+                    if ((cpu.Slot(x).VelocityXHigh | cpu.Slot(x).VelocityXLow | cpu.Slot(x).VelocityYHigh | cpu.Slot(x).VelocityYLow) == 0)
                     {
                         ClassicPlayerAnimation.EndMovement(ram, x, rom); // 9B49: JSR 8B6C; PLA; PLA; RTS
                         return;
@@ -83,23 +84,24 @@ namespace Kunio.Game.Core
         // 06:844D up to JMP 8409. Returns false when it ends with movement $0F (JMP 8436 RTS).
         private static bool Turn(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, byte dispatchY)
         {
+            var cpu = ClassicImage.From(ram);
             if (fresh)
             {
-                ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
                 ClassicPlanarMotion.UpdateFacing(ram, x);
             }
             ClassicPlayerAnimation.SelectSubtype(ram, x, 0, dispatchY, rom);
             int angle;
-            if (ram[0x4B0 + x] == 0xFF) angle = ram[0x4A3 + x] | 0x40;
+            if (cpu.Slot(x).NewAngle == 0xFF) angle = cpu.Slot(x).Facing | 0x40;
             else
             {
-                int rotated = (ram[0x4B0 + x] >> 1) | (ram[0x4A3 + x] & 0x80);
+                int rotated = (cpu.Slot(x).NewAngle >> 1) | (cpu.Slot(x).Facing & 0x80);
                 angle = ClassicCpuSpace.Bank06(rom, 0x8498 + (rotated >> 4));
             }
-            ram[0x496 + x] = (byte)angle;
-            if (((angle ^ ram[0x4A3 + x]) & 0x80) != 0)
+            cpu.Slot(x).MovementAngle = (byte)angle;
+            if (((angle ^ cpu.Slot(x).Facing) & 0x80) != 0)
             {
-                ram[0x459 + x] = 0x0F;
+                cpu.Slot(x).Movement = 0x0F;
                 return false;
             }
             ClassicPlanarMotion.SetVelocity(ram, x, rom);
@@ -110,13 +112,14 @@ namespace Kunio.Game.Core
         /// <summary>06:8409, the shared tail of the ground movement handlers.</summary>
         internal static void Tail(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicTerrain.UpdateSurface(ram, x, rom);
             ClassicFieldMotion.PrepareHeight(ram, x, rom);
             ClassicMotionIntegrator.Integrate(ram, x);
             ClassicFieldMotion.AttachHeight(ram, x, rom);
             ClassicTerrain.Land(ram, x, rom);
             ClassicFieldMotion.FindBounds(ram, x, rom);
-            if (ram[0x1C] != 0 && (ram[0x459 + x] & 0x7F) == 0x21) ram[0x459 + x] = 1;
+            if (cpu.Scratch[0x1C] != 0 && (cpu.Slot(x).Movement & 0x7F) == 0x21) cpu.Slot(x).Movement = 1;
             ClassicFieldMotion.ApplyBounds(ram, x);
             ClassicPlayerAnimation.AdvanceAny(ram, x, rom);
             ClassicFieldMotion.FlipAnimation(ram, x);

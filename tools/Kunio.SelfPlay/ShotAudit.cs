@@ -15,7 +15,7 @@ internal sealed class ShotAudit
     // Z <= 47. HighGoal splits its 48 pixel height in two. EndY < 196 means the far
     // side of the pitch in the diagram, independent of the ball's height.
     private const int PostTop = 164, PostBottom = 228, Bar = 48;
-    private const int Ball = 12;
+    private const int Ball = ClassicFieldState.BallIndex;
 
     // Step counts calls starting at zero. Frame is the diagram index or -1. Player and Other
     // are object numbers. Character is the local roster index at release, even after a swap.
@@ -58,21 +58,20 @@ internal sealed class ShotAudit
     internal int Step => _step;
     private int _step = -1, _reboundSide = -1, _reboundUntil;
 
-    private static int X(ReadOnlySpan<byte> ram, int o) => ram[0x314 + o] | ram[0x327 + o] << 8;
-    private static int Y(ReadOnlySpan<byte> ram, int o) => ram[0x34D + o] | ram[0x360 + o] << 8;
-    private static int Z(ReadOnlySpan<byte> ram, int o) => (short)(ram[0x386 + o] | ram[0x399 + o] << 8);
-
     public void Record(ReadOnlySpan<byte> ram, List<MatchFact> facts, int frame)
     {
         _step++;
-        int half = ram[0x559] + 1;
-        bool live = ram[0x58] == 0 && ram[0x59] == 2 && ram[0x5C] == 0;
+        var state = new ClassicMatchState(ram);
+        int half = state.Scoreboard.Half;
+        bool live = state.OnField && state.Flags == 0;
         if (_open != null && _open.Half != half) Finish();
         if (!live || _step > _reboundUntil) _reboundSide = -1;
         if (!live || _step > _passDeadline) _pickup = null;
         if (_open == null && facts.Count == 0) return;
 
-        Observe(ram, frame);
+        var field = state.Fields;
+        var ball = field.Ball;
+        Observe(ball, frame);
         for (int i = 0; i < facts.Count; i++)
         {
             var fact = facts[i];
@@ -83,12 +82,13 @@ internal sealed class ShotAudit
                 var parry = Shots[_reboundSide][^1];
                 if (parry.NextPlayer < 0 && _step > parry.EndStep)
                 {
+                    var receiver = field.Player(player);
                     parry.NextPlayer = player;
-                    parry.NextHeight = Z(ram, player);
+                    parry.NextHeight = (short)receiver.Z;
                     parry.NextFrame = frame;
                     parry.NextStep = _step;
-                    parry.NextX = X(ram, player);
-                    parry.NextY = Y(ram, player);
+                    parry.NextX = receiver.X;
+                    parry.NextY = receiver.Y;
                     if (player < 10 && side != parry.Side)
                     {
                         _pickup = parry;
@@ -119,13 +119,14 @@ internal sealed class ShotAudit
                 case MatchAction.Shot or MatchAction.PassShot when (uint)player < Ball:
                     Close("interrupted", "newShot", player);
                     string kind = fact.Action == MatchAction.PassShot ? "passShot" : fact.Detail == 0 ? "normal" : "super";
-                    _open = new Attempt(side, player, ram[0x532 + player] % 6, half, _step, frame,
-                        kind, fact.Detail, ram[0x459 + player] & 127,
-                        side == 0 ? 912 - X(ram, player) : X(ram, player) - 112,
-                        Y(ram, player), Z(ram, player), Z(ram, Ball), Y(ram, 11 - side), _reboundSide == side);
+                    var shooter = field.Player(player);
+                    _open = new Attempt(side, player, state.RosterIndex(player) % 6, half, _step, frame,
+                        kind, fact.Detail, state.Movement(player) & 127,
+                        side == 0 ? 912 - shooter.X : shooter.X - 112,
+                        shooter.Y, (short)shooter.Z, (short)ball.Z, field.Player(11 - side).Y, _reboundSide == side);
                     Shots[side].Add(_open);
                     _reboundSide = -1;
-                    Observe(ram, frame);
+                    Observe(ball, frame);
                     break;
                 case MatchAction.Goal:
                     if (_open != null) Close(_open.Side == fact.Detail ? "goal" : "ownGoal", "score");
@@ -180,23 +181,23 @@ internal sealed class ShotAudit
                     break;
             }
         }
-        if (_open == null || (ram[0x5C] & 0x80) != 0) return;
+        if (_open == null || state.PauseFlag) return;
         // MatchReferee.Record also allows an attempt to continue as a rolling ball.
-        if (live && (ram[0x465] & 127) is 1 or 7 && (ram[0x3F4] | ram[0x402] | ram[0x410] | ram[0x41E]) == 0)
+        if (live && (state.Movement(Ball) & 127) is 1 or 7 && (ball.VelocityX | ball.VelocityY) == 0)
             Close("miss", "stopped");
-        else if (live && (ram[0x492] & 64) != 0 && (ram[0x465] & 127) != 0x10 && ram[0x4D6] < Ball)
-            Close("interrupted", "possession", ram[0x4D6]);
-        else if (ram[0x58] != 0 || ram[0x59] is not (1 or 2 or 6)) Finish();
+        else if (live && field.Held && (state.Movement(Ball) & 127) != 0x10 && field.LastOwner < Ball)
+            Close("interrupted", "possession", field.LastOwner);
+        else if (state.Screen != 0 || state.Subscreen is not (1 or 2 or 6)) Finish();
     }
 
-    private void Observe(ReadOnlySpan<byte> ram, int frame)
+    private void Observe(ClassicFieldObject ball, int frame)
     {
         if (_open == null) return;
         _open.EndStep = _step;
         _open.EndFrame = frame;
-        _open.EndX = X(ram, Ball);
-        _open.EndY = Y(ram, Ball);
-        _open.EndZ = Z(ram, Ball);
+        _open.EndX = ball.X;
+        _open.EndY = ball.Y;
+        _open.EndZ = (short)ball.Z;
     }
 
     private void Close(string outcome, string reason, int other = -1)

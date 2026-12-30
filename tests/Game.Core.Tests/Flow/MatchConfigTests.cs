@@ -14,6 +14,35 @@ public sealed class MatchConfigTests
         lineup1: new TeamLineup(Formation.F122, new byte[] { 0, 1, 2, 3, 5, 4 }, new byte[] { 0, 4, 0, 0, 2, 0 }, 4));
 
     [Fact]
+    public void CopiesPreserveAllFieldsAndValidateTheChangedLineup()
+    {
+        var full = Full();
+        Assert.Equal(full.ToBytes(), full.With().ToBytes());
+        var smaller = full.With(humans1: 1);
+        Assert.Same(full.Lineup(0), smaller.Lineup(0));
+        Assert.Equal(TeamLineup.Default(1, 1).Controllers.ToArray(), smaller.Lineup(1).Controllers.ToArray());
+        Assert.Throws<ArgumentException>(() => full.With(humans1: 1, lineup1: full.Lineup(1)));
+        Assert.Throws<ArgumentException>(() => full.With(allowSameTeam: false));
+        Assert.Throws<ArgumentOutOfRangeException>(() => full.With(autobanCount: -1));
+        Assert.False(full.With(autobanCount: 0).Autoban);
+        Assert.Equal(2, full.Humans(1));
+    }
+
+    [Fact]
+    public void CopiesKeepSlotLevelsAndDropLocalOnlyDefaultsWhenHumansJoin()
+    {
+        var levels = new BotLevels().WithTeam(1, [1, 0, 3, 5, 2, 4]);
+        var duel = new MatchConfig(0, 0, botSpeed: BotSpeed.Medium, botSpeed1: BotSpeed.Hard, botLevels: levels);
+        Assert.Equal(BotSpeed.Hard, duel.With(hostTeam: 1).BotSpeed1);
+        Assert.Equal(BotSpeed.R5, duel.With(botSpeed: BotSpeed.R5).BotSpeed1);
+        var mixed = duel.With(humans1: 1);
+        Assert.Equal(BotSpeed.Medium, mixed.BotSpeed1);
+        Assert.Equal(BotSpeed.Prime, mixed.BotAt(1, 5));
+        Assert.Equal(mixed.ToBytes(), mixed.With(hostTeam: 1).With(hostTeam: 0).ToBytes());
+        Assert.True(mixed.With(mode: MatchMode.PenaltyTraining).BotLevels.Empty);
+    }
+
+    [Fact]
     public void DefaultsAreTheDevelopersDefaults()
     {
         var c = new MatchConfig();

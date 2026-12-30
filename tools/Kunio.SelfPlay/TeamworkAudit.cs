@@ -34,8 +34,6 @@ internal sealed class TeamworkAudit
     private readonly Play?[] _open = new Play?[2];
     private readonly ShotAudit.Attempt?[] _initial = new ShotAudit.Attempt?[2];
     private readonly int[] _movement = new int[2];
-    private static int X(ReadOnlySpan<byte> ram, int o) => ram[0x314 + o] | ram[0x327 + o] << 8;
-    private static int Y(ReadOnlySpan<byte> ram, int o) => ram[0x34D + o] | ram[0x360 + o] << 8;
 
     public void Observe(ReadOnlySpan<byte> ram, CoachTeam[] coaches, ShotAudit audit, List<MatchFact> facts,
         int frame, List<(int Index, int Object, string Move)> highlights)
@@ -44,18 +42,22 @@ internal sealed class TeamworkAudit
         {
             if (frame >= 0) highlights.Add((frame, obj, title));
         }
+        var state = new ClassicMatchState(ram);
+        var field = state.Fields;
         int step = audit.Step;
         for (int s = 0; s < 2; s++)
         {
-            int striker = 2 + s, keeper = 11 - s;
-            int move = ram[0x459 + striker] & 127;
+            int striker = 2 + s;
+            var forward = field.Player(striker);
+            var keeper = field.Player(11 - s);
+            int move = state.Movement(striker) & 127;
             bool began = move != _movement[s];
             _movement[s] = move;
             var first = _initial[s];
             var play = _open[s];
             var last = audit.Shots[s].Count == 0 ? null : audit.Shots[s][^1];
             if (play != null && first != null && step > first.EndStep && first.Outcome == "parry" &&
-                step <= first.EndStep + 40 && ram[0x559] + 1 == first.Half)
+                step <= first.EndStep + 40 && state.Scoreboard.Half == first.Half)
             {
                 if (coaches[s].Intent(play.Runner / 2) == CoachIntent.ReturnJump) play.JumpPad = step;
                 if (coaches[s].Intent(play.Runner / 2) == CoachIntent.ReturnStrike) play.StrikePad = step;
@@ -84,8 +86,8 @@ internal sealed class TeamworkAudit
                 if (last.Player / 2 is 0 or 2)
                 {
                     int runner = 2 - last.Player / 2;
-                    var row = new Play(last.Player, step, frame, Math.Abs(X(ram, keeper) - X(ram, striker)),
-                        Math.Abs(Y(ram, keeper) - Y(ram, striker)), coaches[s].Intent(1) == CoachIntent.DrawKeeper,
+                    var row = new Play(last.Player, step, frame, Math.Abs(keeper.X - forward.X),
+                        Math.Abs(keeper.Y - forward.Y), coaches[s].Intent(1) == CoachIntent.DrawKeeper,
                         coaches[s].Intent(runner) == CoachIntent.SupportRun);
                     Attacks[s].Add(row);
                     _open[s] = row;
@@ -97,7 +99,7 @@ internal sealed class TeamworkAudit
             if (_open[s] is not { } current || step > _initial[s]!.EndStep) continue;
             if (coaches[s].Intent(1) == CoachIntent.TimedDive) current.DivePad = step;
             if (!began || move is not (0x31 or 0x4A) ||
-                Math.Abs(X(ram, keeper) - X(ram, striker)) > 52 || Math.Abs(Y(ram, keeper) - Y(ram, striker)) > 20) continue;
+                Math.Abs(keeper.X - forward.X) > 52 || Math.Abs(keeper.Y - forward.Y) > 20) continue;
             if (move == 0x31)
             {
                 if (current.Dive >= 0) continue;

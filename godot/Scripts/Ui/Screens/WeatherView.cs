@@ -38,8 +38,8 @@ public partial class WeatherView : UiScreenView
         {
             ushort seed = (ushort)(System.Environment.TickCount64 % 0xFFFF + 1);
             var teams = TeamChoice.Records(config, KunioSession.Prg) ?? MatchStarter.Records(config, KunioSession.Prg);
-            var opening = Kunio.Game.Net.Simulation.PrimePads.Opening(config, teams);
-            MatchStart start = MatchStarter.Start(opening, KunioSession.Prg, seed, teams);
+            var opening = Kunio.Game.Net.Simulation.BotPads.Opening(config, teams);
+            MatchStart start = MatchStarter.StartPlayable(opening, KunioSession.Prg, seed, teams);
             if (start.Extended && Kunio.Client.Input.LocalHumans.Check(config) is { } local) { error = local; return null; }   // E6.h
             return start;
         }

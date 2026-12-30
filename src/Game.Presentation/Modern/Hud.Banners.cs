@@ -1,3 +1,4 @@
+using Kunio.Game.Core;
 using System;
 
 namespace Kunio.Game.Presentation.Modern
@@ -11,12 +12,13 @@ namespace Kunio.Game.Presentation.Modern
 
         internal static MatchBanner BannerFor(ReadOnlySpan<byte> ram, int goalFrame = 0)
         {
-            if (ram[0x58] != 0) return MatchBanner.None;
+            var image = new ClassicImageReader(ram);
+            if (image.Screen != 0) return MatchBanner.None;
             if (goalFrame > 0 || StadiumArt.IsGoal(ram)) return MatchBanner.Goal;
             // 07:CF93 and 07:C89C request a message with bit 7 set. The NMI clears that
             // bit after writing it. A kickoff is also zero, so always gate by match phase.
-            var kind = (MatchBanner)(ram[0x5F8] & 0x7F);
-            return ram[0x59] switch
+            var kind = (MatchBanner)(image.HudMode & 0x7F);
+            return image.Subscreen switch
             {
                 1 when kind == MatchBanner.KickOff || kind == MatchBanner.Shootout || kind == MatchBanner.FreeKick || kind == MatchBanner.Penalty => kind,
                 3 when kind >= MatchBanner.Goal && kind <= MatchBanner.FreeKick => kind,

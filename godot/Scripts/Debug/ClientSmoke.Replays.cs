@@ -1,3 +1,4 @@
+using Kunio.Game.Core;
 using System;
 using System.Linq;
 using Godot;
@@ -42,11 +43,23 @@ internal sealed partial class ClientSmoke
             throw new InvalidOperationException("Kickoff warm-up failed to cancel");
         GD.Print("KUNIO SMOKE KICKOFF ok");
 
-        foreach (int fps in Ui.Screens.SettingsMenuScreen.SimulationRates)
+        // The simulation still has to read all rates from older matches.
+        foreach (int fps in new[] { 20, 30, 60 })
         {
             var selected = Ui.Screens.MatchConfigs.With(config, simulationFps: fps);
-            var room = new Ui.Screens.RoomSettingsScreen(ClientText.For(new ClientSettings()), selected);
-            if (room.ToConfig().SimulationFps != fps) throw new InvalidOperationException("Room lost the simulation rate");
+            foreach (string language in new[] { "ru", "en" })
+            {
+                var text = ClientText.For(new ClientSettings { Language = language });
+                var room = new Screens.RoomSettingsScreen(text, selected);
+                if (room.ToConfig().SimulationFps != fps || room.RateRow.X + room.RateRow.Width > 256)
+                    throw new InvalidOperationException($"Room lost or clipped the rate {fps} in {language}");
+                room.RateRow.Step(1);
+                if (room.RateRow.Values.Count != 2 || room.ToConfig().SimulationFps != (fps == 20 ? 30 : 20))
+                    throw new InvalidOperationException("Room offered a legacy speed.");
+                room.RateRow.Step(-1);
+                if (room.ToConfig().SimulationFps != (fps == 20 ? 20 : 30))
+                    throw new InvalidOperationException("Room did not cycle between the two playable speeds.");
+            }
             using var field = new Video.PpuFrameSource(rom, chr, start.Ram, view) { Rules = new MatchRules(selected) };
             field.Step(pads); // Field setup includes extra PPU waits.
             field.DropQueued();
@@ -54,6 +67,8 @@ internal sealed partial class ClientSmoke
             if (field.Queued * fps != 60) throw new InvalidOperationException($"Unexpected frames per step at {fps} FPS: {field.Queued}");
         }
         GD.Print("KUNIO SMOKE MATCH FPS 20/30/60 ok");
+        if (System.Environment.GetEnvironmentVariable("KUNIO_ROLLBACK_PROFILE") == "1")
+            Kunio.Client.Debug.RollbackProfile.Run(rom, chr);
         if (System.Environment.GetEnvironmentVariable("KUNIO_REPLAY_TEST") == "1")
         {
             ReplayLevels(0x0C);
@@ -101,7 +116,8 @@ internal sealed partial class ClientSmoke
         var config = new MatchConfig(0, 0, halfSeconds: 600, simulationFps: fps, viewRule: Kunio.Game.Core.ClassicViewRule.Classic,
             replaySeconds: seconds, replaySlowdown: slowdown);
         var start = MatchStarter.Start(config, rom, seed);
-        var game = start.Match(rom, highlights ? MatchRules.ForNetplay(config) : new MatchRules(config));
+        var game = start.Match(rom, highlights ? MatchRules.ForCpuReplay(config) : new MatchRules(config));
+        var image = new ClassicMatchState(game.Ram);
         game.Facts = new();
         using var display = new Video.PpuFrameSource(rom, KunioSession.Chr!, start.Ram, config.ViewRule)
             { Rules = game.Rules, Teams = start.Teams };
@@ -123,9 +139,9 @@ internal sealed partial class ClientSmoke
         bool scored = false;
         for (int step = 0; step < 10000; step++)
         {
-            bool pitch = !scored && game.Ram[0x59] is 1 or 2 or 6;
+            bool pitch = !scored && image.Subscreen is 1 or 2 or 6;
             bool playing = game.Replay.Playing && played < expected;
-            bool celebration = scored && game.Ram[0x59] == 3;
+            bool celebration = scored && image.Subscreen == 3;
             byte[] before = game.SaveState();
             display.LoadSnapshot(before, step);
             game.Step(pads);
@@ -154,7 +170,7 @@ internal sealed partial class ClientSmoke
                     rgbHistory[frames++ % rgbHistory.Length] = Kunio.Game.Core.ClassicMatch.Hash(rgb);
                     history.Add(Kunio.Game.Core.ClassicMatch.Hash(pixels));
                 }
-                else if (lastShot && celebration && (game.Ram[0x5B2] & 0x40) == 0)
+                else if (lastShot && celebration && (image.FadeFlags & 0x40) == 0)
                     history.Add(Kunio.Game.Core.ClassicMatch.Hash(pixels));
                 else if (playing)
                 {
@@ -180,9 +196,9 @@ internal sealed partial class ClientSmoke
                 if (lastShot && kick < 0) throw new InvalidOperationException("Missing scoring kick");
                 expected = (lastShot ? history.Count - Math.Max(0, kick - 60) : seconds * 60) * slowdown;
             }
-            if (played > 0 && !game.Replay.Playing && game.Ram[0x59] == 1) break;
+            if (played > 0 && !game.Replay.Playing && image.Subscreen == 1) break;
         }
-        if (played == 0 || played != expected || game.Ram[0x59] != 1)
+        if (played == 0 || played != expected || image.Subscreen != 1)
             throw new InvalidOperationException($"Replay incomplete {played}/{expected}");
         for (int i = 0; i < 12; i++) mix.Render(samples);
         if (mix.MusicLevel != 1) throw new InvalidOperationException("Kickoff music still attenuated");
@@ -221,9 +237,10 @@ internal sealed partial class ClientSmoke
         for (ushort seed = 1; seed <= 12; seed++)
         {
             var start = MatchStarter.Start(config, rom, seed);
-            var game = start.Match(rom, MatchRules.ForNetplay(config));
-            for (int i = 0; !game.Over && (game.Ram[0x57] & 0x20) == 0 && i < 20000; i++) game.Step(pads);
-            if (game.Over || (game.Ram[0x57] & 0x20) == 0) continue;
+            var game = start.Match(rom, MatchRules.ForCpuReplay(config));
+            var image = new ClassicMatchState(game.Ram);
+            for (int i = 0; !game.Over && !image.Shootout && i < 20000; i++) game.Step(pads);
+            if (game.Over || !image.Shootout) continue;
             game.Facts = new();
             using var display = new Video.PpuFrameSource(rom, KunioSession.Chr!, game.Ram, config.ViewRule)
                 { Rules = game.Rules, Teams = start.Teams };
@@ -232,8 +249,8 @@ internal sealed partial class ClientSmoke
             for (int i = 0; i < 5000 && !game.Over; i++)
             {
                 byte[] before = game.SaveState();
-                if (game.Ram[0x59] == 0) frames = 0;
-                bool pitch = game.Ram[0x59] is 1 or 2 or 6;
+                if (image.Subscreen == 0) frames = 0;
+                bool pitch = image.Subscreen is 1 or 2 or 6;
                 game.Step(pads);
                 display.LoadSnapshot(before, i);
                 display.Step(pads, i, 0);

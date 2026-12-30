@@ -120,53 +120,58 @@ namespace Kunio.Game.Core.Flow
         /// </summary>
         internal void Tick(Span<byte> ram)
         {
-            if (ram[0x5C] != 0) return;
+            var cpu = ClassicImage.From(ram);
+            if (cpu.MatchFlags != 0) return;
             if (Window != 0)
             {
                 if (--Window == 0 || Window < 0x0A) return;
                 int held = WindowOwner;
-                if (held == ram[0x4D6]) { Hold(ram, held); return; }
+                if (held == cpu.LastOwner) { Hold(ram, held); return; }
                 Window = 0;
             }
 
-            if (ram[0x459 + Ball] != 0x91) return;
-            int owner = ram[0x4D6];
+            if (cpu.Slot(Ball).Movement != 0x91) return;
+            int owner = cpu.LastOwner;
             if (owner > Ball) return;
             WindowOwner = (byte)owner;
-            if (ram[0x486 + owner] != 0xD0 && ram[0x486 + owner] != 0xD8) return;
+            if (cpu.Slot(owner).StateFlags != 0xD0 && cpu.Slot(owner).StateFlags != 0xD8) return;
             Window = 0x0C;
             Hold(ram, owner);
         }
 
         private static void Hold(Span<byte> ram, int owner)
         {
-            ram[0x486 + owner] = 0xD8;
+            var cpu = ClassicImage.From(ram);
+            cpu.Slot(owner).StateFlags = 0xD8;
             int side = owner & 1;
-            ram[0x52A + side] = (byte)(ram[0x52A + side] & 1 | 0x80);
+            cpu.Team(side).SideFlags = (byte)(cpu.Team(side).SideFlags & 1 | 0x80);
         }
 
         /// <summary>`$7167` in the chooser after the zone: the window's owner shoots: zone 0 (no super), the window closes.</summary>
         internal void CloseWindow(Span<byte> ram)
         {
-            if (Window == 0 || ram[0x4D6] != WindowOwner) return;
+            var cpu = ClassicImage.From(ram);
+            if (Window == 0 || cpu.LastOwner != WindowOwner) return;
             Window = 0;
-            ram[0x1C] = 0;
+            cpu.Scratch[0x1C] = 0;
         }
 
         /// <summary>`$6730` at 06:AD86 (ball movement 5 from a touch, after the owner is set): the owner in the $5B skill jump.</summary>
         internal void OneTouch(Span<byte> ram)
         {
-            int owner = ram[0x4D6];
-            if ((ram[0x459 + owner] & 0x7F) == 0x5B) ForcedFacing = true;
+            var cpu = ClassicImage.From(ram);
+            int owner = cpu.LastOwner;
+            if ((cpu.Slot(owner).Movement & 0x7F) == 0x5B) ForcedFacing = true;
         }
 
         /// <summary>`$6750`, the chooser's facing: the owner's, or once after <see cref="OneTouch"/> the side's ($00 side 0, $80 side 1;
         /// side 0 when `$57` is $22 or $62).</summary>
         internal byte Facing(Span<byte> ram, int owner)
         {
-            if (!ForcedFacing) return ram[0x4A3 + owner];
+            var cpu = ClassicImage.From(ram);
+            if (!ForcedFacing) return cpu.Slot(owner).Facing;
             ForcedFacing = false;
-            int side = ram[0x57] == 0x22 || ram[0x57] == 0x62 ? 0 : owner & 1;
+            int side = cpu.Mode == 0x22 || cpu.Mode == 0x62 ? 0 : owner & 1;
             return side == 0 ? (byte)0x00 : (byte)0x80;
         }
     }

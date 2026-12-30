@@ -40,10 +40,10 @@ namespace Kunio.Game.Presentation.Modern
             _ppu = new PpuState(chr);
             _ppu.ChrBanks[2] = 8;                                                     // $05B8 (05:BD38 at kickoff)
             var ram = new byte[ClassicMatch.StateSize];
-            ram[0x5B4] = 0x40;                                                        // full brightness
+            new ClassicImage(ram).Brightness = 0x40;                                                        // full brightness
             ClassicSpritePalette.SelectForBall(ram, Ball, rom);                       // $050D = 0: the dry ball's palette
             ClassicSpritePalette.BuildBuffer(ram, rom);
-            ram.AsSpan(0x6DC, 0x20).CopyTo(_colours);
+            new ClassicMatchState(ram).PaletteBuffer.CopyTo(_colours);
         }
 
         /// <summary>The 32 NES colour indices of the palettes (16-31 the sprites').</summary>
@@ -58,10 +58,11 @@ namespace Kunio.Game.Presentation.Modern
             into.Clear();
             Span<byte> ram = _ram;
             ram.Clear();
-            ram[0x56] = 0xFF;                                                         // no HUD line
-            ram[0x3C2 + Ball] = Lifted; ram[0x3D5 + Ball] = Lifted;
-            ram[0x74 + Ball] = animation;
-            ram[0x61 + Ball] = set;
+            var image = new ClassicImage(ram);
+            image.FixedHudLine = 0xFF;                                                         // no HUD line
+            image.Ball.LiftedY = Lifted; image.Ball.ScreenY = Lifted;
+            image.Ball.Animation = animation;
+            image.Ball.SpriteSet = set;
             _parts.Clear();
             SpriteLayer.Emit(ram, _rom, BallList, false, _parts);
             _ppu.ChrBanks[5] = bank;

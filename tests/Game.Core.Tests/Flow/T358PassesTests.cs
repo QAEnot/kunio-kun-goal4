@@ -205,4 +205,75 @@ public sealed class T358PassesTests
         bad[ClassicMatch.StateSize + 3] = 0x20;                                // no such press counter
         Assert.Throws<ArgumentException>(() => b.LoadState(bad));
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(11)]
+    [InlineData(12)]
+    [InlineData(255)]
+    public void GuardAndCpuFlagUseTheRawPasserOffset(byte owner)
+    {
+        var ram = new byte[ClassicMatch.StateSize];
+        var passes = new T358Passes();
+        ram[0x4D6] = owner;
+        ram[0x650 + owner] = 0x7F;
+        Assert.True(passes.Human(ram, owner));
+        ram[0x650 + owner] |= 0x80;
+        Assert.False(passes.Human(ram, owner));
+        ram[0x650 + owner] &= 0x7F;
+        ram[0x5C] = 0x44;
+        passes.Tick(ram);
+        Assert.False(passes.Human(ram, owner));
+        Assert.True(passes.Human(ram, (owner & 1) ^ 1));
+    }
+
+    [Fact]
+    public void HeldShotUsesTheFirstAssignedPadAndWritesOnlyThePresetFields()
+    {
+        var ram = new byte[ClassicMatch.StateSize];
+        var passes = new T358Passes();
+        ram[0x4D6] = ram[0x569] = ram[0x56B] = 6;
+        ram[0x465] = 0x84;
+        ram[0x05] = A | Up | Right;
+        ram[0x07] = A | Down;
+        ram[0x09] = A;
+        passes.Tick(ram);
+        Assert.Equal(0, passes.Presses(1)); // A fresh press suppresses this tick.
+        ram[0x09] = 0;
+        passes.Tick(ram);
+        Assert.Equal(1, passes.Presses(1));
+        var expected = (byte[])ram.Clone();
+        expected[0x3F6 + Ball] = 0x04;
+        expected[0x3E8 + Ball] = 0x89;
+        expected[0x412 + Ball] = 0xFB;
+        expected[0x404 + Ball] = 0xF7;
+        expected[0x42E + Ball] = 0x06;
+        expected[0x420 + Ball] = 0x80;
+        expected[0x43C + Ball] = 0x80;
+        expected[0x459 + Ball] = 0x85;
+        passes.AfterSetup(ram);
+        Assert.Equal(expected, ram);
+        Assert.Equal(0x0F, passes.Spin);
+        ram[0x399 + Ball] = 1;
+        Assert.False(passes.KeepsShot(ram)); // Only the low height byte is tested.
+    }
+
+    [Fact]
+    public void LeadChangesOnlyHighVelocityBytesAndWrapsAtBothEnds()
+    {
+        var ram = new byte[ClassicMatch.StateSize];
+        var passes = new T358Passes();
+        passes.Searched(7);
+        ram[0x3F6 + 7] = 0x70;
+        ram[0x412 + 7] = 0x80;
+        ram[0x3F6 + Ball] = 0xFF;
+        ram[0x3E8 + Ball] = 0x46;
+        ram[0x412 + Ball] = 0x01;
+        ram[0x404 + Ball] = 0xCC;
+        var expected = (byte[])ram.Clone();
+        expected[0x3F6 + Ball] = 1;
+        expected[0x412 + Ball] = 0xFF;
+        passes.AfterSetup(ram);
+        Assert.Equal(expected, ram);
+    }
 }

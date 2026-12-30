@@ -74,6 +74,14 @@ internal sealed partial class ClientSmoke
             for (int i = 0; i < 6010; i++) frames += clock.Advance(16640);
             GD.Print($"KUNIO SMOKE CLOCK frames={frames}");
             if (frames != 6010 || clock.Dropped != 0) throw new InvalidOperationException($"NesClock: {frames} frames, {clock.Dropped} dropped; expected 6010 and 0.");
+            var local = new NesClock();
+            if (local.Advance(NesClock.FirstLocalInterval(141077, 1200, false)) != 1 || local.Dropped != 0 ||
+                local.Advance(141077) != 4 || local.Dropped != 4 ||
+                NesClock.FirstLocalInterval(8333, 100, false) != 8333 ||
+                NesClock.FirstLocalInterval(16666, 300, false) != 16666 ||
+                NesClock.FirstLocalInterval(133333, 50000, false) != 50000 ||
+                NesClock.FirstLocalInterval(66666, 1200, true) != 66666)
+                throw new InvalidOperationException("The initial local interval included setup or changed a later or fixed-rate update.");
             SettingsSmoke();
             VideoApplier.Smoke();
             TransitionSmoke();

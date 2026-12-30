@@ -15,9 +15,10 @@ namespace Kunio.Game.Core
         /// (movement 2, <see cref="ClassicBallCarry.RunHandler"/>), whose fresh check now sees 2.</summary>
         internal static void Run8D39(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            ram[0x459 + x] = 2;
-            ram[0x525] = 0;
+            cpu.Slot(x).Movement = 2;
+            cpu.ElectricTimer = 0;
             ClassicBallCarry.RunHandler(ram, x, rom);
         }
 
@@ -25,15 +26,16 @@ namespace Kunio.Game.Core
         /// 9B95, 9642, B1D3 contact search, then the ball movement byte $0465 := 7.</summary>
         internal static void Run903B(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            if (ram[0x459 + x] < 0x80) ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
-            ram[0x4B0 + x] = 0;
+            if (cpu.Slot(x).Movement < 0x80) ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
+            cpu.Slot(x).NewAngle = 0;
             ClassicBallMotion.Stop(ram, x);
             ClassicBallCarry.AngleVelocity(ram, x, 8, rom);
             ClassicMotionIntegrator.Integrate(ram, x);
             ClassicBallMotion.AnimateRoll(ram, x, rom);
             ClassicBallCollision.FindContact(ram, x, rom);
-            ram[0x465] = 7;
+            cpu.Ball.Movement = 7;
         }
     }
 }

@@ -17,14 +17,15 @@ namespace Kunio.Game.Core
         /// velocity of the linked object Y = $04CA,X, A1F7 variant 0 with that Y, A133, 8750.</summary>
         internal static void Run879F(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            if (ram[0x459 + x] < 0x80)
+            if (cpu.Slot(x).Movement < 0x80)
             {
-                ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
                 ClassicSoundEffects.Request(ram, 0x2B, rom);
                 ClassicVerticalMotion.Launch(ram, x, 0, rom);
             }
-            byte linked = ram[0x4CA + x];
+            byte linked = cpu.Slot(x).Partner;
             CopyVelocity(ram, x, linked);
             ClassicPlayerAnimation.SelectSubtype(ram, x, 0, linked, rom);
             ClassicAirMovement.AngleBoost(ram, x, rom);
@@ -34,12 +35,13 @@ namespace Kunio.Game.Core
         /// <summary>06:87DF: on entry 9927, sound $2B, angle $0496 = facing | $40, 9B60 launch $0A; 8750.</summary>
         internal static void Run87DF(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            if (ram[0x459 + x] < 0x80)
+            if (cpu.Slot(x).Movement < 0x80)
             {
-                ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
                 ClassicSoundEffects.Request(ram, 0x2B, rom);
-                ram[0x496 + x] = (byte)(ram[0x4A3 + x] | 0x40);
+                cpu.Slot(x).MovementAngle = (byte)(cpu.Slot(x).Facing | 0x40);
                 ClassicVerticalMotion.Launch(ram, x, 0x0A, rom);
             }
             ClassicAirMovement.Flight(ram, x, rom);
@@ -52,21 +54,22 @@ namespace Kunio.Game.Core
         /// </summary>
         internal static void Run884E(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            if (ram[0x459 + x] < 0x80)
+            if (cpu.Slot(x).Movement < 0x80)
             {
-                ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
-                ram[0x4BD + x] = 0x40;
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
+                cpu.Slot(x).ActionTimer = 0x40;
                 ClassicVerticalMotion.Launch(ram, x, 8, rom);
-                if ((ram[0x486 + x] & 0x40) != 0) ClassicBallCarry.Release(ram); // 9FDA
+                if ((cpu.Slot(x).StateFlags & 0x40) != 0) ClassicBallCarry.Release(ram); // 9FDA
                 ClassicSoundEffects.Request(ram, 0x39, rom);
             }
-            if (ram[0x42E + x] < 0x80)
+            if (cpu.Slot(x).VelocityZHigh < 0x80)
             {
-                ram[0x496 + x] = (byte)(ram[0x496 + x] + (ram[0x4BD + x] & 0xFC));
+                cpu.Slot(x).MovementAngle = (byte)(cpu.Slot(x).MovementAngle + (cpu.Slot(x).ActionTimer & 0xFC));
                 ClassicPlanarMotion.SetProfileVelocity(ram, x, 4, rom);
-                AddWord(ram, 0x3E8 + x, 0x3F6 + x, ram[0x3F5] | ram[0x403] << 8);
-                AddWord(ram, 0x404 + x, 0x412 + x, ram[0x411] | ram[0x41F] << 8);
+                cpu.Slot(x).VelocityXWord.Add(cpu.Slot(13).VelocityX);
+                cpu.Slot(x).VelocityYWord.Add(cpu.Slot(13).VelocityY);
             }
             ClassicAirMovement.Flight(ram, x, rom);
         }
@@ -74,17 +77,12 @@ namespace Kunio.Game.Core
         // 06:8C72
         internal static void CopyVelocity(Span<byte> ram, int x, int y)
         {
-            ram[0x3E8 + x] = ram[0x3E8 + y];
-            ram[0x3F6 + x] = ram[0x3F6 + y];
-            ram[0x404 + x] = ram[0x404 + y];
-            ram[0x412 + x] = ram[0x412 + y];
+            var cpu = ClassicImage.From(ram);
+            cpu.Slot(x).VelocityXLow = cpu.Slot(y).VelocityXLow;
+            cpu.Slot(x).VelocityXHigh = cpu.Slot(y).VelocityXHigh;
+            cpu.Slot(x).VelocityYLow = cpu.Slot(y).VelocityYLow;
+            cpu.Slot(x).VelocityYHigh = cpu.Slot(y).VelocityYHigh;
         }
 
-        private static void AddWord(Span<byte> ram, int lo, int hi, int value)
-        {
-            int r = (ram[lo] | ram[hi] << 8) + value;
-            ram[lo] = (byte)r;
-            ram[hi] = (byte)(r >> 8);
-        }
     }
 }

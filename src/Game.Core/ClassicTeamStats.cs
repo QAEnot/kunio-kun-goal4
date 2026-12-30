@@ -21,11 +21,12 @@ namespace Kunio.Game.Core
     {
         public static void Run(Span<byte> ram, ClassicPrgRom rom, bool japanCareer = false)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             for (int team = 0; team < 2; team++)
             {
-                ram[0x43] = (byte)team;
+                cpu.Scratch[0x43] = (byte)team;
                 Team(ram, rom, team, japanCareer);
             }
         }
@@ -33,58 +34,60 @@ namespace Kunio.Game.Core
         // BC1F
         private static void Team(Span<byte> ram, ClassicPrgRom rom, int team, bool japanCareer)
         {
-            int y = (ram[0x52C + team] & 0x0F) << 1;
+            var cpu = ClassicImage.From(ram);
+            int y = (cpu.Team(team).Identity & 0x0F) << 1;
             TeamRecord? record = TeamRecord.Current(team);                      // E7.i
-            ram[0x2C] = record != null ? (byte)record.RosterPointer : Bank01(rom, 0xBD18 + y);
-            ram[0x2D] = record != null ? (byte)(record.RosterPointer >> 8) : Bank01(rom, 0xBD19 + y);
-            int roster = ram[0x2C] | ram[0x2D] << 8;
+            cpu.Scratch[0x2C] = record != null ? (byte)record.RosterPointer : Bank01(rom, 0xBD18 + y);
+            cpu.Scratch[0x2D] = record != null ? (byte)(record.RosterPointer >> 8) : Bank01(rom, 0xBD19 + y);
+            int roster = cpu.Scratch[0x2C] | cpu.Scratch[0x2D] << 8;
             for (int x = team; x < 0x0C; x += 2)
             {
-                ram[0x1C] = 0;
+                cpu.Scratch[0x1C] = 0;
                 int control;
-                if ((japanCareer || ram[0x57] >= 0x80) && (x & 1) == 0 && (ram[0x52C] & 0x0F) == 0)
+                if ((japanCareer || cpu.Mode >= 0x80) && (x & 1) == 0 && (cpu.Team(0).Identity & 0x0F) == 0)
                 {
-                    int number = ram[0x532 + x];
-                    ram[0x1D] = (byte)(ram[0x5D5 + number] & 0x0F);
-                    ram[0x1C] = (byte)(ram[0x5D5 + number] & 0xF0);
-                    control = (ram[0x650 + x] & 0xF0) | ram[0x1D];
+                    int number = cpu.Roster(x);
+                    cpu.Scratch[0x1D] = (byte)(cpu.Condition(number) & 0x0F);
+                    cpu.Scratch[0x1C] = (byte)(cpu.Condition(number) & 0xF0);
+                    control = (cpu.Slot(x).Control & 0xF0) | cpu.Scratch[0x1D];
                 }
-                else control = (ram[0x650 + x] & 0xF0) | 0x08;
-                ram[0x650 + x] = (byte)control;
-                int p = (ram[0x532 + x] << 2) & 0xFF;
+                else control = (cpu.Slot(x).Control & 0xF0) | 0x08;
+                cpu.Slot(x).Control = (byte)control;
+                int p = (cpu.Roster(x) << 2) & 0xFF;
                 if (record != null)
                 {
-                    ram[0x4E4 + x] = record.Roster(p >> 2, 0);
-                    ram[0x4D7 + x] = record.Roster(p >> 2, 1);
-                    ram[0x4FD + x] = record.Roster(p >> 2, 2);
-                    ram[0x4F1 + x] = record.Roster(p >> 2, 3);
+                    cpu.Slot(x).Health = record.Roster(p >> 2, 0);
+                    cpu.Slot(x).SpeedType = record.Roster(p >> 2, 1);
+                    cpu.Slot(x).Behavior = record.Roster(p >> 2, 2);
+                    cpu.Slot(x).Skill = record.Roster(p >> 2, 3);
                 }
                 else
                 {
-                    ram[0x4E4 + x] = Read(ram, rom, roster + p);
-                    ram[0x4D7 + x] = Read(ram, rom, roster + p + 1);
-                    ram[0x4FD + x] = Read(ram, rom, roster + p + 2);
-                    ram[0x4F1 + x] = Read(ram, rom, roster + p + 3);
+                    cpu.Slot(x).Health = Read(ram, rom, roster + p);
+                    cpu.Slot(x).SpeedType = Read(ram, rom, roster + p + 1);
+                    cpu.Slot(x).Behavior = Read(ram, rom, roster + p + 2);
+                    cpu.Slot(x).Skill = Read(ram, rom, roster + p + 3);
                 }
                 Modify(ram, rom, x);
             }
-            int f = (ram[0x530 + team] & 0x03) << 1;
-            ram[0x2C] = Bank01(rom, 0xBD00 + f);
-            ram[0x2D] = Bank01(rom, 0xBD01 + f);
-            int roles = ram[0x2C] | ram[0x2D] << 8;
+            int f = (cpu.Team(team).Formation & 0x03) << 1;
+            cpu.Scratch[0x2C] = Bank01(rom, 0xBD00 + f);
+            cpu.Scratch[0x2D] = Bank01(rom, 0xBD01 + f);
+            int roles = cpu.Scratch[0x2C] | cpu.Scratch[0x2D] << 8;
             for (int x = team, i = 0; x < 0x0C; x += 2, i++)
-                ram[0x650 + x] = (byte)((ram[0x650 + x] & 0xCF) | Read(ram, rom, roles + i));
+                cpu.Slot(x).Control = (byte)((cpu.Slot(x).Control & 0xCF) | Read(ram, rom, roles + i));
         }
 
         // BCBA
         private static void Modify(Span<byte> ram, ClassicPrgRom rom, int x)
         {
-            if (ram[0x54A] < 0x80 && (x & 1) != 0) ram[0x4E4 + x] += 0x10;
-            int c = ram[0x1C];
+            var cpu = ClassicImage.From(ram);
+            if (cpu.CupRound < 0x80 && (x & 1) != 0) cpu.Slot(x).Health += 0x10;
+            int c = cpu.Scratch[0x1C];
             if (c == 0) return;
-            if (c >= 0x80) ram[0x4D7 + x] |= 0x80;
-            if ((c & 0x40) != 0 && ClassicStepState.CurrentSkills == null) ram[0x4F1 + x] |= 0x01;   // E32.c: T358 never sets it (T5)
-            ram[0x4E4 + x] += EquipmentHp(rom, c);
+            if (c >= 0x80) cpu.Slot(x).SpeedType |= 0x80;
+            if ((c & 0x40) != 0 && ClassicStepState.CurrentSkills == null) cpu.Slot(x).Skill |= 0x01;   // E32.c: T358 never sets it (T5)
+            cpu.Slot(x).Health += EquipmentHp(rom, c);
         }
 
         internal static byte EquipmentHp(ClassicPrgRom rom, int flags) =>
@@ -92,8 +95,9 @@ namespace Kunio.Game.Core
 
         private static byte Read(Span<byte> ram, ClassicPrgRom rom, int address)
         {
+            var cpu = ClassicImage.From(ram);
             address &= 0xFFFF;
-            if (address < 0x2000) return ram[address & 0x7FF];
+            if (address < 0x2000) return cpu.Mirrored(address);
             if (address >= 0x8000 && address < 0xC000) return Bank01(rom, address);
             if (address >= 0xC000) return rom.ReadByte(ClassicRomAddress.Source(7, (ushort)address));
             throw new NotSupportedException($"Read of ${address:X4} (PPU/APU/PRG-RAM) is not modelled.");

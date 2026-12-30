@@ -15,7 +15,11 @@ namespace Kunio.Game.Core.Flow
         private const int Ball = 0x0C;
 
         /// <summary>A corner kick is waiting.</summary>
-        public static bool IsCorner(ReadOnlySpan<byte> ram) => ram[0x59] == 6 && (ram[0x5C] & 0x0C) == 0x08 && ram[0x4D6] < 0x0A;
+        public static bool IsCorner(ReadOnlySpan<byte> ram)
+        {
+            var cpu = ClassicImage.From(ram);
+            return cpu.Subscreen == 6 && (cpu.MatchFlags & 0x0C) == 0x08 && cpu.LastOwner < 0x0A;
+        }
 
         /// <summary>The penalty area's front line at <paramref name="y"/> on the left (side 0) or right (side 1).</summary>
         public static int Front(int side, int y)
@@ -29,23 +33,27 @@ namespace Kunio.Game.Core.Flow
             (top ? y < AreaTop : y > AreaBottom) && (side == 0 ? x <= Front(0, y) : x >= Front(1, y));
 
         /// <summary>The corner of the waiting corner kick: (side, top), from the ball's position.</summary>
-        public static (int Side, bool Top) Corner(ReadOnlySpan<byte> ram) =>
-            (ram[0x327 + Ball] >= 2 ? 1 : 0, ram[0x360 + Ball] == 0 && ram[0x34D + Ball] < 0xC0);
+        public static (int Side, bool Top) Corner(ReadOnlySpan<byte> ram)
+        {
+            var cpu = ClassicImage.From(ram);
+            return (cpu.Ball.XHigh >= 2 ? 1 : 0, cpu.Ball.YHigh == 0 && cpu.Ball.YLow < 0xC0);
+        }
 
         public static void Apply(Span<byte> ram)
         {
+            var cpu = ClassicImage.From(ram);
             if (!IsCorner(ram)) return;
             (int side, bool top) = Corner(ram);
-            int team = ram[0x4D6] & 1;
+            int team = cpu.LastOwner & 1;
             for (int o = 0; o < Ball; o++)
             {
                 if ((o & 1) == team) continue;
-                int x = ram[0x314 + o] | ram[0x327 + o] << 8, y = ram[0x34D + o] | ram[0x360 + o] << 8;
+                int x = cpu.Slot(o).X, y = cpu.Slot(o).Y;
                 if (!InPocket(side, top, x, y)) continue;
                 int outX = side == 0 ? Front(0, y) + 1 : Front(1, y) - 1, outY = top ? AreaTop : AreaBottom;
                 int dx = side == 0 ? outX - x : x - outX, dy = top ? outY - y : y - outY;
-                if (dx <= dy) { ram[0x314 + o] = (byte)outX; ram[0x327 + o] = (byte)(outX >> 8); }
-                else { ram[0x34D + o] = (byte)outY; ram[0x360 + o] = (byte)(outY >> 8); }
+                if (dx <= dy) { cpu.Slot(o).XLow = (byte)outX; cpu.Slot(o).XHigh = (byte)(outX >> 8); }
+                else { cpu.Slot(o).YLow = (byte)outY; cpu.Slot(o).YHigh = (byte)(outY >> 8); }
             }
         }
     }

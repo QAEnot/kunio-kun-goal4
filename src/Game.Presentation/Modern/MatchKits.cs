@@ -179,13 +179,28 @@ namespace Kunio.Game.Presentation.Modern
         {
             if (chosen is null) throw new ArgumentNullException(nameof(chosen));
             if (guestKits is null) throw new ArgumentNullException(nameof(guestKits));
-            Kit home = chosen.For(0, false);
-            if (!Clash(home, team0, chosen.For(1, false), team1, rom, systemPalette)) return chosen;
+            bool Conflicts(Kit guest) => Clash(chosen.For(0, false), team0, guest, team1, rom, systemPalette)
+                || Clash(chosen.For(0, true), team0, guest, team1, rom, systemPalette);
+            if (!Conflicts(chosen.For(1, false)) && !Conflicts(chosen.For(1, true))) return chosen;
             foreach ((string name, Kit field, Kit keeper) in guestKits)
-                if (name != chosen.Name(1) && !Clash(home, team0, field, team1, rom, systemPalette))
+                if (name != chosen.Name(1) && !Conflicts(field) && !Conflicts(keeper))
                     return chosen.WithSide(1, field, keeper, name);
-            Kit guest = chosen.For(1, false);
-            return chosen.WithSide(1, Darkened(guest, rom, team1, systemPalette), chosen.For(1, true), chosen.Name(1));
+            Kit Separate(Kit guest)
+            {
+                if (!Conflicts(guest)) return guest;
+                var dark = Darkened(guest, rom, team1, systemPalette);
+                if (!Conflicts(dark)) return dark;
+                // Darkening two already dark shirts can leave a clash. Three separated
+                // greys guarantee a choice against the two home shirts at threshold 48.
+                for (int grey = 0; grey <= 240; grey += 120)
+                {
+                    byte c = (byte)grey;
+                    var alternate = dark.With(KitRole.Shirt, KitColour.Rgb(c, c, c)).With(KitRole.ShirtShade, default);
+                    if (!Conflicts(alternate)) return alternate;
+                }
+                throw new InvalidOperationException("No distinct shirt colour.");
+            }
+            return chosen.WithSide(1, Separate(chosen.For(1, false)), Separate(chosen.For(1, true)), chosen.Name(1));
         }
 
         /// <summary>The kit at 5/8 brightness: shirt and shorts as RGB; an explicit shade too, a default shade follows (5/8 of an RGB

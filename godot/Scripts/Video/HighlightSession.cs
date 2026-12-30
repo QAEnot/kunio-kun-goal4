@@ -30,6 +30,8 @@ internal sealed class HighlightSession
         return _series;
     }
 
+    internal void DiscardGame(int game) => _series?.DiscardGame(game);
+
     internal void Clear()
     {
         _series?.Dispose();

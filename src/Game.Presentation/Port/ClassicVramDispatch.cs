@@ -10,11 +10,7 @@ namespace Kunio.Game.Presentation.Port
     /// </summary>
     public static class ClassicVramDispatch
     {
-        private const int Screen = 0x58;            // номер_экрана
-        private const int SubScreen = 0x59;         // подтип_экрана
-        private const int FrameDelay = 0x51;        // fps_delay
-        private const int FootprintHi = 0x5E8;      // footprint_ppu_hi
-        private const int FootprintsCall = 0x04;    // far call id of 01:B0B9
+        private const int FootprintsCall = 0x04;                                    // far call id of 01:B0B9
 
         public static void Run(Span<byte> ram, ClassicPrgRom rom, PpuBus bus) => Run(ram, rom, bus, 6);
 
@@ -26,28 +22,31 @@ namespace Kunio.Game.Presentation.Port
             if ((uint)mappedSourceBank > 6) throw new ArgumentOutOfRangeException(nameof(mappedSourceBank));
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (bus is null) throw new ArgumentNullException(nameof(bus));
-            int sub = ram[SubScreen];
-            if (ram[Screen] != 0 || sub == 0) { ClassicVramUpload.Queues(ram, bus); return; }   // EFAD-EFB3
+            var game = new ClassicImage(ram);
+            var video = new ClassicVideoState(ram);
+            int sub = game.Subscreen;
+            if (game.Screen != 0 || sub == 0) { ClassicVramUpload.Queues(ram, bus); return; }   // EFAD-EFB3
             if (sub < 0x05 || sub == 0x06) { MatchFrame(ram, rom, bus, finishMatchUploads); return; } // EFB5-EFB7, EFBD-EFBF
-            if (sub == 0x05 || sub == 0x08 || sub == 0x0A)                                      // EFB9-EFC7
+            if (sub == 0x05 || sub == 0x08 || sub == 0x0A)                          // EFB9-EFC7
             {
-                if (ram[FootprintHi] == 0) ClassicVramUpload.Queues(ram, bus);                  // EFCC-EFCF
-                else Footprints(ram, rom, bus, mappedSourceBank);                                                 // EFD1
+                if (video.FootprintMode == 0) ClassicVramUpload.Queues(ram, bus);   // EFCC-EFCF
+                else Footprints(ram, rom, bus, mappedSourceBank);                   // EFD1
                 return;
             }
-            ClassicVramUpload.Queues(ram, bus);                                                 // EFC9
+            ClassicVramUpload.Queues(ram, bus);                                     // EFC9
         }
 
         // EFD4-EFE2
         private static void MatchFrame(Span<byte> ram, ClassicPrgRom rom, PpuBus bus, bool finishMatchUploads)
         {
+            var game = new ClassicImage(ram);
             // At 30/60 Hz the last NMI also runs the remaining phases in order. Phase 2
             // drains the palette queue, including each step of the kickoff fade.
-            int delay = ram[FrameDelay];
+            int delay = game.FrameDelay;
             int last = finishMatchUploads ? 2 : delay;
-            if (delay == 0) ClassicStatusBar.Frame0(ram, rom, bus);             // EFD4-EFD8
+            if (delay == 0) ClassicStatusBar.Frame0(ram, rom, bus);                 // EFD4-EFD8
             if (delay <= 1 && last >= 1) ClassicVramUpload.Frame1Hud(ram, bus); // EFDB-EFDF
-            if (last >= 2) ClassicVramUpload.Frame2(ram, bus);                  // EFE2
+            if (last >= 2) ClassicVramUpload.Frame2(ram, bus);                      // EFE2
         }
 
         // C244 -> C344..C36C: the bank at $8000 (its id byte $BFFF) is saved, bank 01
@@ -56,10 +55,10 @@ namespace Kunio.Game.Presentation.Port
         {
             int saved = rom.ReadByte(ClassicRomAddress.Source(mapped, 0xBFFF));  // C346
             int target = rom.ReadByte(ClassicRomAddress.Source(7, (ushort)(0xC370 + FootprintsCall * 2)));
-            ClassicBanks.SwitchPrg(ram, bus, target);                           // C350-C353
-            ClassicFootprints.Run(ram, rom, bus);                               // C35F -> 01:8000 -> B0B9
-            ClassicBanks.SwitchPrg(ram, bus, saved);                            // C368-C369
-            ClassicCpuSpace.FarCallEffects(ram, rom, FootprintsCall);           // C359, C362-C363
+            ClassicBanks.SwitchPrg(ram, bus, target);                               // C350-C353
+            ClassicFootprints.Run(ram, rom, bus);                                   // C35F -> 01:8000 -> B0B9
+            ClassicBanks.SwitchPrg(ram, bus, saved);                                // C368-C369
+            ClassicCpuSpace.FarCallEffects(ram, rom, FootprintsCall);               // C359, C362-C363
         }
     }
 }

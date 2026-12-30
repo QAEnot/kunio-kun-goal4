@@ -9,7 +9,7 @@ using Xunit.Abstractions;
 
 namespace Kunio.Game.Net.Tests.Simulation;
 
-public sealed class PrimePadsTests(ITestOutputHelper output)
+public sealed class BotPadsTests(ITestOutputHelper output)
 {
     private static ClassicPrgRom Rom()
     {
@@ -22,7 +22,7 @@ public sealed class PrimePadsTests(ITestOutputHelper output)
     [InlineData(BotSpeed.R5, BotSpeed.Prime, 0)]
     [InlineData(BotSpeed.Prime, BotSpeed.Hard, 1)]
     [InlineData(BotSpeed.Medium, BotSpeed.Prime, 1)]
-    public void LocalDuelOnlyDrivesAndRearrangesThePrimeTeam(BotSpeed first, BotSpeed second, int host)
+    public void LocalDuelDrivesBothTeamsAndOnlyRearrangesThePrimeTeam(BotSpeed first, BotSpeed second, int host)
     {
         var rom = Rom();
         var config = new MatchConfig(0, 0, botSpeed: first, botSpeed1: second, hostTeam: host,
@@ -30,37 +30,36 @@ public sealed class PrimePadsTests(ITestOutputHelper output)
         int team = first == BotSpeed.Prime ? 0 : 1, side = team ^ host;
         var stock = config.Lineup(team ^ 1);
         var teams = MatchStarter.Records(config, rom);
-        config = PrimePads.Opening(config, teams);
+        config = BotPads.Opening(config, teams);
         Assert.Same(stock, config.Lineup(team ^ 1));
         Assert.Equal(first, config.BotSpeed);
         Assert.Equal(second, config.BotSpeed1);
-        var rules = new MatchRules(config, holdsBreaks: PrimePads.Enabled(config));
-        var match = MatchStarter.Start(config, rom, 42, teams).Match(rom, rules);
+        var rules = MatchRules.ForPlay(config, holdsBreaks: true);
+        var match = MatchStarter.StartPlayable(config, rom, 42, teams).Match(rom, rules);
         Assert.Equal(0, match.Ram[0x52C + side] & 0x80);
-        Assert.Equal(0x80, match.Ram[0x52C + (side ^ 1)] & 0x80);
+        Assert.Equal(0, match.Ram[0x52C + (side ^ 1)] & 0x80);
         for (int x = 0; x < 12; x++)
-            Assert.Equal((x & 1) != side, match.Ram[0x650 + x] >= 0x80);
+            Assert.True(match.Ram[0x650 + x] < 0x80);
         var pads = new byte[12];
-        var prime = new PrimePads(config, teams, match.Ram);
+        var bots = new BotPads(config, teams, match.Ram);
         int breaks = 0;
-        int[] moves = new int[2];
+        int[] moves = new int[4];
         for (int i = 0; i < 16000 && !match.Over; i++)
         {
             if (match.HalfBreak)
             {
                 breaks++;
-                config = prime.Break(config, match.Ram);
+                config = bots.Break(config, match.Ram);
                 Assert.Same(stock, config.Lineup(team ^ 1));
                 Assert.Equal(first, config.BotSpeed);
                 Assert.Equal(second, config.BotSpeed1);
                 match.EndBreak(ram => MatchRules.WriteLineup(ram, side, config.Lineup(team), Teams.FirstCharacter(config.Team(team))));
-                prime = new PrimePads(config, teams, match.Ram);
+                bots = new BotPads(config, teams, match.Ram);
             }
-            prime.Play(rules, match.Ram, match.Humans!, pads, false);
+            bots.Play(rules, match.Ram, match.Humans!, pads, false);
             for (int p = 0; p < pads.Length; p++)
             {
-                if ((p & 1) != team) Assert.Equal(0, pads[p]);
-                else if (pads[p] != 0) moves[breaks]++;
+                if (pads[p] != 0) moves[2 * breaks + (p & 1)]++;
             }
             match.Step(pads);
         }
@@ -70,54 +69,72 @@ public sealed class PrimePadsTests(ITestOutputHelper output)
     }
 
     [SkippableFact]
-    public void LocalDuelKeepsOnePrimeControllerThroughTheDecidingShootout()
+    public void LocalDuelDrivesBothTeamsThroughTheDecidingShootout()
     {
         var rom = Rom();
         var config = new MatchConfig(0, 0, botSpeed: BotSpeed.R5, botSpeed1: BotSpeed.Prime, hostTeam: 1, goalReplays: false);
         var teams = MatchStarter.Records(config, rom);
-        config = PrimePads.Opening(config, teams);
-        var rules = new MatchRules(config);
-        var match = MatchStarter.Start(config, rom, 77, teams).Match(rom, rules);
+        config = BotPads.Opening(config, teams);
+        var rules = MatchRules.ForPlay(config);
+        var match = MatchStarter.StartPlayable(config, rom, 77, teams).Match(rom, rules);
         var state = match.SaveState();
         state[0x57] |= 0x20; // Transition into a shootout at a level score.
         match.LoadState(state);
-        var prime = new PrimePads(config, teams, match.Ram);
+        var bots = new BotPads(config, teams, match.Ram);
         var pads = new byte[12];
-        bool kicked = false, guarded = false;
+        int kicked = 0, guarded = 0;
         for (int i = 0; i < 12000 && !match.Over; i++)
         {
-            prime.Play(rules, match.Ram, match.Humans!, pads, false);
-            for (int h = 0; h < 12; h += 2) Assert.Equal(0, pads[h]);
+            bots.Play(rules, match.Ram, match.Humans!, pads, false);
             if (match.Ram[0x59] == 2)
             {
                 int kicker = match.Ram[0x5CC] & 15;
-                if ((kicker & 1) == 0) kicked |= pads[kicker + 1] != 0;
-                else guarded |= pads[11] != 0;
+                int team = (kicker & 1) ^ config.HostTeam;
+                if (pads[2 * (kicker / 2) + team] != 0) kicked |= 1 << team;
+                if (pads[10 + (team ^ 1)] != 0) guarded |= 1 << (team ^ 1);
             }
             match.Step(pads);
         }
-        Assert.True(match.Over && kicked && guarded);
+        Assert.True(match.Over);
+        Assert.Equal(3, kicked);
+        Assert.Equal(3, guarded);
     }
 
-    [SkippableFact]
-    public void PrimeReproducesBothTrainedSixPadTeams()
+    [SkippableTheory]
+    [InlineData(BotSpeed.Normal)]
+    [InlineData(BotSpeed.Medium)]
+    [InlineData(BotSpeed.Hard)]
+    [InlineData(BotSpeed.R5)]
+    [InlineData(BotSpeed.Prime)]
+    public void EachLevelReproducesBothIndependentSixPadTeams(BotSpeed level)
     {
         var rom = Rom();
-        var config = new MatchConfig(0, 0, botSpeed: BotSpeed.Prime, team0: 1, team1: 8, goalReplays: false);
+        var plan = level switch
+        {
+            BotSpeed.Normal => CoachPlan.Initial,
+            BotSpeed.Medium => CoachPlan.Pressing,
+            BotSpeed.Hard => CoachPlan.Teamwork,
+            BotSpeed.R5 => CoachPlan.Defence,
+            BotSpeed.Prime => CoachPlan.Trained,
+            _ => throw new ArgumentOutOfRangeException(nameof(level))
+        };
+        var config = new MatchConfig(0, 0, botSpeed: level, team0: 1, team1: 8, goalReplays: false);
         var teams = MatchStarter.Records(config, rom);
-        var first = PrimePads.Opening(config, teams);
-        var actual = MatchStarter.Start(first, rom, 42, teams).Match(rom, MatchRules.ForNetplay(config));
+        var first = BotPads.Opening(config, teams);
+        var actual = MatchStarter.StartPlayable(first, rom, 42, teams).Match(rom, MatchRules.ForNetplay(config));
         var target = new TeamLineup[2];
         var coaches = new CoachTeam[2];
         for (int side = 0; side < 2; side++)
         {
-            target[side] = CoachLineup.Pick(teams[side], config.Team(side), side, 0, true);
-            coaches[side] = new CoachTeam(side, teams[side], config.Team(side), target[side], CoachPlan.Trained);
+            target[side] = level == BotSpeed.Prime
+                ? CoachLineup.Pick(teams[side], config.Team(side), side, 0, true)
+                : TeamLineup.Default(side, 6);
+            coaches[side] = new CoachTeam(side, teams[side], config.Team(side), target[side], plan);
         }
         for (int s = 0; s < 2; s++) coaches[s].Scout(teams[1 - s], config.Team(1 - s), target[1 - s]);
         var full = new MatchConfig(6, 6, team0: 1, team1: 8, lineup0: target[0], lineup1: target[1], goalReplays: false);
         var expected = MatchStarter.Start(full, rom, 42, teams).Match(rom, MatchRules.ForNetplay(full));
-        var prime = new PrimePads(config, teams, actual.Ram);
+        var bots = new BotPads(config, teams, actual.Ram);
         // A foul can trigger the separate penalty controller in this match.
         // Compare all twelve inputs even during the restart and follow-through.
         var penalties = new PrimePenalties(full.ViewRule);
@@ -125,7 +142,7 @@ public sealed class PrimePadsTests(ITestOutputHelper output)
         var direct = new byte[12];
         for (int step = 0; step < 1400; step++)
         {
-            prime.Play(actual.Rules!, actual.Ram, actual.Humans!, pads, false);
+            bots.Play(actual.Rules!, actual.Ram, actual.Humans!, pads, false);
             foreach (var coach in coaches) coach.Play(expected.Ram, expected.Humans!, direct);
             penalties.Play(expected.Ram, expected.Humans!, expected.Humans!, direct, false);
             Assert.Equal(direct, pads);
@@ -167,7 +184,7 @@ public sealed class PrimePadsTests(ITestOutputHelper output)
             if (server.Match.Ram[0x59] == 2) played++;
             byte press = i % 8 == 3 ? (byte)0x80 : (byte)0;
             Array.Fill(pads, press);
-            server.FillPrimeInputs(pads);
+            server.FillBotInputs(pads);
             for (int h = 1; h <= 12; h++)
             {
                 int team = (h - 1) & 1;
@@ -191,9 +208,12 @@ public sealed class PrimePadsTests(ITestOutputHelper output)
     }
 
     [SkippableTheory]
-    [InlineData(BotSpeed.Prime)]
+    [InlineData(BotSpeed.Normal)]
+    [InlineData(BotSpeed.Medium)]
+    [InlineData(BotSpeed.Hard)]
     [InlineData(BotSpeed.R5)]
-    public void ServerTransmitsBotPadsOnlyForPrimeAndPeersReproduceTheMatch(BotSpeed level)
+    [InlineData(BotSpeed.Prime)]
+    public void ServerTransmitsBotPadsAndPeersReproduceEveryLevel(BotSpeed level)
     {
         var rom = Rom();
         var room = new ServerCoreTests.Room(factory: (c, seed) => ClassicNetMatch.Create(rom, c, seed),
@@ -201,7 +221,7 @@ public sealed class PrimePadsTests(ITestOutputHelper output)
         var (a, b) = room.Started();
         var start = a.Got<Start>().Single();
         Assert.Equal(level, start.Config.BotSpeed);
-        Assert.Equal(level == BotSpeed.Prime, PrimePads.Enabled(start.Config));
+        Assert.True(Assert.IsType<ClassicNetMatch>(room.Core.Match).Match.Rules!.UsesBotPads);
         int next = 0;
         room.Pump(12500, () =>
         {
@@ -221,8 +241,81 @@ public sealed class PrimePadsTests(ITestOutputHelper output)
             for (int p = 2; p < 12; p++) hasMovement |= (step.Inputs[p] & 15) != 0;
             replay.Step(step.Inputs);
         }
-        Assert.Equal(level == BotSpeed.Prime, hasMovement);
+        Assert.True(hasMovement);
         Assert.Equal(room.Core.Match!.Hash(), replay.Hash());
+    }
+
+    [SkippableTheory]
+    [InlineData(BotSpeed.Normal, MatchMode.PenaltyTraining)]
+    [InlineData(BotSpeed.Medium, MatchMode.PenaltyTournament)]
+    [InlineData(BotSpeed.Hard, MatchMode.PenaltyTraining)]
+    [InlineData(BotSpeed.R5, MatchMode.PenaltyTournament)]
+    [InlineData(BotSpeed.Prime, MatchMode.PenaltyTraining)]
+    public void StandalonePenaltiesUseTheSameShooterAndKeeperInputs(BotSpeed level, MatchMode mode)
+    {
+        var rom = Rom();
+        var config = new MatchConfig(0, 0, mode, botSpeed: level, hostTeam: 1, goalReplays: false);
+        var server = ClassicNetMatch.Create(rom, config, 77);
+        var peer = ClassicNetMatch.Create(rom, config, 77);
+        var inputs = new byte[12];
+        int shots = 0, saves = 0;
+        for (int step = 0; step < 12000 && !server.Over; step++)
+        {
+            server.FillBotInputs(inputs);
+            if (server.Match.Ram[0x59] == 2)
+            {
+                int kicker = server.Match.Ram[0x5CC] & 15;
+                int team = (kicker & 1) ^ config.HostTeam;
+                if (inputs[2 * (kicker / 2) + team] != 0) shots |= 1 << team;
+                if (inputs[10 + (team ^ 1)] != 0) saves |= 1 << (team ^ 1);
+            }
+            server.Step(inputs);
+            peer.Step(inputs);
+            if (mode == MatchMode.PenaltyTraining && shots == 3 && saves == 3) break;
+        }
+        Assert.Equal(3, shots);
+        Assert.Equal(3, saves);
+        Assert.Equal(mode == MatchMode.PenaltyTournament, server.Over);
+        Assert.Equal(server.Hash(), peer.Hash());
+    }
+
+    [SkippableTheory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void MixedTeamsUseEachPositionsPlanAndRestoreWithoutCoaches(int host)
+    {
+        var rom = Rom();
+        var levels = new BotLevels().WithTeam(0, [0, 1, 2, 3, 4, 5]).WithTeam(1, [0, 5, 4, 3, 2, 1]);
+        var config = new MatchConfig(1, 1, hostTeam: host, botLevels: levels, goalReplays: false);
+        var server = ClassicNetMatch.Create(rom, config, 55);
+        var peer = ClassicNetMatch.Create(rom, MatchConfig.Read(config.ToBytes()), 55);
+        var inputs = new byte[12];
+        int moved = 0;
+        for (int i = 0; i < 850; i++)
+        {
+            inputs[0] = (byte)(i % 8 == 0 ? 0x80 : 1);
+            inputs[1] = (byte)(i % 8 == 0 ? 0x80 : 2);
+            ulong hash = server.Hash();
+            server.FillBotInputs(inputs);
+            Assert.Equal(hash, server.Hash());
+            Assert.Equal(i % 8 == 0 ? 0x80 : 1, inputs[0]);
+            Assert.Equal(i % 8 == 0 ? 0x80 : 2, inputs[1]);
+            for (int p = 2; p < inputs.Length; p++)
+            {
+                Assert.Equal(0, inputs[p] & 0x30);
+                if (inputs[p] != 0) moved |= 1 << p;
+            }
+            if (i == 410)
+            {
+                var before = peer.SaveState();
+                peer.Step(new byte[12]);
+                peer.LoadState(before);
+            }
+            server.Step(inputs);
+            peer.Step(inputs);
+            Assert.Equal(server.Hash(), peer.Hash());
+        }
+        Assert.Equal(0xFFC, moved);
     }
 
     [SkippableFact]
@@ -234,20 +327,20 @@ public sealed class PrimePadsTests(ITestOutputHelper output)
         net.Apply(MatchCommands.SetController(0, 0, 0));
         Assert.Equal(0, net.HumanAt(0));
         var pads = Enumerable.Repeat((byte)0xff, 12).ToArray();
-        net.FillPrimeInputs(pads);
+        net.FillBotInputs(pads);
         Assert.All(pads, value => Assert.Equal(0, value & 0x30));
         var ram = net.Match.Ram.ToArray();
         ram[0x57] |= 0x20;
-        using (PrimeControls.ForStep(net.Match.Rules, ram, net.Match.Humans))
-            Assert.True(net.Match.Humans!.IsPrimePad(1));
+        using (BotControls.ForStep(net.Match.Rules, ram, net.Match.Humans))
+            Assert.True(net.Match.Humans!.IsBotPad(1));
         Assert.Equal(0, net.HumanAt(0));
         var human = new HumanControl();
         human.SetObject(1, 4);
-        using var slots = PrimeControls.ForStep(net.Match.Rules, ram, human);
-        Assert.False(human.IsPrimePad(1));
+        using var slots = BotControls.ForStep(net.Match.Rules, ram, human);
+        Assert.False(human.IsBotPad(1));
         Assert.Equal(0, human.HumanOf(0));
         Assert.Equal(1, Penalties.KeeperHuman(human, 0));
-        Assert.True(human.IsPrimePad(2));
+        Assert.True(human.IsBotPad(2));
     }
 
     [SkippableTheory]
@@ -266,18 +359,23 @@ public sealed class PrimePadsTests(ITestOutputHelper output)
         var pads = new byte[12];
         for (int step = 0; step < 100; step++)
         {
-            net.FillPrimeInputs(pads);
+            net.FillBotInputs(pads);
             net.Step(pads);
             if (net.Match.Facts.Any(f => f.Action == MatchAction.Shot && f.Player == kicker)) return;
         }
         Assert.Fail($"No penalty shot at end {kicker ^ 1}");
     }
 
-    [SkippableFact]
-    public void PrimeStartsFreeKicksFromAllThreeLanes()
+    [SkippableTheory]
+    [InlineData(BotSpeed.Normal)]
+    [InlineData(BotSpeed.Medium)]
+    [InlineData(BotSpeed.Hard)]
+    [InlineData(BotSpeed.R5)]
+    [InlineData(BotSpeed.Prime)]
+    public void AllLevelsStartFreeKicksFromAllThreeLanes(BotSpeed level)
     {
         var rom = Rom();
-        var cfg = new MatchConfig(0, 0, botSpeed: BotSpeed.Prime, goalReplays: false);
+        var cfg = new MatchConfig(0, 0, botSpeed: level, goalReplays: false);
         for (byte lane = 1; lane <= 3; lane++)
         for (byte side = 0; side < 2; side++)
         {
@@ -291,7 +389,7 @@ public sealed class PrimePadsTests(ITestOutputHelper output)
             net.Step(pads);
             for (int step = 0; step < 40 && net.Match.Ram[0x59] == 1; step++)
             {
-                net.FillPrimeInputs(pads);
+                net.FillBotInputs(pads);
                 net.Step(pads);
             }
             Assert.Equal(2, net.Match.Ram[0x59]);
@@ -323,7 +421,7 @@ public sealed class PrimePadsTests(ITestOutputHelper output)
                 byte call = step == 11 ? (byte)0x20 : (byte)0;
                 pads[0] = run;
                 pads[receiver - 1] = call;
-                net.FillPrimeInputs(pads);
+                net.FillBotInputs(pads);
                 if (manual) Assert.Equal(run, pads[0]);
                 Assert.Equal(call, pads[receiver - 1]);
                 net.Step(pads);
@@ -347,14 +445,14 @@ public sealed class PrimePadsTests(ITestOutputHelper output)
         net.Step(new byte[12]);
         var match = net.Match;
         Assert.Equal(0x2E8, match.Ram[0x314 + 4] | match.Ram[0x327 + 4] << 8);
-        var other = new PrimePads(config, match.Teams!, match.Ram);
+        var other = new BotPads(config, match.Teams!, match.Ram);
         var actual = new byte[12];
         var alternate = new byte[12];
         for (int step = 0; step < 50; step++)
         {
             actual[0] = (byte)(1 | (step % 2 == 0 ? 0x40 : 0));
             alternate[0] = 0x88;
-            net.FillPrimeInputs(actual);
+            net.FillBotInputs(actual);
             other.Play(match.Rules!, match.Ram, match.Humans!, alternate, false);
             Assert.Equal(1 | (step % 2 == 0 ? 0x40 : 0), actual[0]);
             Assert.Equal(0x88, alternate[0]);
@@ -389,7 +487,7 @@ public sealed class PrimePadsTests(ITestOutputHelper output)
             byte third = active && !attacking ? (byte)8 : first;
             pads[0] = first;
             pads[2] = third;
-            net.FillPrimeInputs(pads);
+            net.FillBotInputs(pads);
             Assert.Equal(first, pads[0]);
             Assert.Equal(third, pads[2]);
             if (active && !attacking)
@@ -442,7 +540,7 @@ public sealed class PrimePadsTests(ITestOutputHelper output)
         bool live = false;
         for (int i = 0; i < 12000 && !server.Over; i++)
         {
-            server.FillPrimeInputs(pads);
+            server.FillBotInputs(pads);
             bool first = server.Match.Ram[0x59] == 2 && !live;
             live = server.Match.Ram[0x59] == 2;
             int defending = (server.Match.Ram[0x5CC] & 1) ^ 1;

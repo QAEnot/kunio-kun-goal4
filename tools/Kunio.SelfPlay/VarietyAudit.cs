@@ -25,9 +25,10 @@ internal sealed class VarietyAudit
 
     public void Observe(ReadOnlySpan<byte> ram, CoachTeam[] coaches, int step, List<MatchFact> facts, int frame)
     {
+        var state = new ClassicMatchState(ram);
         bool previous = _kickoff;
-        _kickoff = ram[0x58] == 0 && (ram[0x5C] & 1) != 0;
-        if (ram[0x58] != 0 || ram[0x59] > 2 || (_kickoff && !previous))
+        _kickoff = state.Screen == 0 && (state.Flags & 1) != 0;
+        if (state.Screen != 0 || state.Subscreen > 2 || (_kickoff && !previous))
         {
             _current = null;
             Array.Fill(_closing, -100);
@@ -55,7 +56,7 @@ internal sealed class VarietyAudit
             }
             if (previous && fact.Action is MatchAction.Pass or MatchAction.Shot or MatchAction.PassShot)
             {
-                _current = new Opening(side, step, frame) { Choice = coaches[side].OpeningChoice, Half = ram[0x559] + 1 };
+                _current = new Opening(side, step, frame) { Choice = coaches[side].OpeningChoice, Half = state.Scoreboard.Half };
                 Openings.Add(_current);
                 previous = false;
                 continue;

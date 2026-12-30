@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../tests/Nes.Oracle/Nes.Oracle.csproj" />
+    <ProjectReference Include="../../src/Game.Content/Game.Content.csproj" />
+    <ProjectReference Include="../../src/Game.Net/Game.Net.csproj" />
+    <ProjectReference Include="../../src/Game.Presentation/Game.Presentation.csproj" />
+  </ItemGroup>
+</Project>

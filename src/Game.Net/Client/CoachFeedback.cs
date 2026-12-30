@@ -3,7 +3,7 @@ using static Kunio.Game.Net.Client.CoachField;
 
 namespace Kunio.Game.Net.Client
 {
-    // Team-local, reset for each live half (as in PrimePads). Only scoreboard,
+    // Team-local, reset for each live half (as in BotPads). Only scoreboard,
     // sightings and possession are inputs. A transient keeper touch is not a loss.
     public sealed partial class CoachTeam
     {

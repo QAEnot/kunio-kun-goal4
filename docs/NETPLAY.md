@@ -1,4 +1,4 @@
-# Netplay (protocol 17)
+# Netplay (protocol 19)
 
 This specification covers match flow, inputs, rollback and the [12-player mode](../research/notes/TWELVE_PLAYERS.md).
 Words *must*, *should* as in RFC 2119. All integers little-endian; sizes in bytes.
@@ -10,7 +10,8 @@ Words *must*, *should* as in RFC 2119. All integers little-endian; sizes in byte
 - **Every peer simulates the whole match** (developer, 2026-11-27): the input of all 12 humans is needed every step. The server
   never waits for a late input: it repeats that human's last confirmed input.
 - **Steps, not frames.** The game polls the pads once per logic step (`ClassicMatch.Step(pads)`); a step lasts `max($05E6, 1)` NES
-  frames. The room chooses 20, 30 or 60 match FPS (3, 2 or 1 NTSC frames at 60.0988 Hz). The default is 20.
+  frames. The game speed selectors offer 20 or 30 steps per second (3 or 2 NTSC frames at 60.0988 Hz).
+  The default is 20. Legacy and test sessions can still use 60 steps per second (one NTSC frame).
   Each step advances the complete simulation, so 30 and 60 speed up movement, ball physics and the game clock by
   1.5× and 3×. Weather keeps three simulation updates per step. Audio plays at the original rate.
   Step numbers count from 0 at each match's start.
@@ -62,7 +63,7 @@ has not completed authentication after 5 s is dropped.
 ## 3. Messages
 
 Every message starts with a 1-byte type. "B" = byte, "U16/U32/I32/U64" = integers, "S" = string (U8 length + UTF-8, ≤ 32 bytes for
-names), "H32" = 32 bytes (SHA-256/HMAC), "Cfg" = `MatchConfig` binary form (`MatchConfig.Size` bytes, version 8, E44.c, flags bit 6 disables goal replays. After both lineups come two bytes for replay seconds (0 for Last shot or 2–5) and slowdown (1–4), one byte for the Minibattle win target (1–99, default 5), one byte of simulation FPS (20, 30 or 60), then the view rule, 0 Classic, 1 Wide, 2 Fill (E19.c), the super shot rule, 0 Original, 1 Hack (E23), and last the skill rule, 0 Original, 1 Hack (E32.f)), "Ser" = `Series`
+names), "H32" = 32 bytes (SHA-256/HMAC), "Cfg" = `MatchConfig` binary form (`MatchConfig.Size` bytes, version 8 by default or 9 with positional AI overrides, flags bit 6 disables goal replays. After both lineups come two bytes for replay seconds (0 for Last shot or 2–5) and slowdown (1–4), one byte for the Minibattle win target (1–99, default 5), one byte of simulation FPS (20, 30 or 60), then the view rule, 0 Classic, 1 Wide, 2 Fill (E19.c), the super shot rule, 0 Original, 1 Hack (E23), and last the skill rule, 0 Original, 1 Hack (E32.f)), "Ser" = `Series`
 binary form (`Series.Size` bytes, version 2). "Cmd" = a command (§8): B id (1..4), B length (0..61), argument bytes.
 
 The serializer is `Kunio.Game.Net.Messages.MessageCodec` (E5.c). A message is exactly its layout: trailing bytes, a truncated
@@ -70,15 +71,15 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 
 | Type | Name | Dir | Ch | Layout (after type) | Size |
 |---|---|---|---|---|---|
-| 0x01 | Hello | C→S | 0 | U16 protocol (`Hello.CurrentProtocol`: 17 from E44.c, floor 8 from E30.b), S game version, S player name, tail { 1 U16 simulation version, 2 B role wish (0 play, 1 watch), 3 platform (UTF-8 ≤ 32), 4 B optional match reports (1 for v1) } | ≤ 70 + tail |
+| 0x01 | Hello | C→S | 0 | U16 protocol (`Hello.CurrentProtocol`: 24 from E48.a, floor 8 from E30.b), S game version, S player name, tail { 1 U16 simulation version, 2 B role wish (0 play, 1 watch), 3 platform (UTF-8 ≤ 32), 4 B optional match reports (1 for v1) } | ≤ 70 + tail |
 | 0x02 | Challenge | S→C | 0 | 16 B server nonce, U32 room id | 21 |
 | 0x03 | Auth | C→S | 0 | 16 B client nonce, H32 proof | 49 |
 | 0x04 | Welcome | S→C | 0 | B player id (1..64, E30.b), H32 server proof, 16 B reconnect token | 50 |
 | 0x05 | Reject | S→C | 0 | B reason (§10), S text | ≤ 35 |
-| 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id (0: none yet), H32 gameplay hash, Cfg, Ser, Kits (E20.e), Picks (E20.k), B kit flags (bit0 the kits clash), B phase (§5), S room name, Draft (E24, protocol 3), 2 × B mod team (E7.m, protocol 4: config team 0/1, registry number 14-254, 255 none), B team count (14-255), 2 × B tune (E25.s, 0 none), optional 3 × S local music keys (E39.a) followed by optional career state (E36.f, §5) | ≤ 8192 |
+| 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id (0: none yet), H32 gameplay hash, Cfg, Ser, Kits (E20.e), Picks (E20.k), B host interval (0..99), B flags (bit0 kit clash, bit1 restart data, bit2 retry), B phase (§5), except in Room with zero games B requesting captain id (0 none) followed if nonzero by B action (0 return, 3 restart, 4 end series), in Result B ended early (0/1), in Match U64 eligible spectators, B invited guest, optional B position and status, if bit1 is set B separate config (0/1), optional Cfg, B opening tune, S opening track, S room name, Draft (E24, protocol 3), 2 × B mod team (E7.m, protocol 4: config team 0/1, registry number 14-254, 255 none), B team count (14-255), 2 × B tune (E25.s, 0 none), optional 3 × S local music keys (E39.a) followed by optional career state (E36.f, §5) | ≤ 8192 |
 | 0x11 | LobbyRequest | C→S | 0 | B action, B argument 1, B argument 2 (protocol 3, E24; actions and arguments below) | 4 |
 | 0x12 | PeerInfo | C→S | 0 | H32 gameplay hash, S pack list | ≤ 66 |
-| 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..8), U16 base revision, length (U16 for kind 8, B otherwise), bytes | ≤ 6407 |
+| 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..11), U16 base revision, length (U16 for kind 8, B otherwise), bytes | ≤ 6407 |
 | 0x14 | Start | S→C | 0 | Cfg, Ser, Kits (E20.e), Picks (E20.k), U16 seed, U64 start state hash, U32 server time of step 0 (ms), 2 × B mod team (E7.m), optional 20-byte Japan squad | 223-275 |
 | 0x15 | Players | S→C | 0 | B count (0..64, E30.b), count × (B player id, B flags: bit0 same gameplay hash, bits 1-2 health (§10: 0 active, 1 stalled, 2 away, 3 disconnected), bit 3 waiting to join (§10), bit 4 spectator (E30.b), S name), ids ascending (E5.f, developer 2026-12-09) | ≤ 2241 |
 | 0x16 | ModList | S→C | 0 | B count (0..16), count × (S id, S version, B file count (1..255), files × (B path length, path: lower-case a-z 0-9 . _ - segments joined by /, no . or .., ≤ 96; U32 size ≤ 4 MiB; H32 SHA-256)); manifest.json among each mod's files (E7.w, protocol 5) | ≤ 8192 |
@@ -263,14 +264,66 @@ phase):
 | Phase | Who edits (MenuEdit kind) | Content |
 |---|---|---|
 | 0 Room | host: 1 settings (Cfg fields of the main menu, match settings and weather); captains: the draft (LobbyRequest 1, 2, 5, 8-10) | the captains draft the players into the two teams' positions (E24, below); empty positions are the AI; the rest watch |
-| 1 Team select | captains: 2 team pick, 3 colours, 4 autoban (series start only, `Series`) | as the T358 team select (developer 2026-12-01: captain 1 picks team, field colours, keeper colours, ready; then captain 2) |
-| 2 Tactics | captains: 5 line-up (formation, characters to positions, humans to positions) | `TeamLineup`; moving a human without consent follows Cfg flag bit 5 |
-| 3 Match | — (commands, §8) | steps |
-| 4 Result | host: 6 next game / end series | `Series` updated by the server from the result |
+| 1 Team select | home captain: 1 match conditions before picking, captains: 2 team pick, 3 colours, 4 autoban (series start only, `Series`) | as the T358 team select (developer 2026-12-01: captain 1 picks team, field colours, keeper colours, ready; then captain 2) |
+| 2 Tactics | captains: 5 line-up (formation, characters to positions, humans to positions), 10 per-position bot levels | `TeamLineup`; moving a human without consent follows Cfg flag bit 5 |
+| 3 Match | captains and invited spectators use 11 for substitutions. Captains use 9 for team selection, restart or early finish in Minibattle. See commands in §8 | steps until both captains agree |
+| 4 Result | host: 6 next game / end series, captains: 9 early finish | `Series` updated by the server from the result |
 
 - The **host** is the in-client host's player or, on the dedicated server, the first player or a player assigned by the operator. The **captain** of a team
   is one human of it (`TeamLineup.Captain`); the role can be handed over (LobbyRequest 5, or by the captain in Tactics). A team
   without humans has no captain and the default line-up.
+- In Minibattle the room owner chooses how many completed matches each team plays on the left (default 2, range 1..99).
+  Zero disables rotation and leaves match settings with the owner. The interval stays fixed after the first result.
+  Before each pick, the captain of the team on the left can set the match conditions, including weather and bots.
+  The owner acts for a computer team. This turn gives no control over the series rules, team numbers or room administration.
+  Next game assigns `HostTeam = (Series.Games / interval) & 1` for a positive interval. Draws count, abandoned games do not.
+  A new series starts with team 0 on the left. The result screen retains the previous side assignment.
+  Team 0 keeps odd controller numbers, team 1 keeps even numbers. The server and connections stay in place.
+- **Individual bot levels (E47.r)** use MenuEdit 10 in Minibattle tactics before ready. The captain sends a logical
+  team and six bytes in lineup order (keeper last). Zero inherits the home captain's default. Values 1 through 5 mean
+  Normal, Medium, Hard, Prime and R5. The lobby retains these choices across changes of sides. A human takes precedence.
+  Config v9 stores each code in the high nibble of its corresponding controller. Config v8 is canonical without overrides.
+- **Spectator substitution (E47.t)** uses MenuEdit 11. The captain offers a vacant bot position on their team
+  with bytes 0, player ID, position (0..5). Only the recipient can accept (1). Either party can cancel (2).
+  An unanswered offer expires after 20 seconds. There is one pending offer per room. On acceptance the server
+  waits for a pause or the step ending a held break, checks the live and reserved positions again and confirms
+  SetController. A live match already has twelve controller records. The new human receives the next
+  odd or even number of that team. An existing player keeps their number and any disconnected seat stays reserved.
+  In the client the captain opens Settings with F1, chooses Invite spectator, selects a player and a position,
+  then sends the invitation. The viewer replies via F1. Decline is initially selected.
+  After the captain request fields, Match-phase LobbyState sends a U64 invitation eligibility mask indexed by
+  player ID minus one, then the recipient ID (0 for none). A nonzero ID is followed by 2 * position + team,
+  with the high bit for accepted. Watch-only tickets, guests with different gameplay and floor-only peers cannot play.
+- **Early finish (E47.u)** uses MenuEdit 9 action 4 in Minibattle team selection, tactics, play, a held break
+  or an interim result. A reopened draft also allows it after at least one game. Press F1 (also Esc on the pitch) and choose End Minibattle. On an interim result
+  the action is also available directly, with B in local play. The default choice continues the series.
+  In a room either captain can propose ending the series. The other answers via F1 under the same rules as
+  cancellation. A phase change invalidates a proposal, including when a match finishes while awaiting a reply.
+  While a result vote is pending, the host waits for a decision before advancing.
+  With no completed games the players return to setup. Otherwise the server broadcasts Result with the
+  early flag. The win totals decide the series, including a tie. Advancing starts a fresh draft.
+  An abandoned fixture contributes no game, win, use mark, report or highlight. Before broadcasting the result
+  the host can send missing finished reports from this series to reconnected players and late spectators.
+  This needs an enabled referee archive. Missing or ambiguous entries are skipped.
+- **Restart (E47.s)** uses MenuEdit 9 action 3, with the same captain agreement and expiry as cancellation.
+  The server sends an intermediate Tactics state
+  to retire the previous match, then starts the original fixture with a fresh seed. The series stays unchanged.
+  Protocol 24 keeps the original Start for the simulation hash and snapshot restore. In Match, a Minibattle
+  LobbyState carries the restart choices for a successor host. The roster includes admitted spectators and
+  captain succession. Later locker edits apply to the live game only. A zero separate-config byte reuses
+  the live config, otherwise a full Cfg follows. The opening tune and track always follow that choice.
+- **Return to teams (E47.q)** uses MenuEdit 9 with a single byte. Either Minibattle captain can request (0).
+  The other captain can accept (1) or decline (2). The game continues while the request is pending.
+  The server expires it at 20 seconds of real time, including in a held break, or if a captain leaves or changes.
+  The room owner has no additional vote. A side configured with zero humans requires no reply.
+  A disconnected human captain does not count as a computer side.
+- Acceptance stops observation as aborted and returns all players to Team select. No win, use mark, game count,
+  ban redraw, host change, report or goal highlights are added for this attempt. Cursors start on the previous teams,
+  with picks and ready flags cleared. The home captain can correct the conditions. With rotation off the owner can
+  correct them. An empty last number becomes AI. If a number in the middle is
+  missing, the draft opens first because the next line-up needs consecutive numbers on each team.
+  The retry flag follows the same series through Room, Team select and Tactics until kickoff. Even with
+  zero completed games, the draw, same-team rule and rotation interval stay fixed. Game conditions remain editable.
 - Every MenuEdit carries the LobbyState revision it was made on; the server applies edits in arrival order, rejects stale or
   unauthorised ones, validates the result (`MatchConfig`, `TeamLineup.Check`, `Series`) and broadcasts a new LobbyState.
 - **Start**: when the host asks in phase 2 and every human of the line-ups is ready. The server draws a 16-bit seed, builds the match
@@ -360,7 +413,7 @@ phase):
   line-up does the same). E25.v: when the last player leaves at the Result the room goes back to the Room with a new series (as
   the host's "end the series"), with no captains until players come.
 - The server sends Players (0x15) whenever a player joins, leaves or sends PeerInfo, so clients show the names.
-- MenuEdit payloads: 1 Settings = a whole `MatchConfig` (only its settings are taken: humans, teams and line-ups stay the lobby's);
+- MenuEdit payloads: 1 Settings = a whole `MatchConfig` and an optional interval byte (omission keeps the current interval). Humans, teams and line-ups stay the lobby's.
   2 Team pick = B side, B team (E7.m: a registry number 0..team count-1, CONTENT_PACKS.md §3.19: 0-13 the classic teams, then the
   mod teams in load order; the config and the series hold its look, the classic team it was made from, so the series' bans and the
   same-team rule go by looks; the server and every client build a mod team's record from their registry, which the gameplay hash
@@ -391,9 +444,10 @@ checks that every resolved path stays inside `net-mods/`, so no server can write
 
 ## 6. Timing
 
-The host's saved rate initializes a listen server. A dedicated server accepts `--simulation-fps 20|30|60`
-or `simulation-fps` in server.conf. The room host can edit the rate before kickoff. The admin settings API uses
-the integer field `simulationFps`. All players and spectators receive the same rate through LobbyState and Start.
+The host's saved speed initializes a listen server. A client preference of 60 falls back to 20 for new matches.
+The player menus and web panel offer ×1 and ×1.5. Editing another setting in a room already at 60 keeps its speed.
+Dedicated server automation still accepts `--simulation-fps 20|30|60`, `simulation-fps` in server.conf and the
+integer field `simulationFps` in the admin API. All players and spectators receive the same rate through LobbyState and Start.
 
 **Server clock.** Step k is due at `T0 + Σ_{j<k} frames(j) · 16 639.27 µs`, where `frames(j) = max($05E6, 1)` read from the server's
 state after step j (exact integer clock as `NesClock`, 10¹⁰ / 600 988 µs per frame).
@@ -461,12 +515,18 @@ as the players need, developer 2026-12-09; `BreakLimitMs` > 0 sets one), the ser
 ## 7. Client simulation
 
 ### 7.1 Mode adapter (12 input bytes → `ClassicMatch.Step`)
-- **Classic line-up** (`MatchStarter` four-pad layout: humans at position 0 and in goal, at most 2 a team): the pad bytes are the
-  inputs of the humans `MatchStart.PadHumans` names, in pad order; `Step` gets 4 bytes.
-- **Extended line-up** (anything else, E6): `Step` gets the 12 bytes by human number; Core routes them (`HumanControl`, pad window,
-  E6.c).
+Simulation **32** uses `MatchStarter.StartPlayable` for every room and `MatchRules.ForNetplay` for the
+server, the client and the picture. The packet and configuration layouts are unchanged. Clients and
+servers must agree on the simulation version. The four-pad adapter remains available for CPU fixtures.
 
-The simulation and the client's picture use `MatchRules.ForNetplay` for both layouts. In open play the human carrier
+After applying commands the server borrows free controller records for the current step. Real players
+keep their positions. All five levels send ordinary input bytes in the same 12-byte array. Their
+coach state lives on the host. Prediction, rollback, spectators and playback consume the inputs
+without running coaches. The same temporary mapping is used on every peer and released at the step
+boundary. Input history stays in the snapshot. A borrowed controller never gains replay skip rights
+or a human marker. For a shootout, a human side retains its existing kick order and keeper assignment.
+
+In open play the human carrier
 uses the possession controls even if a team request target remains from before the pickup. Gaining possession ends a call
 already in progress. Off-ball requests remain available. This applies to Original and Hack from simulation version 9.
 
@@ -501,13 +561,120 @@ last frame (a rollback's re-simulations, new steps past the 4) runs through the 
 pixels, frames or sound (`ClassicPresentation.Quiet`, `PpuFrameSource.StepQuietly`), so VRAM and the field layer follow the session's
 run. Before, a skipped step with the field's full upload after a goal (07:E3D9) left the stadium screen's tiles on the field.
 
-**Audio.** Generated from the predicted steps as first simulated. Re-simulated steps produce no APU writes to the synthesizer;
-after a rollback the synthesizer's registers are set from the APU register shadow of the re-simulated present.
-Implemented in E5.n (`godot/Scripts/Net/AudioRollback.cs`): the picture runs each step once, as the present passes it, so re-simulations
-never reach the synthesizer; the session's `ClassicMatch.Apu` shadow is kept with every saved snapshot and restored on a rollback, and
-before each drawn step the registers that differ from the picture's are written ($4015 first). Measured on the loopback smoke: the
-first and the confirmed simulation of a step write differently in 0.2 % of the steps at one input change per 400 ms, 4.4 % at one per
-100 ms.
+**Visual corrections.** With smooth motion enabled, the client compares the previous
+queued step's end against the corrected start of the next step. It distributes a
+horizontal or ground-depth correction of at most 24 pixels over four console frames.
+Further corrections start from the remaining offset. Larger changes, local control,
+scene cuts, pauses, shootouts, gaps and server loads bypass the filter. A free ball
+uses its own offset. A held ball shares its carrier's offset, including zero for
+the local human. This applies to the field sprites and labels after saving the
+unmodified picture for replay. Confirmed state, camera, inputs and HUD map are unchanged.
+See [E26.a](../tasks/E26-net-smoothing/a-remote-correction-smoothing/NOTES.md).
+
+**Audio.** The picture queues audio when it draws a new step. Rollback replays run quietly.
+`TappedNetMatch` restores the APU shadow with each local snapshot. Before the next drawn step,
+`AudioRollback` writes differing registers with $4015 first. This cannot retract an effect already
+played. Newly skipped steps can carry persistent music requests into the next frame. The mixer
+can also replace the combined APU signal with separate music and effect voices.
+
+With separate voices, register corrections alone cannot reach the effects driver.
+`RollbackEffects` tracks unconfirmed steps with queued frames and no driver requests.
+It also remembers requests on the first frame of the preceding step and the quiet steps
+immediately before them. If a rollback starts there, an exact match in IDs, order
+and count preserves the eligibility of later quiet steps. The preceding requests
+themselves are never sent to the device again.
+
+One new effect can also arrive on the immediately preceding quiet step or
+alongside a single unchanged request. The client checks the configured number
+of console frames per step (three at 20 Hz, two at 30 Hz, one at 60 Hz).
+Only the first frame may carry the request. The local queue records the exact
+gap of zero to three frames. Delivery waits for confirmation through the
+original request. The mixer checks the ID, age and every intervening frame
+against its own history, restores the pre-request state and silently advances
+both requests in confirmed order using the recorded sample counts. This also
+preserves the synthesizer tail after the last driver channel stops. Missing
+history, a partial step or an intervening request cancels the correction.
+See the [multi-frame comparisons](../tasks/E48-network-maintenance/k-effect-reconciliation/NOTES.md).
+See the [request boundary tests](../tasks/E48-network-maintenance/j-request-boundaries/NOTES.md).
+
+A separate rule handles a time shift. A single earlier effect must disappear
+on its original step. Exactly two different requests must appear together on one
+later, previously quiet step in that prediction, with one matching the earlier ID.
+The interval must have one console frame per step. The scheduler removes the one
+matching occurrence and queues only the other effect after confirmation. A matching
+ID suggests a shift. The driver supplies no unique identifier for a game event.
+The mixer requires an active checkpoint and asks the loaded driver which channels
+the new effect starts in isolation. If any are occupied, it leaves playback alone.
+See the [shifted effect comparisons](../tasks/E48-network-maintenance/i-shifted-effects/NOTES.md).
+
+If resimulation introduces distinct effects on eligible steps, the client waits until the server confirms
+the last affected step. Further rollbacks can replace the unconfirmed part of the sequence.
+The next eligible frame carries one local command per effect in order. Each records the number
+of console frames since its step began. The mixer advances a single effects driver and synth
+silently through that interval, applying requests at their original offsets. The driver resolves
+channel conflicts. A new effect in the delivery frame follows the correction. The combined
+APU path ignores recovery commands. No extra input, snapshot field or packet is sent.
+
+The separate effects mixer saves its driver RAM, register shadow, synth and actual sample
+count before each eligible render. The local ring covers the base prediction window
+(`Window × FramesPerStep`, currently 12 console frames). This bounds the main-thread cost
+of restoring a playing voice. A correction starts from the oldest affected frame and
+continues the current signal with the corrected state. Only future samples go to the device.
+
+Repeated IDs, a music change, a driver control, pause, replay, skipped steps or a server
+state can cancel recovery. Multiple console frames folded into one render break the
+mapping between frame ages and sample counts. Without a usable checkpoint a busy voice
+continues unchanged. An idle driver can still use the nominal frame lengths for the
+original isolated recovery. Expired sequences are discarded. See the [kickoff experiment](../tasks/E48-network-maintenance/e-rollback-effects/NOTES.md),
+[overlapping requests](../tasks/E48-network-maintenance/f-overlapping-effects/NOTES.md)
+and [active voice tests and cost](../tasks/E48-network-maintenance/g-effect-snapshots/NOTES.md).
+
+The [local network smoke](DEVELOPMENT.md#refactoring-checks) compares three observations.
+
+- `audio_differ` compares the first and final simulated register writes for each confirmed step.
+  `audio_triggers_differ` compares the subset that can trigger channels. These count steps.
+- `AudioOutputProbe` checks the order of queued words after frame compaction at `ApuPlayer.PushFrame`.
+  It compares confirmed steps behind the last consumed step, including skipped steps.
+  Of `audio_changed`, `audio_sent_first` and `audio_sent_final` count exact register matches.
+  Corrective writes can make both comparisons fail. `audio_changed_combined` counts changed steps with
+  register writes on a frame using the combined APU path.
+- `audio_request_mismatch` compares driver requests by sound ID and music flag with the final simulation.
+  `audio_request_predicted` counts mismatches that followed the initial prediction.
+  `audio_undrawn_mismatch` counts mismatches on steps without a consumed frame.
+  `audio_effect_extra` and `audio_effect_missing` count occurrences per step.
+  `audio_missing_undrawn` and `audio_missing_predicted` identify the missing effects on
+  undrawn steps and on rendered steps that followed the first prediction. The corresponding
+  `net` counts balance each ID across the entire compared window, so a timing shift can cancel.
+  Music counts refer to driver requests, independent of custom track selection.
+- `audio_effect_schedule` traces the first eight missing requests on rendered predictions.
+  Each entry is `source-step/hex-ID/decision/decision-step[/blocking-hex-ID]`.
+  `waiting` can still change while another member awaits confirmation. `queued` gives
+  the delivery step to look up in `audio_resume_decisions`. For an isolated pair,
+  `shifted` gives the earlier step of the sound kept in place. Only the other
+  ID has a delivery command. A `request` identifies the
+  first ordinary effect on a frame that excluded the interval. A rollback can revisit
+  that frame and exclude later steps too. A matching ID on a different step can be a
+  timing shift. Check the per-ID balance before treating it as a lost sound.
+  Other boundaries include `same-id`, `repeated-id`, `music`, `control`, `corrected-control`,
+  `pause`, `replay`, `gap`, `reset`, `previous-recovery` and `too-old` (age over 255).
+  `no-history` means the step was ineligible without a recorded cause. `unobserved`
+  means no scheduling decision was seen for the missing request.
+- `audio_first_missing_prediction` identifies the first observed missing effect on a rendered
+  prediction by step, hexadecimal sound ID and mixer path. `audio_resume_commands` counts
+  local recovery commands consumed by the mixer. `audio_effect_resumed` counts the separate
+  voices actually restored. A sequence of several requests can restore one voice.
+  `audio_resume_decisions` lists the first eight consumed commands as
+  `delivery-step/hex-ID/elapsed-frames/result`. The result applies to the whole sequence
+  (`restored` from a checkpoint, `resumed` from an idle start, `busy`, `paused`, `combined`
+  or `expired`). For a shifted pair, `no-active-history` indicates an absent or idle
+  checkpoint and `channel-conflict` means the driver did not identify free channels
+  for the extra request. A recovered voice may contain only the higher-priority sound. The original
+  request counters remain unchanged by recovery.
+  Set `KUNIO_SMOKE_SPLIT_EFFECTS=1` for a network smoke with music at zero and effects
+  at normal level. The smoke keeps the developer's saved preferences intact.
+
+Headless smoke runs the mixer without a physical output device. These counters cannot establish
+perceived loudness, audibility or whether two requests for the same ID represent the same event.
 
 ### 7.3 Snapshot and hash
 - The snapshot is `ClassicMatch.SaveState()`: the 2 KiB RAM, the step-state flags, pause, penalty kick and the pass, super shot, goal replay and skill states
@@ -526,8 +693,8 @@ console frame (1–4) in either mode. The game freezes after the goal board for 
 
 Simulation 21 keeps the frame cursor, elapsed replay frames, scorer input slot and phase
 in six bytes. Each peer restores those fields under the original match configuration.
-The server applies the same A/Start edges as the clients. A classic scorer owns a pad
-slot mapped through the start lineup. An extended scorer owns a human number.
+The server applies the same A/Start edges as the clients. In version 32 the scorer owns a human
+number. A bot goal gives no skip rights to the borrowed controller.
 
 Clients retain 300 rendered field frames for fixed windows. Last shot stores compressed
 pictures and retains 60 preceding console frames on each kick. Only confirmed frames
@@ -598,13 +765,11 @@ Pause and resume themselves are pad input (Start; `PauseFlow`): no command is ne
 
   E5.p (`Kunio.Game.Net.Server.Health.PlayerHealth`, `ServerCore.HealthOf`): progress is a newer Input step or a higher client step
   in Ping; nothing counts as stalled while the server holds a break (Pings keep coming) or before step 0 is due. A human who leaves
-  *active* gets neutral input (0, not its last byte) and, with controller commands (`INetMatch.PositionOf`), SetController(AI) for
-  its object at the next step. Back to *active*, the position returns with SetController(human) as soon as the match is
-  `Changeable` (a pause or a break: a human takes a position only then, developer 2026-11-27), if the AI still drives it. A classic
-  line-up (four pads) has no controller commands. It gets neutral input except when a disconnected
-  human owns a normal kickoff. On the CPU kickoff cadence the server then confirms a single A press
-  through the input history so play can resume. Active players and shootouts are unaffected. "Away" on request: CommandRequest SetController of the
-  human's own position to the AI (0).
+  *active* stops contributing inputs. The server confirms SetController(AI) at the next step.
+  The free input record can carry a bot command immediately. On return to *active* the player
+  regains the position with SetController(human) when the match is `Changeable` (pause or break),
+  provided a bot still drives it. A player can also request "Away" by sending CommandRequest
+  SetController for their own position with human number 0.
 
   **Waiting to join** (developer 2026-12-09): a human active again while the AI still plays its position *waits*; Players sets
   its flag bit 3 so every client shows "ready to join"; any player may pause (Start), and the position returns in that pause. A
@@ -624,7 +789,7 @@ Pause and resume themselves are pad input (Start; `PauseFlow`): no command is ne
   step clock is re-based to run the lead at once). A token of a still-connected player closes that connection first. An unknown
   token gets Reject(NotAllowed) and the connection stays (as a spectator). Leave (quit) and kick forget the session at once; leaving
   Match and Result forgets every kept one. The waiting-to-join flag is set while a human is active and the server still holds its
-  taken position for a give-back. A classic line-up has no positions to hand over: a returning human plays at once.
+  taken position for a give-back.
 - **Replacement.** The captain (or, if the captain cannot, the lowest-numbered human of the team still present, §5) may put a
   present human of its team on a position the AI plays, in a pause or a held break (CommandRequest SetController). E5.k: "cannot"
   = the captain is not active (stalled, away, disconnected); the stand-in is the lowest-numbered active human of the team. The
@@ -659,6 +824,29 @@ Pause and resume themselves are pad input (Start; `PauseFlow`): no command is ne
   (players, list, spectators); the client shows it as a banner (info 8 s, a countdown until it ends, cancelled 3 s).
 
 ## 11. Server modes
+
+**Local Mednafen regression.** Start a test relay restricted to loopback. Set
+`KUNIO_MEDNAFEN_TEST_PORT` to its TCP port in the test shell and run
+`python scripts/task.py test Game.Net.Tests "Mednafen"` and
+`python scripts/task.py test Game.Server.Tests "MednafenHostTests"`.
+The automatic handover test seats an invited keeper on a pause, disconnects the original
+host, checks the restored state, then verifies captain succession, the keeper's control and
+matching hashes after a rematch. The relay is a separate process. The clients share one
+test process and use separate connections. See [E48.c](../tasks/E48-network-maintenance/c-verification/NOTES.md).
+
+Keep the relay's output flowing throughout the tests. On the Windows loopback build of
+0.5.2, a full stdout pipe can block the server while clients are connecting. When launching
+it from Python, use `stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT` if no log is
+needed. To retain logs, drain the pipe on a separate thread from startup through shutdown.
+Waiting until the test process exits to read the pipe can stall the entire run.
+
+The xUnit output for relay connections includes a `WAIT` line. `ms` measures the test wait,
+`polls` counts test ticks, and `gap` and `tick` give the longest time outside and inside a tick
+in milliseconds. The remaining times start with the current TCP connection attempt.
+`tcp` marks observed connect completion, `login` the local socket accepting the entire login,
+`rx` the first byte received and `roster` the end of the player list. A value of `-1` means
+the client has yet to observe that event. If `login` is set and `rx=-1`, check the relay and
+its output reader before changing the time limit. See the [local experiment](../tasks/E48-network-maintenance/d-relay-timeouts/NOTES.md).
 
 **Dedicated** (`Kunio.Game.Server`, .NET 8). Developer 2026-11-27: easy to deploy on any VDS or other hosting, near the players —
 one self-contained executable (Linux x64 and Windows x64) or a Docker image, minimal settings:

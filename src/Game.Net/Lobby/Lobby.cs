@@ -45,7 +45,16 @@ namespace Kunio.Game.Net.Lobbies
         private readonly bool[] _ready = new bool[Humans];
         private readonly byte[] _hash;
         private readonly Func<uint> _seeds;
+        internal Func<long> Clock { get; set; } = () => 0;
         private bool _breakOpen;
+        internal Func<int, bool>? CanPromote { get; set; }
+        internal MatchOpening? Opening { get; private set; }
+        private readonly CaptainVote _vote = new CaptainVote();
+        private readonly SeatInvitations _seats = new SeatInvitations();
+        private bool _endedEarly;
+        private Series? _retrySeries;
+        private bool DrawLocked => Series.Games > 0 || _retrySeries == Series;
+        public const int ReturnTimeoutMs = 20_000;
         internal CoopCareer? Career { get; set; }
         private bool Cooperative => Career?.Active == true;
         private MatchConfig? _beforeCareer;
@@ -73,53 +82,20 @@ namespace Kunio.Game.Net.Lobbies
             _hash = gameplayHash.ToArray();
             RoomName = roomName ?? throw new ArgumentNullException(nameof(roomName));
             _seeds = seeds ?? (() => 1);
-            Config = ConfigEdit.Humans(config ?? new MatchConfig(humans0: 0, humans1: 0), 0, 0);
+            Config = config?.With(humans0: 0, humans1: 0) ?? new MatchConfig(0, 0);
             Series = new Series(_seeds(), Config.AllowSameTeam);
             State = BuildState();
         }
 
         public string RoomName { get; private set; }
 
-        // Start with an empty roster. Only fresh authenticated connections can reclaim a
-        // controller. A draft interrupted before kickoff restarts with the room's settings.
-        internal void Restore(LobbyState previous)
-        {
-            if (previous.Career != null) Career?.Restore(previous.Career);
-            RoomName = previous.RoomName;
-            Series = previous.Series;
-            if (previous.Phase == LobbyPhase.Match || previous.Phase == LobbyPhase.Result)
-            {
-                Phase = previous.Phase;
-                Config = previous.Config;
-                Kits = previous.Kits;
-                _matchTrack = previous.MatchTrack;
-                for (int side = 0; side < 2; side++)
-                {
-                    _mod[side] = previous.ModTeams[side];
-                    _picks[side] = previous.Pick(side);
-                    _music[side] = previous.Music[side];
-                    _tracks[side] = previous.Tracks[side];
-                }
-            }
-            else Config = ConfigEdit.Humans(previous.Config, 0, 0);
-            Changed();
-        }
-
-        internal void ReplaceMissingCaptains()
-        {
-            for (int side = 0; side < 2; side++)
-            {
-                int n = Config.Lineup(side).Captain;
-                if (n != 0 && HolderOf(n) == 0) Succeed(n);
-            }
-            Changed();
-        }
         public ushort Revision { get; private set; }
         public LobbyPhase Phase { get; private set; }
         public MatchConfig Config { get; private set; }
 
         /// <summary>The live series (do not change it from outside).</summary>
         public Series Series { get; private set; }
+        public int HostInterval { get; private set; } = Series.DefaultHostInterval;
 
         /// <summary>The host's player id, 0 when the room is empty. The first player to join, or assigned by the server operator.</summary>
         public int Host { get; private set; }
@@ -323,6 +299,7 @@ namespace Kunio.Game.Net.Lobbies
         private void EmptiedAtResult()
         {
             if (Cooperative && Career!.Finished) StopCareer();
+            SetHomeTeam(0);
             Series = new Series(_seeds(), Config.AllowSameTeam);
             Phase = LobbyPhase.Room;
             Array.Clear(_captain, 0, 2);
@@ -331,32 +308,7 @@ namespace Kunio.Game.Net.Lobbies
             ClearReady();
         }
 
-        /// <summary>E5.k: a reconnected player takes back the human number kept for it (Match or Result: the number is reserved,
-        /// empty). False with a reason when it cannot (nothing changes).</summary>
-        public bool Reclaim(int playerId, int number, out string reason)
-        {
-            reason = Phase != LobbyPhase.Match && Phase != LobbyPhase.Result ? "no match or result"
-                : number < 1 || number > Humans || Cooperative && Team(number) != 0 ? "no such number"
-                : !_players.ContainsKey(playerId) ? "not in the room"
-                : !Matches(playerId) ? "the gameplay hash differs"
-                : HumanNumberOf(playerId) != 0 ? "already holds a number"
-                : _slots[number - 1] != 0 ? "the number is held" : "";
-            if (reason.Length > 0) return false;
-            _slots[number - 1] = (byte)playerId;
-            int team = Team(number);                                                        // E24: back at the position of the number
-            ReadOnlySpan<byte> controllers = Config.Lineup(team).Controllers;
-            for (int p = 0; p < Positions; p++)
-                if (controllers[p] == number) _at[team, p] = playerId;
-            _list.Remove(playerId);
-            _players[playerId].Spectator = false;                                           // E30.c: back to its team
-            if (Cooperative && controllers[0] == number)
-                Config = ConfigEdit.Captain(Config, team, (byte)number);
-            if (Config.Lineup(team).Captain == number) _captain[team] = playerId;
-            Changed();
-            return true;
-        }
-
-                /// <summary>Applies a request of <paramref name="playerId"/>; false with a reason when it is refused (nothing changes).</summary>
+        /// <summary>Applies a request of <paramref name="playerId"/>; false with a reason when it is refused (nothing changes).</summary>
         public bool Apply(int playerId, LobbyRequest request, out string reason)
         {
             if (request is null) throw new ArgumentNullException(nameof(request));
@@ -413,8 +365,7 @@ namespace Kunio.Game.Net.Lobbies
                     return true;                                                            // Leave counted the change
 
                 case LobbyAction.StartMatch:
-                    Phase = LobbyPhase.Match;
-                    ClearReady();
+                    EnterMatch();
                     break;
 
                 case LobbyAction.ToSpectators:                                              // E30.c
@@ -621,10 +572,11 @@ namespace Kunio.Game.Net.Lobbies
                 case MenuEditKind.Career:
                     return CareerEdit(playerId, data);
 
+                case MenuEditKind.ReturnToTeams:
+                    return ReturnToTeams(playerId, data);
+
                 case MenuEditKind.Settings:
-                    if (Phase != LobbyPhase.Room) return "settings are edited in the room";
-                    if (!host) return "only the host";
-                    return ApplySettings(MatchConfig.Read(data));
+                    return EditSettings(playerId, data);
 
                 case MenuEditKind.TeamPick:
                 {
@@ -664,6 +616,19 @@ namespace Kunio.Game.Net.Lobbies
                     if (data.Length != 0) return "no payload";
                     // The draft transition already drew the bans. Repeated requests keep the same picks.
                     return "";
+
+                case MenuEditKind.SeatInvite:
+                    return _seats.Edit(this, playerId, data, Clock());
+
+                case MenuEditKind.BotLevels:
+                {
+                    if (Phase != LobbyPhase.Tactics || Cooperative || Config.Mode != MatchMode.Minibattle) return "not in Minibattle tactics";
+                    if (data.Length != 1 + TeamLineup.Positions || data[0] > 1) return "payload: team, six levels";
+                    if (!MayDecide(data[0], own, host)) return "only that side's captain";
+                    if (own != 0 && _ready[own - 1]) return "already ready";
+                    Config = ConfigEdit.Bots(Config, data[0], data.Slice(1));
+                    return "";
+                }
 
                 case MenuEditKind.Lineup:
                 {
@@ -708,6 +673,7 @@ namespace Kunio.Game.Net.Lobbies
                     else if (!host) return "only the host";
                     if (data.Length != 1 || data[0] > 1) return "payload: 0 next game, 1 end the series";
                     if (Cooperative && Career!.Finished && data[0] == 0) return "season over";
+                    if (_vote.Pending) return "waiting for the other captain";
                     GoOn(data[0] == 1);
                     return "";
 
@@ -722,6 +688,7 @@ namespace Kunio.Game.Net.Lobbies
             ResetConfirmations();
             Array.Clear(_captain, 0, 2);
             ResetDraft();
+            SetHomeTeam(0);
             Series = new Series(_seeds(), Config.AllowSameTeam);
             _mod[0] = _mod[1] = -1;
             if (Cooperative)
@@ -746,52 +713,66 @@ namespace Kunio.Game.Net.Lobbies
         private void StopCareer()
         {
             Career!.Leave();
-            if (_beforeCareer != null) Config = ConfigEdit.Humans(_beforeCareer, 0, 0);
+            if (_beforeCareer != null) Config = _beforeCareer.With(humans0: 0, humans1: 0);
             _beforeCareer = null;
+        }
+
+        internal void ExpireReturn(long now)
+        {
+            bool invitationExpired = _seats.Expire(now);
+            bool voteExpired = _vote.Expire(now);
+            if (invitationExpired || voteExpired) Changed();
+        }
+
+        private string EditSettings(int playerId, ReadOnlySpan<byte> data)
+        {
+            if (Phase == LobbyPhase.Room)
+            {
+                if (playerId != Host) return "only the host";
+            }
+            else if (!State.CanEditConditions(playerId)) return "settings are edited in the room";
+
+            int interval = HostInterval;
+            if (data.Length == MatchConfig.Size + 1)
+            {
+                interval = data[MatchConfig.Size];
+                data = data.Slice(0, MatchConfig.Size);
+            }
+            if (interval > Series.MaxHostInterval) return "invalid host interval";
+            var from = MatchConfig.Read(data);
+            if (Phase == LobbyPhase.TeamSelect)
+            {
+                if (interval != HostInterval || from.HostTeam != Config.HostTeam || from.Mode != Config.Mode ||
+                    from.WinTarget != Config.WinTarget || from.Autoban != Config.Autoban ||
+                    from.AutobanCount != Config.AutobanCount || from.AllowSameTeam != Config.AllowSameTeam ||
+                    from.CaptainMayMoveHumans != Config.CaptainMayMoveHumans) return "series settings are locked";
+                Config = ConfigEdit.Settings(Config, from);
+                return "";
+            }
+            if (interval != HostInterval && (Cooperative || DrawLocked && Config.Mode == from.Mode))
+                return "host interval is fixed for this series";
+            string error = ApplySettings(from);
+            if (error == "") HostInterval = interval;
+            return error;
         }
 
         private string ApplySettings(MatchConfig from)
         {
+            if (!from.AllowSameTeam && Config.Team(0) == Config.Team(1))
+                return "choose distinct teams before disallowing mirror matches";
+            if (!Cooperative && from.Mode == Config.Mode && DrawLocked && from.AllowSameTeam != Series.AllowSameTeam)
+                return "same-team rule is fixed for this series";
             if (!Cooperative && from.Mode == Config.Mode && from.SeriesComplete(Series))
                 return "target must exceed current wins";
-            if (!Cooperative && from.Mode == Config.Mode && Series.Games != 0 && from.AutobanCount != Config.AutobanCount)
+            if (!Cooperative && from.Mode == Config.Mode && DrawLocked && from.AutobanCount != Config.AutobanCount)
                 return "autoban is drawn before the first game";
             if (!Cooperative && from.Mode != Config.Mode) Series = new Series(_seeds(), from.AllowSameTeam);
-            Config = ConfigEdit.Settings(Config, from);
+            // A room settings edit cannot move an active series to the other side.
+            int home = from.Mode == MatchMode.Minibattle
+                ? (Config.Mode == from.Mode ? Config.HostTeam : 0) : from.HostTeam;
+            Config = ConfigEdit.Settings(Config, from, home);
             if (Cooperative) { ResetConfirmations(); Draft(); }
             return "";
-        }
-
-        private void GoOn(bool newSeries)
-        {
-            if (Cooperative)
-            {
-                Phase = LobbyPhase.Room;
-                if (newSeries || Career!.Finished)
-                {
-                    StopCareer();
-                    Redraft();
-                }
-                else
-                {
-                    TeamChanged(0);
-                    foreach (int id in _list.ToArray()) SeatTeammate(id);
-                    Draft();
-                    ResetKits();
-                }
-                return;
-            }
-            ResetKits();
-            newSeries |= Config.SeriesComplete(Series);
-            if (newSeries || HasEmptyNumber())
-            {
-                if (newSeries) Series = new Series(_seeds(), Config.AllowSameTeam);
-                Phase = LobbyPhase.Room;
-                Draft();                                                                    // the teams stay for the next draft
-            }
-            else Phase = LobbyPhase.TeamSelect;
-
-            ClearReady();
         }
 
         // E29.d: more operator actions (docs/ADMIN.md §5), on the host's rule paths.
@@ -835,8 +816,7 @@ namespace Kunio.Game.Net.Lobbies
         public bool ForceStart(out string reason)
         {
             if (!CanForceStart(out reason)) return false;
-            Phase = LobbyPhase.Match;
-            ClearReady();
+            EnterMatch();
             Changed();
             return true;
         }
@@ -886,85 +866,6 @@ namespace Kunio.Game.Net.Lobbies
             return reason.Length == 0;
         }
 
-        /// <summary>The server ends the match: <paramref name="winner"/> 0, 1 or -1 (draw) goes into the series; phase Result.</summary>
-        public void FinishMatch(int winner, Simulation.MatchClock? clock = null, byte frame = 0, Appearance[]? players = null, byte[]? conditions = null)
-        {
-            if (Phase != LobbyPhase.Match) throw new InvalidOperationException("No match is running.");
-            if (Cooperative)
-            {
-                // A fixture with no decisive, consistent server score must be replayed.
-                if (!(clock is Simulation.MatchClock score) || score.Score0 == score.Score1 ||
-                    (uint)score.Score0 > 99 || (uint)score.Score1 > 99 || winner != (score.Score0 > score.Score1 ? 0 : 1))
-                {
-                    AbandonMatch();
-                    return;
-                }
-                if (conditions != null) Career!.Book.Season.CaptureConditions(conditions);
-                Career!.Finish(score.Score0, score.Score1, frame, players);
-            }
-            Series.FinishGame(winner);
-            Phase = LobbyPhase.Result;
-            _breakOpen = false;
-            ClearReady();
-            Changed();
-        }
-
-        /// <summary>E5.q: the server ends the match without a result (everybody gone for 5 minutes): the series is unchanged; phase
-        /// Room.</summary>
-        public void AbandonMatch()
-        {
-            if (Phase != LobbyPhase.Match) throw new InvalidOperationException("No match is running.");
-            Phase = LobbyPhase.Room;
-            if (Cooperative) TeamChanged(0);
-            _breakOpen = false;
-            ClearReady();
-            ResetKits();
-            Draft();
-            Changed();
-        }
-
-        private void Advance()
-        {
-            if (Phase == LobbyPhase.Room ? !DraftDone() : !AllReady()) return;
-            if (Phase == LobbyPhase.Room)
-            {
-                if (Series.Games == 0)
-                {
-                    Series = new Series(_seeds(), Config.AllowSameTeam);
-                    if (!Cooperative && Config.Mode == MatchMode.Minibattle && Config.Autoban) Series.DrawBans(Config.AutobanCount);
-                }
-                Phase = LobbyPhase.TeamSelect;
-                ClearReady();
-                ResetKits();
-                if (Cooperative)
-                {
-                    Series.SetPick(0, Teams.Japan1);
-                    Series.SetPick(1, Career!.Rival);
-                    Config = ConfigEdit.Career(Config, Career.Rival);
-                    var team = Config.Lineup(0);
-                    Config = ConfigEdit.Lineup(Config, 0, new TeamLineup(Career.Book.Season.Shape,
-                        new byte[] { 0, 1, 2, 3, 4, 5 }, team.Controllers, team.Captain));
-                    ResetConfirmations();
-                    EnterTactics();
-                }
-            }
-            else if (Phase == LobbyPhase.TeamSelect && Series.Pick(0) >= 0 && Series.Pick(1) >= 0 && !KitClash)
-            {
-                Config = ConfigEdit.Teams(Config, Series.Pick(0), Series.Pick(1));
-                EnterTactics();
-            }
-        }
-
-        private void EnterTactics()
-        {
-            Phase = LobbyPhase.Tactics;
-            ClearReady();
-            _tracks[0] = _tracks[1] = _matchTrack = "";
-            Array.Clear(_music, 0, 2);
-            _musicFresh = false;
-            UpdateKits();
-        }
-
         // A side is decided by its captain, or by the host when the side has no humans (the AI's team).
         private bool MayDecide(int side, int own, bool host) =>
             !(Cooperative && side == 1) && (Count(side) == 0 ? host : own != 0 && Team(own) == side && IsCaptain(own));
@@ -1011,14 +912,14 @@ namespace Kunio.Game.Net.Lobbies
                 for (int team = 0; team < 2; team++)
                 {
                     if (Count(team) > 0 || !Decided(team)) continue;
-                    byte other = _picks[team ^ 1].Field;
-                    if (_aiPicked[team] && !table.Clashes(_picks[team].Field, other)) continue;
+                    KitPick other = _picks[team ^ 1];
+                    if (_aiPicked[team] && !table.Clashes(_picks[team], other)) continue;
                     _picks[team] = table.RandomAgainst(other, _seeds());
                     _aiPicked[team] = true;
                 }
 
-            KitClash = KitTable != null && Count(0) > 0 && Count(1) > 0 && Decided(0) && Decided(1)
-                && KitTable.Clashes(_picks[0].Field, _picks[1].Field);
+            KitClash = KitTable != null && Decided(0) && Decided(1)
+                && KitTable.Clashes(_picks[0], _picks[1]);
             int host = Config.HostTeam;
             Kits = KitTable?.ToMatchKits(_picks[host], _picks[host ^ 1]) ?? MatchKits.Original;
         }
@@ -1215,22 +1116,6 @@ namespace Kunio.Game.Net.Lobbies
             return best;
         }
 
-        // Developer 2026-12-09: a captain whose connection fails is replaced by the lowest-numbered human of the team still present
-        // (as HumanCommands does inside the match). Nobody left: the captain stays (the number is reserved for a reconnect).
-        private void Succeed(int number)
-        {
-            int team = Team(number);
-            if (Config.Lineup(team).Captain != number) return;
-            for (int i = 0; i < Humans / 2; i++)
-            {
-                int next = Number(team, i);
-                if (next == number || _slots[next - 1] == 0) continue;
-                Config = ConfigEdit.Captain(Config, team, (byte)next);
-                _captain[team] = _slots[next - 1];
-                return;
-            }
-        }
-
         private void ResetDraft()
         {
             for (int side = 0; side < 2; side++)
@@ -1249,13 +1134,6 @@ namespace Kunio.Game.Net.Lobbies
             Array.Clear(_selected, 0, 2);
             Array.Clear(_draftReady, 0, 2);
             _resetAsk = -1;
-        }
-
-        // Tactics: a line-up edit moves humans between positions; the draft follows (the next Room shows them there).
-        private void PullLineup(int side)
-        {
-            ReadOnlySpan<byte> controllers = Config.Lineup(side).Controllers;
-            for (int p = 0; p < Positions; p++) _at[side, p] = controllers[p] == TeamLineup.Ai ? 0 : _slots[controllers[p] - 1];
         }
 
         /// <summary>
@@ -1315,7 +1193,7 @@ namespace Kunio.Game.Net.Lobbies
                 lineups[side] = new TeamLineup(old.Formation, old.Characters, controllers, captainNumber);
             }
 
-            Config = ConfigEdit.People(Config, count[0], count[1], lineups[0], lineups[1]);
+            Config = Config.With(humans0: count[0], humans1: count[1], lineup0: lineups[0], lineup1: lineups[1]);
             ClearReady();
             if (Cooperative)
             {
@@ -1356,6 +1234,9 @@ namespace Kunio.Game.Net.Lobbies
 
         private void Changed()
         {
+            if (Phase != LobbyPhase.Result) _endedEarly = false;
+            _seats.InvalidateIfChanged(this);
+            _vote.InvalidateIfChanged(this);
             Revision++;
             State = BuildState();
         }
@@ -1372,6 +1253,14 @@ namespace Kunio.Game.Net.Lobbies
 
             return new LobbyState(Revision, slots, Host, _hash, Config, Series, Phase, RoomName, Kits, _picks, KitClash, DraftState())
             {
+                HostInterval = HostInterval,
+                ReturnAskedBy = _vote.Proposer,
+                Guests = SeatInvitations.Guests(this),
+                Invitation = _seats.Current,
+                RequestedAction = _vote.Action,
+                EndedEarly = _endedEarly,
+                Reselecting = _retrySeries == Series,
+                Opening = Phase == LobbyPhase.Match ? Opening : null,
                 ModTeams = new[] { ModTeam(0), ModTeam(1) },                                // E7.m
                 Career = CareerSnapshot(),
                 TeamCount = _looks.Count,
@@ -1381,7 +1270,7 @@ namespace Kunio.Game.Net.Lobbies
             };
         }
 
-        private static int Team(int number) => (number - 1) % 2;
+        internal static int Team(int number) => (number - 1) % 2;
         private static byte Number(int team, int index) => TeamLineup.HumanNumber(team, index);
     }
 }

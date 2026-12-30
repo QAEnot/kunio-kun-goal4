@@ -32,57 +32,65 @@ namespace Kunio.Game.Core.Flow
         /// <summary>The X of the goal side <paramref name="team"/> defends: side 0 plays toward high X (03:A106 reads depth from X).</summary>
         private static int OwnGoalX(int team) => team == 0 ? 0x70 : 0x390;
 
-        internal static BotSpeed Level(int team) => t_sides is { } sides ? sides[team] : T358Bots.Coaching(team);
+        internal static BotSpeed Level(int obj) => t_sides is { } sides ? sides[obj & 1] : T358Bots.Coaching(obj);
 
         /// <summary>0 in the first half, 1 in the second half's (or overtime's) last half, 2 in its last quarter. Clock digits 07:D6E7.</summary>
         internal static int Stage(ReadOnlySpan<byte> ram)
         {
-            if (!(ClassicStepState.Current is { Rules: { } rules }) || ram[0x559] == 0) return 0;
-            int left = ram[0x5C1] * 60 + ram[0x5C0] * 10 + ram[0x5BF];
-            int total = ram[0x559] < 2 ? rules.HalfSeconds : rules.OvertimeSeconds;
+            var board = new ClassicScoreboard(ram);
+            if (!(ClassicStepState.Current is { Rules: { } rules }) || board.HalfIndex == 0) return 0;
+            int left = board.Regulation.Seconds;
+            int total = board.HalfIndex < 2 ? rules.HalfSeconds : rules.OvertimeSeconds;
             if (left * 4 <= total) return 2;
             return left * 2 <= total ? 1 : 0;
         }
 
         /// <summary>Goals of <paramref name="team"/> minus the other's (the scores are BCD).</summary>
-        internal static int Lead(ReadOnlySpan<byte> ram, int team) => Bcd(ram[0x52E + team]) - Bcd(ram[0x52E + (team ^ 1)]);
-
-        private static int Bcd(byte v) => (v >> 4) * 10 + (v & 0x0F);
+        internal static int Lead(ReadOnlySpan<byte> ram, int team)
+        {
+            var board = new ClassicScoreboard(ram);
+            return board.Goals(team) - board.Goals(team ^ 1);
+        }
 
         /// <summary>After 03:81A9 in 03:8015 (play only, <c>$59</c> = 2).</summary>
         internal static void Apply(Span<byte> ram)
         {
-            if (ram[0x59] != 2) return;
+            var cpu = ClassicImage.From(ram);
+            if (cpu.Subscreen != 2) return;
             int stage = Stage(ram);
             for (int team = 0; team < 2; team++)
+            for (BotSpeed level = BotSpeed.Medium; level <= BotSpeed.Hard; level++)
             {
-                BotSpeed level = Level(team);
-                if (level == BotSpeed.Normal) continue;
+                int eligible = 0;
+                for (int x = team; x < 10; x += 2)
+                    if (Level(x) == level) eligible |= 1 << x;
+                if (eligible == 0) continue;
                 bool hard = level == BotSpeed.Hard;
                 int own = hard ? stage : Min(stage, 1);
-                if ((t_off & 2) == 0) Timers(ram, team, own);
-                bool score = hard ? ram[0x559] != 0 : stage != 0;
+                if ((t_off & 2) == 0) Timers(ram, team, eligible, own);
+                bool score = hard ? new ClassicScoreboard(ram).HalfIndex != 0 : stage != 0;
                 int lead = score ? Lead(ram, team) : 0;
-                bool owned = (ram[0x492] & 0x40) != 0;
-                int owner = ram[0x4D6];
+                bool owned = (cpu.Ball.StateFlags & 0x40) != 0;
+                int owner = cpu.LastOwner;
                 bool ours = owned && (owner & 1) == team;
                 if ((t_off & 1) == 0 && owned && !ours && owner < 0x0A && Dangerous(ram, owner, team, hard))
-                    Press(ram, team, owner, (hard ? 2 : 1) + (hard && stage == 2 ? 1 : 0) + (lead < 0 ? 1 : 0));
-                if (lead > 0 && (t_off & 4) == 0) DropBack(ram, team, ours, hard);
-                else if (lead < 0 && ours && (t_off & 8) == 0) Attack(ram, team, owner, hard);
+                    Press(ram, team, eligible, owner, (hard ? 2 : 1) + (hard && stage == 2 ? 1 : 0) + (lead < 0 ? 1 : 0));
+                if (lead > 0 && (t_off & 4) == 0) DropBack(ram, team, eligible, ours, hard);
+                else if (lead < 0 && ours && (t_off & 8) == 0) Attack(ram, team, eligible, owner, hard);
             }
         }
 
         /// <summary>The reload nibble of <c>$0668+X</c> (the rank 03:8015 gave) less <paramref name="cut"/>, at least 1; the count capped at it.</summary>
-        private static void Timers(Span<byte> ram, int team, int cut)
+        private static void Timers(Span<byte> ram, int team, int eligible, int cut)
         {
+            var cpu = ClassicImage.From(ram);
             if (cut == 0) return;
             for (int x = team; x < 0x0A; x += 2)
             {
-                if (ram[0x650 + x] < 0x80) continue;
-                int reload = Max(1, (ram[0x668 + x] >> 4) - cut);
-                int count = Min(ram[0x668 + x] & 0x0F, reload);
-                ram[0x668 + x] = (byte)(reload << 4 | count);
+                if ((eligible & (1 << x)) == 0 || cpu.Slot(x).Control < 0x80) continue;
+                int reload = Max(1, (cpu.Slot(x).AiTimer >> 4) - cut);
+                int count = Min(cpu.Slot(x).AiTimer & 0x0F, reload);
+                cpu.Slot(x).AiTimer = (byte)(reload << 4 | count);
             }
         }
 
@@ -94,12 +102,13 @@ namespace Kunio.Game.Core.Flow
         }
 
         /// <summary>Teammates on the carrier (orders 3, 6, 7, 8, 9, $2A) made up to 1 + <paramref name="helpers"/> by the nearest free ones.</summary>
-        private static void Press(Span<byte> ram, int team, int owner, int helpers)
+        private static void Press(Span<byte> ram, int team, int eligible, int owner, int helpers)
         {
+            var cpu = ClassicImage.From(ram);
             int engaged = 0;
             for (int x = team; x < 0x0A; x += 2)
             {
-                byte o = ram[0x65C + x];
+                byte o = cpu.Slot(x).AiOrder;
                 if (o == 3 || o == 6 || o == 7 || o == 8 || o == 9 || o == 0x2A) engaged++;
             }
             for (int want = 1 + helpers; engaged < want; engaged++)
@@ -107,48 +116,50 @@ namespace Kunio.Game.Core.Flow
                 int best = -1, bestDistance = int.MaxValue;
                 for (int x = team; x < 0x0A; x += 2)
                 {
-                    if (ram[0x650 + x] < 0x80 || !Free(ram[0x65C + x])) continue;
+                    if ((eligible & (1 << x)) == 0 || cpu.Slot(x).Control < 0x80 || !Free(cpu.Slot(x).AiOrder)) continue;
                     int d = Distance(ram, x, owner);
                     if (d < bestDistance) { best = x; bestDistance = d; }
                 }
                 if (best < 0) return;
-                ram[0x65C + best] = Tackle;
+                cpu.Slot(best).AiOrder = Tackle;
             }
         }
 
         private static bool Free(byte order) => order == 0 || order == Formation || order == GoalSide || order == Support || order == SetPieceSlot || order == 0x22;
 
         /// <summary>Ahead: idle players to the goal side of the ball; at Hard, while attacking, the second line ($0650 role $10) holds the formation.</summary>
-        private static void DropBack(Span<byte> ram, int team, bool ours, bool hard)
+        private static void DropBack(Span<byte> ram, int team, int eligible, bool ours, bool hard)
         {
+            var cpu = ClassicImage.From(ram);
             for (int x = team; x < 0x0A; x += 2)
             {
-                if (ram[0x650 + x] < 0x80) continue;
-                int role = ram[0x650 + x] & 0x30;
-                byte o = ram[0x65C + x];
+                if ((eligible & (1 << x)) == 0 || cpu.Slot(x).Control < 0x80) continue;
+                int role = cpu.Slot(x).Control & 0x30;
+                byte o = cpu.Slot(x).AiOrder;
                 if (ours)
                 {
-                    if (hard && role == 0x10 && (o == Support || o == SetPieceSlot)) ram[0x65C + x] = Formation;
+                    if (hard && role == 0x10 && (o == Support || o == SetPieceSlot)) cpu.Slot(x).AiOrder = Formation;
                 }
-                else if (o == Formation && (hard || role != 0)) ram[0x65C + x] = GoalSide;
+                else if (o == Formation && (hard || role != 0)) cpu.Slot(x).AiOrder = GoalSide;
             }
         }
 
         /// <summary>Behind, with the ball: field players in formation or at a slot support the carrier ($0C); Medium: roles 0 and $10 only.</summary>
-        private static void Attack(Span<byte> ram, int team, int owner, bool hard)
+        private static void Attack(Span<byte> ram, int team, int eligible, int owner, bool hard)
         {
+            var cpu = ClassicImage.From(ram);
             for (int x = team; x < 0x0A; x += 2)
             {
-                if (x == owner || ram[0x650 + x] < 0x80) continue;
-                int role = ram[0x650 + x] & 0x30;
-                byte o = ram[0x65C + x];
-                if ((o == Formation || o == SetPieceSlot) && (hard || role < 0x20)) ram[0x65C + x] = Support;
+                if (x == owner || (eligible & (1 << x)) == 0 || cpu.Slot(x).Control < 0x80) continue;
+                int role = cpu.Slot(x).Control & 0x30;
+                byte o = cpu.Slot(x).AiOrder;
+                if ((o == Formation || o == SetPieceSlot) && (hard || role < 0x20)) cpu.Slot(x).AiOrder = Support;
             }
         }
 
-        private static int X(ReadOnlySpan<byte> ram, int o) => ram[0x314 + o] | ram[0x327 + o] << 8;
+        private static int X(ReadOnlySpan<byte> ram, int o) => ClassicImage.From(ram).Slot(o).X;
 
-        private static int Y(ReadOnlySpan<byte> ram, int o) => ram[0x34D + o] | ram[0x360 + o] << 8;
+        private static int Y(ReadOnlySpan<byte> ram, int o) => ClassicImage.From(ram).Slot(o).Y;
 
         /// <summary>max + min/2 of the axis distances (integer; RAM scratch untouched).</summary>
         private static int Distance(ReadOnlySpan<byte> ram, int a, int b)

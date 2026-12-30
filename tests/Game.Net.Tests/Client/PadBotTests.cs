@@ -28,11 +28,16 @@ public sealed class PadBotTests
         public readonly byte[] Inputs = new byte[12];
         public int Step;
 
-        public Run(int seed = 0, MatchConfig? config = null)
+        public Run(int seed = 0, MatchConfig? config = null, bool classic = false)
         {
             var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
             Config = config ?? new MatchConfig(humans0: 3, humans1: 3);
-            Net = ClassicNetMatch.Create(rom, Config, 0x1234);
+            if (classic)
+            {
+                var start = MatchStarter.Start(Config, rom, 0x1234);
+                Net = new ClassicNetMatch(start.Match(rom, MatchRules.ForCpuReplay(Config)), Config, start.PadHumans);
+            }
+            else Net = ClassicNetMatch.Create(rom, Config, 0x1234);
             for (int h = 1; h <= PadBotTests.Bots; h++) Bots[h] = new PadBot(seed * 100 + h);
         }
 
@@ -155,7 +160,7 @@ public sealed class PadBotTests
     public void AClassicLineUpDrivesThePadsObject()
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
-        var run = new Run(config: new MatchConfig(humans0: 1, humans1: 1));
+        var run = new Run(config: new MatchConfig(humans0: 1, humans1: 1), classic: true);
         Assert.Null(run.Net.Match.Humans);
         for (int i = 0; i < 20; i++) run.Advance();
         Assert.Equal(run.Ram[0x568], PadBot.ControlledObject(run.Net, 1));    // pad 0 = human 1

@@ -20,7 +20,7 @@ namespace Kunio.Game.Presentation.Modern
     /// column enters the original window (footprints vanish once off view).</item>
     /// </list>
     /// </summary>
-    public sealed class FieldLayer
+    public sealed partial class FieldLayer
     {
         public const int Columns = 128, Rows = 46, TopRows = 30, BottomRows = 16;
         public const int Width = Columns * 8, Height = Rows * 8;
@@ -108,7 +108,7 @@ namespace Kunio.Game.Presentation.Modern
         public void Load(Span<byte> ram, ClassicPrgRom rom)
         {
             BuildMap(ram, rom);
-            Surface = (FieldSurface)(ram[0x5FB] & 3);
+            Surface = (FieldSurface)(new ClassicMatchState(ram).Surface & 3);
             Array.Copy(_mapTiles, _tiles, _tiles.Length);
             Array.Copy(_mapPalettes, _palettes, _palettes.Length);
             Loaded = true;
@@ -124,7 +124,11 @@ namespace Kunio.Game.Presentation.Modern
 
         private int _mapKey = -1;
 
-        private static int MapKey(ReadOnlySpan<byte> ram) => ram[0x5F3] | ram[0x5E5] << 8 | ram[0x5F1] << 16;
+        private static int MapKey(ReadOnlySpan<byte> ram)
+        {
+            var image = new ClassicImageReader(ram);
+            return image.FieldBank | image.FieldVariant << 8 | image.Puddles << 16;
+        }
 
         private void BuildMap(Span<byte> ram, ClassicPrgRom rom)
         {
@@ -132,14 +136,15 @@ namespace Kunio.Game.Presentation.Modern
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             _mapKey = MapKey(ram);
             Version++;
-            int bank = ram[0x5F3];
+            var image = new ClassicImageReader(ram);
+            int bank = image.FieldBank;
             if (bank > 6) throw new NotSupportedException("07:E3E0: field source banks outside 0..6 are not modelled.");
-            int variant = ram[0x5E5];
+            int variant = image.FieldVariant;
             int tileTable = Word(ram, rom, 0x8014 + 2 * variant, bank);
             int attributeTable = Word(ram, rom, 0x801C + 2 * variant, bank);
             for (int page = 0; page < 8; page++)
             {
-                int offset = 2 * page + ((ram[0x5F1] >> page & 1) != 0 ? 0x10 : 0);         // E481 with E15B's puddle bit
+                int offset = 2 * page + ((image.Puddles >> page & 1) != 0 ? 0x10 : 0);         // E481 with E15B's puddle bit
                 int tiles = Word(ram, rom, tileTable + offset, bank);
                 int attributes = Word(ram, rom, attributeTable + offset, bank);
                 bool top = page < 4;
@@ -217,6 +222,12 @@ namespace Kunio.Game.Presentation.Modern
         {
             if (ppu is null) throw new ArgumentNullException(nameof(ppu));
             if (colours.Length < width * height) throw new ArgumentException("Too small.", nameof(colours));
+            RenderRegion(ppu, x, y, width, height, width, colours, opaque);
+        }
+
+        private void RenderRegion(PpuState ppu, int x, int y, int width, int height, int stride,
+            Span<byte> colours, Span<bool> opaque)
+        {
             int patternBase = (ppu.Control & 0x10) << 8;
             byte backdrop = ppu.PaletteColor(0);
             var skin = Skin;
@@ -227,7 +238,7 @@ namespace Kunio.Game.Presentation.Modern
                 colour[slot] = (slot & 3) == 0 ? backdrop : ppu.PaletteColor(slot);
             for (int j = 0; j < height; j++)
             {
-                int fy = y + j, row = j * width;
+                int fy = y + j, row = j * stride;
                 bool inside = (uint)fy < Height;
                 int i = 0;
                 while (i < width)

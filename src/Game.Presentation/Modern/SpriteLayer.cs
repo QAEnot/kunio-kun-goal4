@@ -120,27 +120,39 @@ namespace Kunio.Game.Presentation.Modern
         /// <summary>Remembers the sprite list before far $11 reorders it.</summary>
         public void SaveList(ReadOnlySpan<byte> ram)
         {
-            int count = ram[0xF4];
+            var image = new ClassicImageReader(ram);
+            int count = image.SpriteCount;
             if (count > _list.Length) count = _list.Length;
-            for (int i = 0; i < count; i++) _list[i] = ram[0xA1 + i];
+            for (int i = 0; i < count; i++) _list[i] = image.SpriteList(i);
             _listCount = count;
+        }
+
+        // A redraw of the current pose needs the exact pre-flicker order that
+        // Build will use. By the first NMI SaveList already holds the next pose.
+        internal void CopyBuildList(Span<byte> picture)
+        {
+            if (_listCount < 0) return;
+            var image = new ClassicImage(picture);
+            image.SpriteCount = (byte)_listCount;
+            for (int i = 0; i < _listCount; i++) image.SpriteList(i) = _list[i];
         }
 
         /// <summary>Builds the parts from the list saved by <see cref="SaveList"/> in this step (or the current list).</summary>
         public void Build(Span<byte> ram, ClassicPrgRom rom)
         {
             // 8031-8035: paused, the original does not rebuild OAM, so the last sprites stay on screen; the parts are kept likewise.
-            if (ram[0x5C] >= 0x80) { _listCount = -1; return; }
+            var sample = new ClassicMatchState(ram);
+            if (sample.PauseFlag) { _listCount = -1; return; }
             _classicParts.Clear();
-            if (BuildClassic) Emit(ram, rom, ram.Slice(0xA1, ram[0xF4]), true, _classicParts);
-            ReadOnlySpan<byte> list = _listCount >= 0 ? _list.AsSpan(0, _listCount) : ram.Slice(0xA1, ram[0xF4]);
+            if (BuildClassic) Emit(ram, rom, sample.CurrentSpriteList, true, _classicParts);
+            ReadOnlySpan<byte> list = _listCount >= 0 ? _list.AsSpan(0, _listCount) : sample.CurrentSpriteList;
             BuildParts(ram, rom, list);
             _listCount = -1;
         }
 
         // A display-only sample must not consume the saved list for the next far $01.
         internal void DrawMotion(Span<byte> picture, ClassicPrgRom rom) =>
-            BuildParts(picture, rom, picture.Slice(0xA1, picture[0xF4]));
+            BuildParts(picture, rom, new ClassicMatchState(picture).CurrentSpriteList);
 
         private void BuildParts(Span<byte> ram, ClassicPrgRom rom, ReadOnlySpan<byte> list)
         {
@@ -164,22 +176,24 @@ namespace Kunio.Game.Presentation.Modern
             bool full, bool hideMarkers, OwnBallArt? ballArt, Kunio.Game.Core.Shots.SuperTable? supers, ref BallArtDraw? art)
         {
             full &= !classic;
-            int cameraY = ram[0xF2] | ram[0xF3] << 8;
+            var image = new ClassicImageReader(ram);
+            int cameraY = image.Camera.ProjectionY;
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (parts is null) throw new ArgumentNullException(nameof(parts));
-            int camera = ram[0xF0] | ram[0xF1] << 8;
+            int camera = image.Camera.ProjectionX;
             for (int i = list.Length - 1; i >= 0; i--)                                 // 8044: from the end
             {
                 if (classic && parts.Count >= 64) return;
                 int entry = list[i], o = entry & 0x1F;
-                if (hideMarkers && o >= 0x0E && o <= 0x12 && (ram[0x459 + o] & 0x7F) >= 2 && (ram[0x459 + o] & 0x7F) <= 5) continue;
-                int x = classic ? ram[0x3AF + o] : ((ram[0x314 + o] | ram[0x327 + o] << 8) - camera);
-                int lifted = ram[0x3C2 + o], screenY = ram[0x3D5 + o];
+                var obj = image.Slot(o);
+                if (hideMarkers && o >= 0x0E && o <= 0x12 && (obj.Movement & 0x7F) >= 2 && (obj.Movement & 0x7F) <= 5) continue;
+                int x = classic ? obj.ScreenX : obj.X - camera;
+                int lifted = obj.LiftedY, screenY = obj.ScreenY;
                 if (full)
                 {
                     // E19.d: the 16-bit values whose low bytes far $14 stored in $03D5/$03C2 (B26E).
-                    screenY = (short)(((ram[0x34D + o] | ram[0x360 + o] << 8) + ram[0xF5] - cameraY) & 0xFFFF);
-                    lifted = (short)((screenY - (ram[0x386 + o] | ram[0x399 + o] << 8)) & 0xFFFF);
+                    screenY = (short)((obj.Y + image.SpriteOffsetY - cameraY) & 0xFFFF);
+                    lifted = (short)((screenY - obj.Z) & 0xFFFF);
                 }
                 int flag = 0;
                 if (entry >= 0x20)
@@ -189,13 +203,13 @@ namespace Kunio.Game.Presentation.Modern
                     {
                         if (full) { Add(parts, false, x - 4, screenY - 8, 0xA1, 1); continue; }
                         int y = (screenY + 0xF8) & 0xFF;
-                        if (y < ram[0x56]) Add(parts, classic, x - 4, y, 0xA1, 1);
+                        if (y < image.FixedHudLine) Add(parts, classic, x - 4, y, 0xA1, 1);
                         continue;
                     }
                     if (t == 0x40)                                                     // 8240: wide shadow
                     {
                         int y = full ? screenY - 7 : (screenY + 0xF9) & 0xFF;
-                        if (!full && y >= ram[0x56]) continue;
+                        if (!full && y >= image.FixedHudLine) continue;
                         Add(parts, classic, x - 8, y, 0xB7, 0);
                         if (classic && parts.Count >= 64) return;
                         Add(parts, classic, x, y, 0xB7, 0x40);
@@ -206,7 +220,7 @@ namespace Kunio.Game.Presentation.Modern
                 }
                 o = entry;
                 // E27.i: a custom super's own ball art replaces the metasprite (the look its script wrote, $74+12).
-                if (ballArt != null && !classic && o == Ball && ballArt.TryLook(supers, ram[0x50F] & 0x7F, ram[0x74 + Ball], out RgbPixel[] pixels))
+                if (ballArt != null && !classic && o == Ball && ballArt.TryLook(supers, image.SpecialShot & 0x7F, image.Ball.Animation, out RgbPixel[] pixels))
                 {
                     art = new BallArtDraw(x, lifted, pixels);
                     continue;
@@ -214,11 +228,15 @@ namespace Kunio.Game.Presentation.Modern
                 int d = screenY - lifted;
                 int limit = d < 0 && !full ? (((d & 0xFF) - 6) & 0xFF) : 0xFF;         // 8089-8098
                 if (!classic && o == Ball && players != null && players.EmitBall(ram, x, lifted, limit, flag, parts, full)) continue;
-                int animation = ram[0x74 + o];
+                int animation = obj.Animation;
+                // A modern view with an older pack has no alternate ball bank.
+                // Keep the rolling ball visible instead of the legacy flash tile.
+                if (!classic && o == Ball && (image.Ball.Movement & 0x7F) != 5 && (animation & 0x7F) == 7)
+                    animation = (animation & 0x80) | (image.Ball.AnimationFrame & 3);
                 int flip = (((animation & 0x80) ^ 0x80) >> 1) | flag;
                 int palette = Read(ram, rom, 0x83BC + o);
-                int colour = ram[0x55C + o];
-                int set = ram[0x61 + o];
+                int colour = obj.Face;
+                int set = obj.SpriteSet;
                 if (players != null && !classic && o < T358Players.Objects && set == 0)
                 {
                     players.Emit(ram, o, x, lifted, limit, flag, parts, full);
@@ -240,7 +258,7 @@ namespace Kunio.Game.Presentation.Modern
                     int dy = Read(ram, rom, offsetsY + k);
                     if (dy >= limit) continue;
                     int y = full ? lifted + (sbyte)dy : (dy + lifted) & 0xFF;
-                    if (!full && y >= ram[0x56]) continue;
+                    if (!full && y >= image.FixedHudLine) continue;
                     int tile = Read(ram, rom, tiles + k);
                     if (tile < 6)                                                      // 811E-8132: kit colour tiles
                     {

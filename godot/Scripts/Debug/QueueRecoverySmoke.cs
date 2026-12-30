@@ -11,6 +11,46 @@ namespace Kunio.Client.Debug;
 // immediately. The other source sees idle callbacks and repeated overloads.
 internal static class QueueRecoverySmoke
 {
+    // A spare host callback around the first audio tick can show an extra
+    // endpoint. Check the texture contents again after trim and buffer swaps.
+    internal static void CheckIdle(PpuFrameSource direct, PpuFrameSource staged, int nextStep, int fps, bool after)
+    {
+        byte[] pads = new byte[4], expected = [], actual = [], colours = new byte[PpuFrameSource.ExtraColours];
+        var expectedWrites = new List<int>();
+        var actualWrites = new List<int>();
+        var writes = new List<int>();
+        int count = fps == 60 ? 7 : 4;
+        var endpoints = new List<byte[]>();
+        for (int n = 0; n < count; n++)
+        {
+            direct.Step(pads);
+            staged.StepNetwork(pads, nextStep++, 0, 1, [1, 2, 3, 4], 0);
+            while (direct.TryTake(ref expected, writes, null)) expectedWrites.AddRange(writes);
+            endpoints.Add((byte[])expected.Clone());
+        }
+        int queued = staged.Queued;
+        int left = 4;
+        foreach (int due in after ? new[] { 1, 0, 1, 1 } : new[] { 0, 1, 1, 1 })
+        {
+            int dropped = staged.TrimNetworkBurst(due, writes, spareAfterTick: true);
+            if (due != 0)
+            {
+                if (!staged.ConsumeFrame(writes)) throw new InvalidOperationException("Missing tick after idle display");
+                actualWrites.AddRange(writes);
+            }
+            if (!staged.PresentFrame(ref actual, colours, recovering: dropped != 0, idleNetworkTick: due == 0) ||
+                staged.Previewing != (left == 4) || staged.PresentedStep != nextStep - left ||
+                !actual.AsSpan().SequenceEqual(endpoints[^left]))
+                throw new InvalidOperationException($"Network recovery picture at {fps} Hz, {left} left, spare after={after}");
+            if (due == 0 && staged.PresentFrame(ref actual, colours, idleNetworkTick: true))
+                throw new InvalidOperationException("Repeated network endpoint");
+            left--;
+        }
+        if (staged.Queued + staged.WaitingForDisplay != 0 || !actualWrites.SequenceEqual(expectedWrites))
+            throw new InvalidOperationException($"Network idle recovery audio at {fps} Hz");
+        Godot.GD.Print($"KUNIO NETWORK IDLE fps={fps} after={after} queued={queued} shown=4 writes={actualWrites.Count}");
+    }
+
     internal static void Check(ClassicPrgRom rom, byte[] chr)
     {
         var config = new MatchConfig(1, 1, simulationFps: 20, viewRule: ClassicViewRule.Fill, goalReplays: false);
@@ -61,7 +101,7 @@ internal static class QueueRecoverySmoke
             if (dropped != 0) trims++;
             for (int n = 0; n < due && queue.ConsumeFrame(writes); n++) actual.AddRange(writes);
             if (dropped != 0 && queue.Queued != 2) throw new InvalidOperationException("Burst tail");
-            if (!queue.PresentFrame(ref shown, palette, recovering: dropped != 0)) return;
+            if (!queue.PresentFrame(ref shown, palette, recovering: dropped != 0, idleNetworkTick: due == 0)) return;
             if (queue.PresentedStep < last) throw new InvalidOperationException("Stale network picture");
             last = queue.PresentedStep;
             stadium |= queue.TakenStadium;
@@ -84,7 +124,8 @@ internal static class QueueRecoverySmoke
 
         // Start, force a backlog longer than the 18-picture selection window,
         // resize through a pause and resume with the pause owner's button.
-        while (game.Ram[0x59] != 2 && step < 160) Advance((byte)(step % 8 == 0 ? 0x80 : 0), 3);
+        var sample = new ClassicMatchState(game.Ram);
+        while (sample.Subscreen != 2 && step < 160) Advance((byte)(step % 8 == 0 ? 0x80 : 0), 3);
         for (int n = 0; n < 20; n++) Advance(0, n < 10 ? 3 : 0);
         Advance(0x10, 4);
         if (!queue.Paused) throw new InvalidOperationException("Pause missing during burst");
@@ -97,12 +138,14 @@ internal static class QueueRecoverySmoke
         if (queue.Paused || queue.TakenWidth != 480) throw new InvalidOperationException("Resume or resize failed");
 
         // Cross both cuts while the queue is under pressure.
-        for (int n = 0; n < 180 && (game.Ram[0x59] != 2 || ((game.Ram[0x492] | game.Ram[0x5C]) & 0x40) != 0); n++)
+        for (int n = 0; n < 180 && (sample.Subscreen != 2 || sample.Held || (sample.Flags & 0x40) != 0); n++)
             Advance((byte)(n % 8 == 0 ? 0x80 : 0), n % 5);
         byte[] goal = game.SaveState();
-        goal[0x327 + 12] = 3;
-        ClassicBallBounds.Goal(goal.AsSpan(0, ClassicMatch.StateSize), 12, rom);
-        if (goal[0x52E] != game.Ram[0x52E] + 1) throw new InvalidOperationException("No legal goal in recovery fixture");
+        var goalState = new ClassicMatchState(goal);
+        var field = new ClassicFieldEditor(goal.AsSpan(0, ClassicMatch.StateSize));
+        field.SetX(ClassicFieldState.BallIndex, 0x300 | (byte)goalState.Fields.Ball.X);
+        ClassicBallBounds.Goal(goal.AsSpan(0, ClassicMatch.StateSize), ClassicFieldState.BallIndex, rom);
+        if (goalState.LeftBcd != sample.LeftBcd + 1) throw new InvalidOperationException("No legal goal in recovery fixture");
         game.LoadState(goal);
         for (int n = 0; n < 320 && !returned; n++) Advance(0, n % 5);
         for (int n = 0; n < 8; n++) Display(1);

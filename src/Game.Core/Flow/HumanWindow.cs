@@ -22,9 +22,6 @@ namespace Kunio.Game.Core.Flow
     /// </summary>
     public static class HumanWindow
     {
-        private const int Assignment = 0x568, Hold = 0x04, Press = 0x08;
-        private static readonly int[] Gestures = { 0x56C, 0x570, 0x574, 0x578, 0x57C, 0x580, 0x584 };
-
         /// <summary>07:EDCD's edge rule per human: press = raw &amp; ~previous hold, hold = raw. <paramref name="pads"/> are the 12 raw
         /// bytes by human number (index 0 = human 1).</summary>
         public static void Poll(HumanControl humans, ReadOnlySpan<byte> pads)
@@ -55,7 +52,7 @@ namespace Kunio.Game.Core.Flow
         {
             if (Shootout(ram))
             {
-                byte assigned = ram[Assignment + slot];
+                byte assigned = ClassicPadWindow.Assigned(ram, slot);
                 if (assigned > HumanControl.LastObject) return 0;
                 int owner = humans.HumanOf(assigned);
                 // E13.i: the defending goalkeeper without its own human is driven by the side's keeper human.
@@ -87,57 +84,61 @@ namespace Kunio.Game.Core.Flow
             {
                 int h = Resident(ram, humans, slot);
                 if (h == 0) continue;
-                Span<byte> record = humans.Record(h);
-                for (int i = 0; i < Gestures.Length; i++) record[2 + i] = ram[Gestures[i] + slot];
+                ClassicPadWindow.CopyGestures(ram, slot, humans.Record(h));
             }
         }
 
         // Each slot's resident record (hold, press, gestures) into the RAM.
         internal static void Put(Span<byte> ram, HumanControl humans)
         {
+            var window = new ClassicPadWindow(ram);
             for (int slot = 0; slot < ClassicPadPoll.PadCount; slot++)
             {
                 int h = Resident(ram, humans, slot);
-                if (h != 0) Put(ram, humans.Record(h), slot);
+                if (h != 0) window.Load(slot, humans.Record(h));
             }
         }
 
         /// <summary>05:BD9F (kickoff setup) clears the gesture bytes of the four slots: every human's go.</summary>
         public static void ClearGestures(HumanControl humans)
         {
-            for (int h = 1; h <= HumanControl.Humans; h++) humans.Record(h).Slice(2, Gestures.Length).Clear();
+            for (int h = 1; h <= HumanControl.Humans; h++) humans.Record(h).Slice(2, ClassicPadWindow.GestureCount).Clear();
         }
 
         /// <summary>04:B4B2..B4C8 for a match with humans: the kickoff input or the router, through the window.</summary>
         public static void Route(Span<byte> ram, HumanControl humans, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             if (humans is null) throw new ArgumentNullException(nameof(humans));
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             ClassicRam.Validate(ram);
             if (Shootout(ram)) Series(ram, humans, rom);
-            else if ((ram[0x5C] & 1) != 0) Kickoff(ram, humans, rom);
+            else if ((cpu.MatchFlags & 1) != 0) Kickoff(ram, humans, rom);
             else Open(ram, humans, rom);
         }
 
         // `$57` bit 5: a penalty series.
-        private static bool Shootout(ReadOnlySpan<byte> ram) => (ram[0x57] & 0x20) != 0;
+        private static bool Shootout(ReadOnlySpan<byte> ram) => (ClassicImage.From(ram).Mode & 0x20) != 0;
 
         // E6.f: in a shootout the slots are the kick's (Penalties.Setup): the residents are the humans of the slots' objects, the
         // original's routing runs on them as on four pads, and the other humans rest.
         private static void Series(Span<byte> ram, HumanControl humans, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
+            var window = new ClassicPadWindow(ram);
             Settle(ram, humans);
-            if ((ram[0x5C] & 1) != 0) ClassicKickoffInput.Route(ram, rom);
+            if ((cpu.MatchFlags & 1) != 0) ClassicKickoffInput.Route(ram, rom);
             else for (int pad = 0; pad < ClassicPadPoll.PadCount; pad++) ClassicPadRouter.Route(ram, pad, rom);
             for (int slot = 0; slot < ClassicPadPoll.PadCount; slot++)
             {
                 int h = Resident(ram, humans, slot);
-                if (h != 0) Take(ram, slot, humans.Record(h));
+                if (h != 0) window.Store(slot, humans.Record(h));
             }
         }
 
         private static void Open(Span<byte> ram, HumanControl humans, ClassicPrgRom rom)
         {
+            var window = new ClassicPadWindow(ram);
             Span<byte> saved = stackalloc byte[HumanControl.RecordSize];
             Sync(ram, humans);
             for (int h = 1; h <= HumanControl.Humans; h++)
@@ -146,14 +147,14 @@ namespace Kunio.Game.Core.Flow
                 if (obj == HumanControl.None) continue;
                 int team = obj & 1;
                 int slot = Captain(humans, team) == h ? team : 2 + team;
-                byte assigned = ram[Assignment + slot];
-                Take(ram, slot, saved);
-                Put(ram, humans.Record(h), slot);
-                ram[Assignment + slot] = obj;
+                byte assigned = window.Assignments[slot];
+                window.Store(slot, saved);
+                window.Load(slot, humans.Record(h));
+                window.Assignments[slot] = obj;
                 ClassicPadRouter.Route(ram, slot, rom);
-                Take(ram, slot, humans.Record(h));
-                Put(ram, saved, slot);
-                ram[Assignment + slot] = assigned;
+                window.Store(slot, humans.Record(h));
+                window.Load(slot, saved);
+                window.Assignments[slot] = assigned;
             }
 
             Put(ram, humans);
@@ -161,24 +162,25 @@ namespace Kunio.Game.Core.Flow
 
         private static void Kickoff(Span<byte> ram, HumanControl humans, ClassicPrgRom rom)
         {
+            var window = new ClassicPadWindow(ram);
             Span<byte> assigned = stackalloc byte[ClassicPadPoll.PadCount];
-            ram.Slice(Assignment, ClassicPadPoll.PadCount).CopyTo(assigned);
-            int owner = ram[0x4D6];
+            window.Assignments.CopyTo(assigned);
+            int owner = new ClassicFieldState(ram).LastOwner;
             int h = owner <= HumanControl.LastObject ? humans.HumanOf(owner) : 0;
             int slot = owner & 1;
-            byte hold = ram[Hold + slot], press = ram[Press + slot];
-            ram.Slice(Assignment, ClassicPadPoll.PadCount).Fill(0xFF);
+            byte hold = window.Holds[slot], press = window.Presses[slot];
+            window.Assignments.Fill(HumanControl.None);
             if (h != 0)
             {
-                ram[Hold + slot] = humans.Record(h)[0];
-                ram[Press + slot] = humans.Record(h)[1];
-                ram[Assignment + slot] = (byte)owner;
+                window.Holds[slot] = humans.Record(h)[0];
+                window.Presses[slot] = humans.Record(h)[1];
+                window.Assignments[slot] = (byte)owner;
             }
 
             ClassicKickoffInput.Route(ram, rom);
-            ram[Hold + slot] = hold;
-            ram[Press + slot] = press;
-            assigned.CopyTo(ram.Slice(Assignment));
+            window.Holds[slot] = hold;
+            window.Presses[slot] = press;
+            assigned.CopyTo(window.Assignments);
         }
 
         // The side's captain; with none, or one without an object of the side, the side's lowest-numbered human with an object.
@@ -189,21 +191,6 @@ namespace Kunio.Game.Core.Flow
             for (h = 1; h <= HumanControl.Humans; h++)
                 if (OnSide(humans, h, team)) return h;
             return 0;
-        }
-
-        // The slot's bytes into a record (the press counter is not a RAM byte and is kept).
-        private static void Take(ReadOnlySpan<byte> ram, int slot, Span<byte> record)
-        {
-            record[0] = ram[Hold + slot];
-            record[1] = ram[Press + slot];
-            for (int i = 0; i < Gestures.Length; i++) record[2 + i] = ram[Gestures[i] + slot];
-        }
-
-        private static void Put(Span<byte> ram, ReadOnlySpan<byte> record, int slot)
-        {
-            ram[Hold + slot] = record[0];
-            ram[Press + slot] = record[1];
-            for (int i = 0; i < Gestures.Length; i++) ram[Gestures[i] + slot] = record[2 + i];
         }
     }
 }

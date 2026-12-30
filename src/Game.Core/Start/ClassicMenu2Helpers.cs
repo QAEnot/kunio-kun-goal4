@@ -14,12 +14,14 @@ namespace Kunio.Game.Core
         {
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
-            ram[0x5CA] = 0xFF;                                                  // 8731..8733
-            ram[0x61] = 0x05;                                                   // 8736..8738
-            ram[0x52C] = 0x00;                                                  // 873B..873D
-            ram[0x5AE] = ram[0x5AF] = 0x01;                                     // 8740..8745
-            ram[0x5B8] = 0x26;                                                  // 8748..874E
-            ram[0x5B9] = 0x27;
+            var cpu = ClassicImage.From(ram);
+            var menu = new ClassicMenuState(ram);
+            menu.Cursor = 0xFF;                                                 // 8731..8733
+            cpu.Slot(0).SpriteSet = 0x05;                                      // 8736..8738
+            cpu.Team(0).Identity = 0x00;                                       // 873B..873D
+            cpu.SpritePalette(0) = cpu.SpritePalette(1) = 0x01;               // 8740..8745
+            cpu.SpriteBank(0) = 0x26;                                          // 8748..874E
+            cpu.SpriteBank(1) = 0x27;
             ClassicNmi.SpriteBanks(ram);                                        // 8751 C00B -> EE9A
             ClassicMenuScreen9.Draw(ram, rom);                                  // 8754 JSR 8953
             ClassicSoundEffects.Request(ram, 0x0A, rom);                        // 8757..8759 C002 -> C2E4

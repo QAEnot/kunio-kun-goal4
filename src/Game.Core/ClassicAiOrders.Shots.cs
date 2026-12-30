@@ -15,20 +15,21 @@ namespace Kunio.Game.Core
         /// </summary>
         private static void KeeperDive(Span<byte> ram, int x, ClassicPrgRom rom)
         {
-            bool r5 = Flow.T358Bots.ForSide(x & 1) == Flow.BotSpeed.R5;
-            int height = r5 ? Flow.R5Keepers.Height(ram) : ram[0x392];
+            var cpu = ClassicImage.From(ram);
+            bool r5 = Flow.T358Bots.ForPlayer(x) == Flow.BotSpeed.R5;
+            int height = r5 ? Flow.R5Keepers.Height(ram) : cpu.Ball.ZLow;
             bool catchable = !r5 || Flow.R5Keepers.CanCatch(ram, x);
             // R5 07:AC10 bypasses the class roll on a low shot too strong to catch.
-            int move = ram[0x459 + x] & 0x7F;
-            bool forceHigh = r5 && !catchable && ram[0x3A5] < 0x80 && height < 0x1D &&
+            int move = cpu.Slot(x).Movement & 0x7F;
+            bool forceHigh = r5 && !catchable && cpu.Ball.ZHigh < 0x80 && height < 0x1D &&
                 move != 0x22 && move != 0x28 && move != 0x29 && move != 0x5C;
             int y = ClassicAiTeam.TopBits(ram, x);
-            if (!forceHigh && B3(rom, 0x8AC4 + y) < ram[0x45]) { KeeperIntercept(ram, x, rom); return; }
-            bool low = !forceHigh && (ram[0x3A5] >= 0x80 || ((height - ram[0x386 + x]) & 0xFF) < 0x20);
+            if (!forceHigh && B3(rom, 0x8AC4 + y) < cpu.RandomLow) { KeeperIntercept(ram, x, rom); return; }
+            bool low = !forceHigh && (cpu.Ball.ZHigh >= 0x80 || ((height - cpu.Slot(x).ZLow) & 0xFF) < 0x20);
             if (!low && !forceHigh)
             {
                 // FE:D597 checks subtype 1 before the falling-speed test.
-                if (r5 && ram[0x510] == 1)
+                if (r5 && cpu.ShotPhase == 1)
                 {
                     if (ClassicAiMath.Distance(ram, 12, x) < 0x20)
                     {
@@ -37,40 +38,41 @@ namespace Kunio.Game.Core
                     }
                     low = true;
                 }
-                else low = ram[0x43A] >= 0x80 && ram[0x43A] < 0xFC;
+                else low = cpu.Ball.VelocityZHigh >= 0x80 && cpu.Ball.VelocityZHigh < 0xFC;
             }
             InterceptOffset(ram, x);
-            if (ram[0x22] != 0 || ram[0x21] < 0x90) { KeeperPosition(ram, x, rom); return; }
-            if (ram[0x1D] != 0) { KeeperIntercept(ram, x, rom); return; }
+            if (cpu.Scratch[0x22] != 0 || cpu.Scratch[0x21] < 0x90) { KeeperPosition(ram, x, rom); return; }
+            if (cpu.Scratch[0x1D] != 0) { KeeperIntercept(ram, x, rom); return; }
             if (low)
             {
-                if (ram[0x1C] < (r5 ? 0x14 : 6)) { KeeperIntercept(ram, x, rom); return; }
-                ram[0x4B0 + x] = ram[0x1E] >= 0x80 ? (byte)0x80 : (byte)0;
-                ram[0x479 + x] = (r5 ? catchable : ram[0x1C] < 0x14) ? (byte)0x29 : (byte)0x28;
+                if (cpu.Scratch[0x1C] < (r5 ? 0x14 : 6)) { KeeperIntercept(ram, x, rom); return; }
+                cpu.Slot(x).NewAngle = cpu.Scratch[0x1E] >= 0x80 ? (byte)0x80 : (byte)0;
+                cpu.Slot(x).QueuedAction = (r5 ? catchable : cpu.Scratch[0x1C] < 0x14) ? (byte)0x29 : (byte)0x28;
                 return;
             }
-            if (ram[0x1C] < 0x0C)
+            if (cpu.Scratch[0x1C] < 0x0C)
             {
                 if (r5) { Flow.R5Keepers.CloseSave(ram, x, height, catchable); return; }
-                ram[0x4B0 + x] = 0xFF;
-                ram[0x479 + x] = ram[0x4FD + x] >= 0x80 ? (byte)0x54 : (byte)0x52;
+                cpu.Slot(x).NewAngle = 0xFF;
+                cpu.Slot(x).QueuedAction = cpu.Slot(x).Behavior >= 0x80 ? (byte)0x54 : (byte)0x52;
                 return;
             }
-            ram[0x4B0 + x] = ram[0x1E] >= 0x80 ? (byte)0x80 : (byte)0;
-            ram[0x479 + x] = (r5 ? catchable : ram[0x1C] < 0x14) ? (byte)0x3F : (byte)0x3E;
+            cpu.Slot(x).NewAngle = cpu.Scratch[0x1E] >= 0x80 ? (byte)0x80 : (byte)0;
+            cpu.Slot(x).QueuedAction = (r5 ? catchable : cpu.Scratch[0x1C] < 0x14) ? (byte)0x3F : (byte)0x3E;
         }
 
         /// <summary>8A9C: 840D, then $1C/$1D = |Y − ($21/$22)| with the signed high byte in $1E.</summary>
         private static void InterceptOffset(Span<byte> ram, int x)
         {
+            var cpu = ClassicImage.From(ram);
             InterceptY(ram, x);
-            int d = ((ram[0x34D + x] | ram[0x360 + x] << 8) - (ram[0x21] | ram[0x22] << 8)) & 0xFFFF;
-            ram[0x1C] = (byte)d;
-            ram[0x1D] = ram[0x1E] = (byte)(d >> 8);
+            int d = ((cpu.Slot(x).Y) - (cpu.Scratch[0x21] | cpu.Scratch[0x22] << 8)) & 0xFFFF;
+            cpu.Scratch[0x1C] = (byte)d;
+            cpu.Scratch[0x1D] = cpu.Scratch[0x1E] = (byte)(d >> 8);
             if (d >= 0x8000)
             {
                 d = (-d) & 0xFFFF;
-                ram[0x1C] = (byte)d; ram[0x1D] = (byte)(d >> 8);
+                cpu.Scratch[0x1C] = (byte)d; cpu.Scratch[0x1D] = (byte)(d >> 8);
             }
         }
 
@@ -81,69 +83,67 @@ namespace Kunio.Game.Core
         /// </summary>
         private static void ChaseShot(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             const int ball = 0x0C;
-            if (ram[0x399 + ball] >= 0x80 || ram[0x386 + ball] < 0x18)
+            if (cpu.Slot(ball).ZHigh >= 0x80 || cpu.Slot(ball).ZLow < 0x18)
             {
-                ram[0x1C] = (byte)(ClassicAiMath.Distance(ram, x, ball) >> 3);
+                cpu.Scratch[0x1C] = (byte)(ClassicAiMath.Distance(ram, x, ball) >> 3);
                 ClassicAiTeam.PredictPosition(ram, ball);
                 ClassicAiTeam.TargetOffset(ram, x);
                 byte angle = 0;
-                if (ram[0x2B] < 8 && ram[0x34D + x] >= 0x90)
+                if (cpu.Scratch[0x2B] < 8 && cpu.Slot(x).YLow >= 0x90)
                 {
-                    byte o = ram[0x1C];
-                    if ((x & 1) == 0 && o < 0x80 && o >= 0x20 && o < 0x38 && ram[0x74 + x] < 0x80) angle = 0x40;
-                    else if ((x & 1) != 0 && o >= 0x80 && o < 0xE0 && o >= 0xC8 && ram[0x74 + x] >= 0x80) angle = 0xC0;
+                    byte o = cpu.Scratch[0x1C];
+                    // 06:93AC/93C9 reads the frame ($7A20), not facing ($7B70).
+                    // Only three R5 player scripts select a frame with bit 7 set.
+                    bool highPose = cpu.Slot(x).Animation >= 0x80;
+                    if (ClassicAiTeam.R5Player(ram, x))
+                    {
+                        int move = cpu.Slot(x).Movement & 0x7F;
+                        highPose = move == 0 || move == 0x13 || move == 0x2C;
+                    }
+                    if ((x & 1) == 0 && o >= 0x20 && o < 0x38 && !highPose) angle = 0x40;
+                    else if ((x & 1) != 0 && o >= 0xC8 && o < 0xE0 && highPose) angle = 0xC0;
                 }
                 if (angle == 0) { ClassicAiTeam.ChaseAction(ram, x, rom); return; }
-                ram[0x4B0 + x] = angle;
-                ram[0x479 + x] = 0x31;
-                CancelRequest2(ram, x);
+                cpu.Slot(x).NewAngle = angle;
+                SetKickAction(ram, x, 0x31, chaseShot: true);
                 return;
             }
             int y = ClassicAiTeam.TopBits(ram, x);
-            ram[0x1C] = (byte)y;
-            if (B3(rom, 0x948F + y) >= ram[0x524] && ClassicAiMath.Distance(ram, x, ball) < 0x40)
+            cpu.Scratch[0x1C] = (byte)y;
+            if (B3(rom, 0x948F + y) >= cpu.FlightTimer && ClassicAiMath.Distance(ram, x, ball) < 0x40)
             {
-                if (ram[0x486 + x] < 0x80)
+                if (cpu.Slot(x).StateFlags < 0x80)
                 {
-                    ram[0x1F] = ball;
+                    cpu.Scratch[0x1F] = ball;
                     OffsetToObject(ram, x);
-                    ClassicAiTeam.SteerToward(ram, x, rom);
-                    ram[0x1F] = ram[0x1E] = B3(rom, 0x9372 + ball);
-                    ClassicAiTeam.SteerToward(ram, x, rom);
-                    byte angle = ram[0x4B0 + x];
-                    if (angle == 0xFF || angle == ram[0x496 + x]) ram[0x479 + x] = 0x30;
-                    else RunOrFace(ram, x);
+                    AimForHighBall(ram, x, rom);
                     return;
                 }
-                if (ClassicAiTeam.MovingAway(ram, x, ball) && ram[0x45] >= 0x80)
+                if (ClassicAiTeam.MovingAway(ram, x, ball) && cpu.RandomLow >= 0x80)
                 {
                     byte r = NesRandom.Next(ram);
-                    ram[0x479 + x] = r >= 0xA0 ? (byte)0x33 : r >= 0x50 ? (byte)0x34 : (byte)0x32;
-                    ram[0x4B0 + x] = 0xFF;
-                    CancelRequest2(ram, x);
+                    byte action = r >= 0xA0 ? (byte)0x33 : r >= 0x50 ? (byte)0x34 : (byte)0x32;
+                    SetKickAction(ram, x, action, chaseShot: true);
+                    cpu.Slot(x).NewAngle = 0xFF;
                     return;
                 }
             }
-            int lead = ram[0x524] - ram[0x1C];
-            ram[0x1C] = (byte)((lead & 0x80) != 0 ? 0 : lead);
+            int lead = cpu.FlightTimer - cpu.Scratch[0x1C];
+            cpu.Scratch[0x1C] = (byte)((lead & 0x80) != 0 ? 0 : lead);
             ClassicAiTeam.PredictPosition(ram, ball);
             ClassicAiTeam.HandicapTarget(ram, x);
             ClassicAiTeam.TargetOffset(ram, x);
             ClassicAiTeam.ChaseAction(ram, x, rom);
         }
 
-        /// <summary>93DF/9455: a pending team request 2 is cancelled ($FF).</summary>
-        private static void CancelRequest2(Span<byte> ram, int x)
-        {
-            if (ram[0x678 + (x & 1)] == 2) ram[0x678 + (x & 1)] = 0xFF;
-        }
-
         /// <summary>9493 (order $26): sprint ($21) up or down the field by team (tbl_94A3).</summary>
         private static void SprintUpfield(Span<byte> ram, int x, ClassicPrgRom rom)
         {
-            ram[0x4B0 + x] = B3(rom, 0x94A3 + (x & 1));
-            ram[0x479 + x] = 0x21;
+            var cpu = ClassicImage.From(ram);
+            cpu.Slot(x).NewAngle = B3(rom, 0x94A3 + (x & 1));
+            cpu.Slot(x).QueuedAction = 0x21;
         }
 
         /// <summary>
@@ -152,25 +152,28 @@ namespace Kunio.Game.Core
         /// </summary>
         private static void KeeperToSpot(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             int y = ((x - 0x0A) << 2) & 0xFF;
-            ram[0x620 + x] = B3(rom, 0x952B + y); ram[0x62C + x] = B3(rom, 0x952C + y);
-            ram[0x638 + x] = B3(rom, 0x952D + y); ram[0x644 + x] = B3(rom, 0x952E + y);
+            cpu.Slot(x).TargetXLow = B3(rom, 0x952B + y); cpu.Slot(x).TargetXHigh = B3(rom, 0x952C + y);
+            cpu.Slot(x).TargetYLow = B3(rom, 0x952D + y); cpu.Slot(x).TargetYHigh = B3(rom, 0x952E + y);
             ClassicAiTeam.SlotOffset(ram, x);
-            ram[0x1E] = ram[0x1F] = 4;
+            cpu.Scratch[0x1E] = cpu.Scratch[0x1F] = 4;
             ClassicAiTeam.SteerToward(ram, x, rom);
-            if (ram[0x4B0 + x] != 0xFF)
+            if (cpu.Slot(x).NewAngle != 0xFF)
             {
-                ram[0x479 + x] = (ram[0x486 + x] & 8) != 0 ? (byte)0x0F : (byte)0x20;
+                cpu.Slot(x).QueuedAction = (cpu.Slot(x).StateFlags & 8) != 0 ? (byte)0x0F : (byte)0x20;
                 return;
             }
-            int m = ram[0x459 + (x & 1)] & 0x7F;
-            if (m == 4 || m == 5 || m == 2 || m == 0x2D || m == 0x2E || m == 0x3C || m == 0x3D || m == 0x59 || m == 0x5A)
+            int m = cpu.Slot((x & 1)).Movement & 0x7F;
+            // 06:94DE calls 07:AB30 before releasing the ball.
+            bool r5 = ClassicAiTeam.R5Player(ram, x);
+            if (ClassicAiTeam.Busy(m, r5) || m == 2 || m == 0x3D || m == 0x59 || m == 0x5A)
             {
-                ram[0x479 + x] = 1;
+                cpu.Slot(x).QueuedAction = 1;
                 return;
             }
-            ram[0x479 + x] = 0x0A;
-            ram[0x674 + x] = (byte)((x & 1) | 0x10);
+            SetKickAction(ram, x, 0x0A);
+            cpu.Team(x).Nearest = (byte)((x & 1) | 0x10);
         }
 
         /// <summary>
@@ -179,30 +182,31 @@ namespace Kunio.Game.Core
         /// </summary>
         private static void KeeperRunOut(Span<byte> ram, int x, ClassicPrgRom rom)
         {
-            int y = ram[0x674 + ((x ^ 1) & 1)];
-            ram[0x44] = (byte)y;
-            if (ram[0x486 + y] < 0x80) { Tackle(ram, x, rom); return; }
-            ram[0x1C] = (byte)(ClassicAiMath.Distance(ram, x, y) >> 5);
+            var cpu = ClassicImage.From(ram);
+            int y = cpu.Team(((x ^ 1) & 1)).Nearest;
+            cpu.Scratch[0x44] = (byte)y;
+            if (cpu.Slot(y).StateFlags < 0x80) { Tackle(ram, x, rom); return; }
+            cpu.Scratch[0x1C] = (byte)(ClassicAiMath.Distance(ram, x, y) >> 5);
             ClassicAiTeam.PredictPosition(ram, y);
-            ram[0x1F] = (byte)y;
+            cpu.Scratch[0x1F] = (byte)y;
             ClassicAiTeam.TargetOffset(ram, x);
-            bool free = ram[0x67C + x] < 0x80;
+            bool free = cpu.Team(x).Direction < 0x80;
             byte action = 0;
             bool roundUp = false;
-            if (free && ram[0x2B] < 8 && ram[0x2A] >= 0x28 && ram[0x2A] < 0x38) action = 0x41;
-            else if (free && ram[0x2B] < 8 && ram[0x2A] < 0x28) action = 0x54;
-            else if (free && ram[0x2B] < 0x50 && ram[0x2A] < 0x18) { action = 0x3E; roundUp = true; }
+            if (free && cpu.Scratch[0x2B] < 8 && cpu.Scratch[0x2A] >= 0x28 && cpu.Scratch[0x2A] < 0x38) action = 0x41;
+            else if (free && cpu.Scratch[0x2B] < 8 && cpu.Scratch[0x2A] < 0x28) action = 0x54;
+            else if (free && cpu.Scratch[0x2B] < 0x50 && cpu.Scratch[0x2A] < 0x18) { action = 0x3E; roundUp = true; }
             if (action != 0)
             {
-                ram[0x1E] = ram[0x1F] = 0;
+                cpu.Scratch[0x1E] = cpu.Scratch[0x1F] = 0;
                 ClassicAiTeam.SteerToward(ram, x, rom);
-                byte a = ram[0x4B0 + x];
-                ram[0x4B0 + x] = roundUp ? (byte)((a + 0x40) & 0x80) : (byte)((a & 0x80) + 0x40);
-                ram[0x479 + x] = action;
+                byte a = cpu.Slot(x).NewAngle;
+                cpu.Slot(x).NewAngle = roundUp ? (byte)((a + 0x40) & 0x80) : (byte)((a & 0x80) + 0x40);
+                cpu.Slot(x).QueuedAction = action;
                 return;
             }
-            ram[0x638 + x] = ram[0x34]; ram[0x644 + x] = ram[0x35];
-            ram[0x620 + x] = ram[0x314 + x]; ram[0x62C + x] = ram[0x327 + x];
+            cpu.Slot(x).TargetYLow = cpu.Scratch[0x34]; cpu.Slot(x).TargetYHigh = cpu.Scratch[0x35];
+            cpu.Slot(x).TargetXLow = cpu.Slot(x).XLow; cpu.Slot(x).TargetXHigh = cpu.Slot(x).XHigh;
             ClassicAiTeam.SlotOffset(ram, x);
             ClassicAiTeam.ChaseAction(ram, x, rom);
         }
@@ -210,12 +214,13 @@ namespace Kunio.Game.Core
         /// <summary>962F (order $29): stay inside the field: Y clamped to ≤ $FF / ≥ $92, X off the end zones.</summary>
         private static void KeepInField(Span<byte> ram, int x, ClassicPrgRom rom)
         {
-            if (ram[0x360 + x] != 0) { ram[0x644 + x] = 0; ram[0x638 + x] = 0xFF; }
-            else if (ram[0x34D + x] < 0x90) { ram[0x644 + x] = 0; ram[0x638 + x] = 0x92; }
-            else { ram[0x638 + x] = ram[0x34D + x]; ram[0x644 + x] = ram[0x360 + x]; }
-            if (ram[0x327 + x] == 0) { ram[0x62C + x] = 1; ram[0x620 + x] = 0; }
-            else if (ram[0x327 + x] == 3) { ram[0x62C + x] = 2; ram[0x620 + x] = 0xFF; }
-            else { ram[0x620 + x] = ram[0x314 + x]; ram[0x62C + x] = ram[0x327 + x]; }
+            var cpu = ClassicImage.From(ram);
+            if (cpu.Slot(x).YHigh != 0) { cpu.Slot(x).TargetYHigh = 0; cpu.Slot(x).TargetYLow = 0xFF; }
+            else if (cpu.Slot(x).YLow < 0x90) { cpu.Slot(x).TargetYHigh = 0; cpu.Slot(x).TargetYLow = 0x92; }
+            else { cpu.Slot(x).TargetYLow = cpu.Slot(x).YLow; cpu.Slot(x).TargetYHigh = cpu.Slot(x).YHigh; }
+            if (cpu.Slot(x).XHigh == 0) { cpu.Slot(x).TargetXHigh = 1; cpu.Slot(x).TargetXLow = 0; }
+            else if (cpu.Slot(x).XHigh == 3) { cpu.Slot(x).TargetXHigh = 2; cpu.Slot(x).TargetXLow = 0xFF; }
+            else { cpu.Slot(x).TargetXLow = cpu.Slot(x).XLow; cpu.Slot(x).TargetXHigh = cpu.Slot(x).XHigh; }
             ClassicAiTeam.SlotOffset(ram, x);
             ClassicAiTeam.ChaseAction(ram, x, rom);
         }
@@ -226,24 +231,25 @@ namespace Kunio.Game.Core
         /// </summary>
         private static void PressDeepOwner(Span<byte> ram, int x, ClassicPrgRom rom)
         {
-            int owner = ram[0x4D6];
+            var cpu = ClassicImage.From(ram);
+            int owner = cpu.LastOwner;
             if ((owner & 1) == 0)
             {
                 bool carry = false;
-                ram[0x1C] = (byte)ClassicCpuSpace.Adc(ram[0x314 + owner] ^ 0xFF, 1, ref carry);
-                ram[0x1D] = (byte)ClassicCpuSpace.Adc(ram[0x327 + owner] ^ 0xFF, 4, ref carry);
+                cpu.Scratch[0x1C] = (byte)ClassicCpuSpace.Adc(cpu.Slot(owner).XLow ^ 0xFF, 1, ref carry);
+                cpu.Scratch[0x1D] = (byte)ClassicCpuSpace.Adc(cpu.Slot(owner).XHigh ^ 0xFF, 4, ref carry);
             }
-            else { ram[0x1C] = ram[0x314 + owner]; ram[0x1D] = ram[0x327 + owner]; }
-            bool deep = ram[0x1D] == 0 || (ram[0x1D] < 2 && ram[0x1C] < 0x80);
-            bool central = ram[0x360 + owner] != 0 ? ram[0x34D + owner] < 0x20 : ram[0x34D + owner] >= 0x60;
+            else { cpu.Scratch[0x1C] = cpu.Slot(owner).XLow; cpu.Scratch[0x1D] = cpu.Slot(owner).XHigh; }
+            bool deep = cpu.Scratch[0x1D] == 0 || (cpu.Scratch[0x1D] < 2 && cpu.Scratch[0x1C] < 0x80);
+            bool central = cpu.Slot(owner).YHigh != 0 ? cpu.Slot(owner).YLow < 0x20 : cpu.Slot(owner).YLow >= 0x60;
             if (!deep || !central) { Formation(ram, x, rom); return; }
-            ram[0x1C] = ClassicAiMath.Distance(ram, x, owner);
-            if (ram[0x1C] >= B3(rom, 0x9729 + ClassicAiTeam.TopBits(ram, x))) { Formation(ram, x, rom); return; }
-            int mode = ram[0x5D3 + (x & 1)] & 0x30;
+            cpu.Scratch[0x1C] = ClassicAiMath.Distance(ram, x, owner);
+            if (cpu.Scratch[0x1C] >= B3(rom, 0x9729 + ClassicAiTeam.TopBits(ram, x))) { Formation(ram, x, rom); return; }
+            int mode = cpu.Team((x & 1)).Tactics & 0x30;
             bool mark;
             if (mode == 0) mark = false;
             else if (mode == 0x20) mark = true;
-            else mark = (ram[0x300] & 0x30) != 0x30 && ClassicAiTeam.TopBits(ram, x) < 2 && (ram[0x650 + x] & 0x0F) < 0x0E;
+            else mark = (cpu.Frame & 0x30) != 0x30 && ClassicAiTeam.TopBits(ram, x) < 2 && (cpu.Slot(x).Control & 0x0F) < 0x0E;
             if (mark) Mark(ram, x, rom);
             else Tackle(ram, x, rom);
         }
@@ -255,41 +261,42 @@ namespace Kunio.Game.Core
         /// </summary>
         private static void SpecialMode(Span<byte> ram, int x, ClassicPrgRom rom)
         {
-            if ((ram[0x492] & 0x40) == 0)
+            var cpu = ClassicImage.From(ram);
+            if ((cpu.Ball.StateFlags & 0x40) == 0)
             {
-                if (ram[0x3A5] >= 0x80 || ram[0x392] < 0x18) Challenge(ram, x, rom);
+                if (cpu.Ball.ZHigh >= 0x80 || cpu.Ball.ZLow < 0x18) Challenge(ram, x, rom);
                 else ChaseShot(ram, x, rom);
                 return;
             }
-            if (ram[0x486 + x] >= 0x80)
+            if (cpu.Slot(x).StateFlags >= 0x80)
             {
                 byte r = NesRandom.Next(ram);
                 if (r >= 0x40) return;
                 int k = r & 3;
-                ram[0x479 + x] = k == 0 ? (byte)0x46 : k == 1 ? (byte)0x38 : (byte)0x37;
-                ram[0x4B0 + x] = 0xFF;
+                cpu.Slot(x).QueuedAction = k == 0 ? (byte)0x46 : k == 1 ? (byte)0x38 : (byte)0x37;
+                cpu.Slot(x).NewAngle = 0xFF;
                 return;
             }
-            if (ram[0x68E] == 0) ram[0x68E] = 1;
-            int px = 8 + ((ram[0x68F] & 0xF0) >> 2);
-            ram[0x1C] = (byte)((ram[0x68F] & 0xF0) >> 2);
-            ram[0x620 + x] = (byte)px; ram[0x62C + x] = (byte)(3 + (px >> 8));
-            ram[0x1C] = (byte)((ram[0x68F] & 0x0F) << 3);
-            int py = 0x84 + ram[0x1C];
-            ram[0x638 + x] = (byte)py; ram[0x644 + x] = (byte)(py >> 8);
+            if (cpu.PenaltyPhase == 0) cpu.PenaltyPhase = 1;
+            int px = 8 + ((cpu.PenaltyAim & 0xF0) >> 2);
+            cpu.Scratch[0x1C] = (byte)((cpu.PenaltyAim & 0xF0) >> 2);
+            cpu.Slot(x).TargetXLow = (byte)px; cpu.Slot(x).TargetXHigh = (byte)(3 + (px >> 8));
+            cpu.Scratch[0x1C] = (byte)((cpu.PenaltyAim & 0x0F) << 3);
+            int py = 0x84 + cpu.Scratch[0x1C];
+            cpu.Slot(x).TargetYLow = (byte)py; cpu.Slot(x).TargetYHigh = (byte)(py >> 8);
             ClassicAiTeam.SlotOffset(ram, x);
-            ram[0x1E] = 8; ram[0x1F] = 5;
+            cpu.Scratch[0x1E] = 8; cpu.Scratch[0x1F] = 5;
             ClassicAiTeam.SteerToward(ram, x, rom);
-            byte angle = ram[0x4B0 + x];
+            byte angle = cpu.Slot(x).NewAngle;
             if (angle != 0xFF)
             {
-                if ((angle & 0x70) != 0) ram[0x479 + x] = 0x21;
-                else ram[0x479 + x] = (ram[0x459 + x] & 0x7F) == 0x21 ? (byte)0x20 : (byte)0x0F;
+                if ((angle & 0x70) != 0) cpu.Slot(x).QueuedAction = 0x21;
+                else cpu.Slot(x).QueuedAction = (cpu.Slot(x).Movement & 0x7F) == 0x21 ? (byte)0x20 : (byte)0x0F;
                 return;
             }
-            if (ram[0x68E] == 1) ram[0x68E] = 2;
+            if (cpu.PenaltyPhase == 1) cpu.PenaltyPhase = 2;
             int pick = NesRandom.Next(ram) & 3;
-            ram[0x479 + x] = pick == 0 ? (byte)0x30 : pick == 1 ? (byte)0x10 : pick == 2 ? (byte)0x0E : (byte)9;
+            cpu.Slot(x).QueuedAction = pick == 0 ? (byte)0x30 : pick == 1 ? (byte)0x10 : pick == 2 ? (byte)0x0E : (byte)9;
         }
     }
 }

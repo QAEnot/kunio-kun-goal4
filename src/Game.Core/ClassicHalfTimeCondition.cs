@@ -23,16 +23,17 @@ namespace Kunio.Game.Core
         /// <summary>07:C335 called with bank 06 mapped.</summary>
         public static void Run(Span<byte> ram, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             for (int x = 0x0B; x >= 0; x--)
             {
-                ram[0x1C] = (byte)(ram[0x5D5 + x] & 0x0F);
+                cpu.Scratch[0x1C] = (byte)(cpu.Condition(x) & 0x0F);
                 int role = Bank00(rom, 0xBF1F + x);
                 int kind = role & 0x03;
                 int handler = Bank00(rom, 0xBF17 + kind * 2) | Bank00(rom, 0xBF18 + kind * 2) << 8;
-                ram[0x0C] = (byte)handler;                                      // EC8F
-                ram[0x0D] = (byte)(handler >> 8);
+                cpu.Scratch[0x0C] = (byte)handler;                                      // EC8F
+                cpu.Scratch[0x0D] = (byte)(handler >> 8);
                 switch (kind)
                 {
                     case 0: LineUp(ram, rom, x, role); NotInLineUpDown(ram, x); TrailingUp(ram); break;
@@ -40,18 +41,19 @@ namespace Kunio.Game.Core
                     case 2: TrailingUp(ram); if (Slot(ram, x) < 0x80) Up(ram); break;
                     default: if (NesRandom.Next(ram) < 0x80) Up(ram); else Down(ram); break;
                 }
-                ram[0x5D5 + x] = (byte)((ram[0x5D5 + x] & 0xF0) | ram[0x1C]);
+                cpu.Condition(x) = (byte)((cpu.Condition(x) & 0xF0) | cpu.Scratch[0x1C]);
             }
-            ram[0x4E] = 6;                                                      // C335 bank restore (07:EED3)
+            cpu.BankSelect = 6;                                                      // C335 bank restore (07:EED3)
         }
 
         // BF7C
         private static void LineUp(Span<byte> ram, ClassicPrgRom rom, int x, int role)
         {
+            var cpu = ClassicImage.From(ram);
             int slot = Slot(ram, x);
             if (slot >= 0x80) return;
-            ram[0x1D] = (byte)slot;
-            int y = ((slot >> 1) + slot + ram[0x530]) & 0xFF;
+            cpu.Scratch[0x1D] = (byte)slot;
+            int y = ((slot >> 1) + slot + cpu.Team(0).Formation) & 0xFF;
             if ((role & 0xF0) == ClassicCpuSpace.Read(ram, rom, 0xBF98 + y, 0)) Up(ram);   // may run past $BFFF into the fixed bank
             else Down(ram);
         }
@@ -65,28 +67,32 @@ namespace Kunio.Game.Core
         // BFBA
         private static void TrailingUp(Span<byte> ram)
         {
-            if (ram[0x52E] != ram[0x52F] && ram[0x52E] < ram[0x52F]) Up(ram);
+            var cpu = ClassicImage.From(ram);
+            if (cpu.Team(0).Score != cpu.Team(1).Score && cpu.Team(0).Score < cpu.Team(1).Score) Up(ram);
         }
 
         // BFC6
         private static void TrailingDown(Span<byte> ram)
         {
-            if (ram[0x52E] != ram[0x52F] && ram[0x52E] < ram[0x52F]) Down(ram);
+            var cpu = ClassicImage.From(ram);
+            if (cpu.Team(0).Score != cpu.Team(1).Score && cpu.Team(0).Score < cpu.Team(1).Score) Down(ram);
         }
 
         // BFD2
         private static void LeadingUp(Span<byte> ram)
         {
-            if (ram[0x52E] > ram[0x52F]) Up(ram);
+            var cpu = ClassicImage.From(ram);
+            if (cpu.Team(0).Score > cpu.Team(1).Score) Up(ram);
         }
 
         /// <summary>BFE6: the team-0 slot (0, 2, …, $0A) whose player number is X, or $FE.</summary>
         private static int Slot(Span<byte> ram, int x)
         {
+            var cpu = ClassicImage.From(ram);
             int y = 0x0A;
             while (true)
             {
-                if (x == ram[0x532 + y]) return y;
+                if (x == cpu.Roster(y)) return y;
                 y -= 2;
                 if (y < 0) return y & 0xFF;
             }
@@ -95,15 +101,17 @@ namespace Kunio.Game.Core
         // BF63
         private static void Up(Span<byte> ram)
         {
-            int a = ram[0x1C] + 1;
-            ram[0x1C] = (byte)(a >= 0x10 ? 0x0F : a);
+            var cpu = ClassicImage.From(ram);
+            int a = cpu.Scratch[0x1C] + 1;
+            cpu.Scratch[0x1C] = (byte)(a >= 0x10 ? 0x0F : a);
         }
 
         // BF71
         private static void Down(Span<byte> ram)
         {
-            int a = (ram[0x1C] - 1) & 0xFF;
-            ram[0x1C] = (byte)(a < 0x80 ? a : 0);
+            var cpu = ClassicImage.From(ram);
+            int a = (cpu.Scratch[0x1C] - 1) & 0xFF;
+            cpu.Scratch[0x1C] = (byte)(a < 0x80 ? a : 0);
         }
 
         private static byte Bank00(ClassicPrgRom rom, int address) => rom.ReadByte(ClassicRomAddress.Source(0, (ushort)address));

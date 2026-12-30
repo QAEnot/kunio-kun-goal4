@@ -54,6 +54,20 @@ public sealed class SeriesHighlights : IDisposable
         });
     }
 
+    /// <summary>After the recorder has stopped, remove the unfinished game's goals, including shootouts.</summary>
+    public void DiscardGame(int game)
+    {
+        _writer.GetAwaiter().GetResult();
+        int at = _clips.FindIndex(clip => clip.Goal.Game == game);
+        if (at < 0) return;
+        long offset = _clips[at].Frames[0].Offset;
+        bool tail = _clips.FindLastIndex(clip => clip.Goal.Game != game) < at;
+        _clips.RemoveAll(clip => clip.Goal.Game == game);
+        if (!tail || _file == null) return;
+        try { _file.SetLength(offset); }
+        catch (IOException e) { Error = e.Message; }
+    }
+
     public Picture Read(int clip, int frame, byte[] buffer)
     {
         _writer.GetAwaiter().GetResult();

@@ -19,6 +19,71 @@ public sealed class T358PlayersTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     [SkippableFact]
+    public void ChargedGroundBallKeepsItsRollWithoutASuperEvenOnTheLastFlash()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var image = Image();
+        Skip.If(image == null, "Private T358 ROM not available.");
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
+        var ppu = new PpuState(LocalAssets.Rom.Chr) { Mask = 0x18 };
+        var players = new T358Players(image!, new byte[192]);
+        var layer = new SpriteLayer { Players = players };
+        var ram = new byte[ClassicMatch.StateSize];
+        ram[0x59] = 2;
+        ram[0x56] = 184;
+        ram[0x465] = 0x81;
+        ram[0x5FB] = (byte)FieldSurface.Ground;
+        ram[0x6D] = rom.ReadByte(ClassicRomAddress.Source(0, 0xBDD5));
+        ram[0xF4] = 1;
+        ram[0xA1] = 12;
+        ram[0x320] = ram[0x3CE] = ram[0x3E1] = 100;
+        var pieces = new List<T358Piece>();
+        foreach (ShotRule shots in new[] { ShotRule.Original, ShotRule.Hack })
+        {
+            var state = new ClassicStepState { Rules = new MatchRules(new MatchConfig(team0: 0, team1: 3,
+                surface: FieldSurface.Ground, shotRule: shots)) };
+            for (byte frame = 0; frame < 4; frame++)
+            {
+                ram[0x525] = 2;
+                ram[0xA0] = frame;
+                for (byte tick = 1; tick <= 4; tick++)
+                {
+                    ram[0x300] = tick;
+                    ClassicBallMotion.AnimateRoll(ram, 12, rom);
+                    ClassicBallMotion.UpdateElectricTimer(ram, 12);
+                    var original = ram.ToArray();
+                    players.Update(ram, rom, ppu, state);
+                    layer.Build(ram, rom);
+                    Assert.Equal(original, ram);
+                    Assert.NotEmpty(layer.Parts);
+                    if (tick == 4)
+                    {
+                        Assert.All(layer.Parts, p => Assert.Equal(-1, p.Chr));
+                        continue;
+                    }
+                    bool flash = tick == 1;
+                    Assert.True(image!.ObjectFrame(T358SpriteImage.BallType, frame, pieces));
+                    Assert.Equal(pieces.AsEnumerable().Reverse().Select(p => image.BallTile(frame, p.Tile, flash)),
+                        layer.Parts.Select(p => p.Chr));
+                    var rgb = new byte[12];
+                    image.BallColours(frame, 0, flash, rgb);
+                    Assert.Equal(rgb, players.Colours.Slice(36, 12).ToArray());
+                    if (tick == 1)
+                    {
+                        var legacy = new SpriteLayer();
+                        legacy.Build(ram, rom);
+                        var plain = new SpriteLayer();
+                        original[0x80] = frame;
+                        original[0x525] = 0;
+                        plain.Build(original, rom);
+                        Assert.Equal(plain.Parts.ToArray(), legacy.Parts.ToArray());
+                    }
+                }
+            }
+        }
+    }
+
+    [SkippableFact]
     public void HackBallUsesFullFramesAndPaletteAcrossPreviewRollbackAndChains()
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);

@@ -113,7 +113,13 @@ namespace Kunio.Game.Net.Messages
         /// <summary>E25.s: a captain's tune for the match (B config team, B tune 1-127), in Tactics or a held break.</summary>
         Music = 7,
         Career = 8,
+        ReturnToTeams = 9,
+        BotLevels = 10,
+        SeatInvite = 11,
     }
+
+    /// <summary>MenuEdit ReturnToTeams. A new request never answers a pending request.</summary>
+    public enum ReturnAction : byte { Request = 0, Accept = 1, Decline = 2, Rematch = 3, EndSeries = 4 }
 
     /// <summary>Match commands (NETPLAY.md §8).</summary>
     public enum CommandId : byte

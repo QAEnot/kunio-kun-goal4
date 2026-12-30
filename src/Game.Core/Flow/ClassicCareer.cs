@@ -67,6 +67,7 @@ namespace Kunio.Game.Core.Flow
         public const int TeamsCount = 12, MaxMeetings = 3, RequiredWins = 16, RequiredPoints = 70;
         private readonly ClassicPrgRom _rom;
         private readonly byte[] _league = new byte[ClassicMatch.StateSize];
+        private ClassicImage League => new ClassicImage(_league);
         private readonly List<CareerGame> _games = new List<CareerGame>();
         private readonly byte[] _order = new byte[12], _condition = new byte[12];
         private byte[]? _break;
@@ -82,11 +83,11 @@ namespace Kunio.Game.Core.Flow
             Humans = humans;
             _rom = rom;
             ClassicPowerOn.Run(_league, rom);
-            _league[0x57] = (byte)(0x80 | difficulty);
+            League.Mode = (byte)(0x80 | difficulty);
             ClassicStartDefaults.Initialize(_league);
             _seed = SeedOf(_league);
             ReadTeam(_league);
-            Plan = _league[0x5D3];
+            Plan = League.Team(0).Tactics;
         }
 
         public int Difficulty { get; }
@@ -99,7 +100,7 @@ namespace Kunio.Game.Core.Flow
         {
             if (!Cup || (uint)slot >= 10) throw new InvalidOperationException();
             int filled = CupRound == 0 ? 6 : CupRound == 1 ? 7 : CupRound == 2 ? 9 : 10;
-            return slot >= filled ? -1 : Teams.FromEngine(_league[0x54B + slot] & 15, 0).Team;
+            return slot >= filled ? -1 : Teams.FromEngine(League.CupTeam(slot) & 15, 0).Team;
         }
 
         public Formation Shape { get; private set; }
@@ -128,19 +129,19 @@ namespace Kunio.Game.Core.Flow
             RequireLocker();
             if ((uint)player >= _condition.Length) throw new ArgumentOutOfRangeException(nameof(player));
             RestoreSeed(_league);
-            _league[0x5D5 + player] = _condition[player];
+            League.Condition(player) = _condition[player];
             ClassicMenuScreen0D.RandomChange(_league, _rom, player);
-            _condition[player] = _league[0x5D5 + player];
+            _condition[player] = League.Condition(player);
             _seed = SeedOf(_league);
             return (ClassicMenuScreen0D.Question(_rom, frame), ClassicMenuScreen0D.Reply(_rom, player, _condition[player], frame));
         }
 
-        public int Wins => _league[0x558];
-        public int Losses => _league[0x557];
-        public int Points => _league[0x555];
+        public int Wins => League.LeagueWins;
+        public int Losses => League.LeagueLosses;
+        public int Points => League.LeaguePoints;
         public bool Qualified => Wins >= RequiredWins && Points >= RequiredPoints; // 05:B2C3..B2D6
-        public bool Cup => _league[0x54A] < 0x80;
-        public int CupRound => Cup ? _league[0x54A] : -1;
+        public bool Cup => League.CupRound < 0x80;
+        public int CupRound => Cup ? League.CupRound : -1;
         public int NextOpponent { get; private set; } = -1;
         public int Playing => _playing;
         public bool HalfTime => _break != null;
@@ -187,9 +188,9 @@ namespace Kunio.Game.Core.Flow
             CheckGift(player, item);
             if ((int)item < FirstItem) throw new InvalidOperationException("Item locked.");
             RestoreSeed(_league);
-            _league[0x5D5 + player] = _condition[player];
+            League.Condition(player) = _condition[player];
             ClassicMenuScreen0D.Give(_league, _rom, player, (int)item);
-            _condition[player] = _league[0x5D5 + player];
+            _condition[player] = League.Condition(player);
             _seed = SeedOf(_league);
         }
 
@@ -198,20 +199,33 @@ namespace Kunio.Game.Core.Flow
             RequireLocker();
             if ((uint)contact > (uint)CareerContact.Hotline) throw new ArgumentOutOfRangeException(nameof(contact));
             RestoreSeed(_league);
-            _condition.CopyTo(_league, 0x5D5);
+            _condition.AsSpan().CopyTo(League.Conditions);
             ClassicMenuScreen0D.Call(_league, _rom, (int)contact);
-            Array.Copy(_league, 0x5D5, _condition, 0, _condition.Length);
+            League.Conditions.CopyTo(_condition);
             _seed = SeedOf(_league);
         }
-        public (int Japan, int Rival) HalfScore => _break == null ? default : (DecimalScore(_break[0x52E]), DecimalScore(_break[0x52F]));
+        public (int Japan, int Rival) HalfScore
+        {
+            get
+            {
+                if (_break == null) return default;
+                var scores = new ClassicScoreboard(_break);
+                return (scores.Goals(0), scores.Goals(1));
+            }
+        }
 
         private void RestoreSeed(Span<byte> ram)
         {
-            ram[0x45] = (byte)_seed;
-            ram[0x46] = (byte)(_seed >> 8);
+            var cpu = ClassicImage.From(ram);
+            cpu.RandomLow = (byte)_seed;
+            cpu.RandomHigh = (byte)(_seed >> 8);
         }
 
-        private static ushort SeedOf(ReadOnlySpan<byte> ram) => (ushort)(ram[0x45] | ram[0x46] << 8);
+        private static ushort SeedOf(ReadOnlySpan<byte> ram)
+        {
+            var cpu = ClassicImage.From(ram);
+            return (ushort)(cpu.RandomLow | cpu.RandomHigh << 8);
+        }
         private static int DecimalScore(byte v) => (v >> 4) * 10 + (v & 15);
         private static byte Bcd(int v) => (byte)(v / 10 * 16 + v % 10);
         private int Table(int i, int offset)
@@ -221,17 +235,18 @@ namespace Kunio.Game.Core.Flow
         }
         private int Engine(int i) => Table(i, 0) & 15;
         public int Team(int i) => Teams.FromEngine(Engine(i), 0).Team;
-        public int Meetings(int i) => _league[0x53E + Table(i, 1)] & 3;
+        public int Meetings(int i) => League.LeagueResult(Table(i, 1)) & 3;
         public int Award(int i)
         {
             // Preview the same B3DE calculation on a win with no accrued points.
             Span<byte> preview = stackalloc byte[ClassicMatch.StateSize];
+            var previewState = ClassicImage.From(preview);
             preview.Clear();
-            preview[0x57] = (byte)(0x80 | Difficulty);
-            preview[0x52D] = (byte)Engine(i);
-            preview[0x52A] = preview[0x52E] = 1;
+            previewState.Mode = (byte)(0x80 | Difficulty);
+            previewState.Team(1).Identity = (byte)Engine(i);
+            previewState.Team(0).SideFlags = previewState.Team(0).Score = 1;
             ClassicMenuScreen0E.Tally(preview, _rom);
-            return preview[0x555];
+            return previewState.LeaguePoints;
         }
 
         public bool Available(int i) => End == CareerEnd.None && (uint)i < TeamsCount &&
@@ -241,8 +256,8 @@ namespace Kunio.Game.Core.Flow
         {
             if (Cup || !Qualified || _playing >= 0) throw new InvalidOperationException();
             _preparedOpponent = null;
-            _league[0x54A] = 0; // 05:B3BD
-            if (Difficulty == 0) _league[0x57] |= 1; // 05:B3C7: easy becomes normal in the cup.
+            League.CupRound = 0; // 05:B3BD
+            if (Difficulty == 0) League.Mode |= 1; // 05:B3C7: easy becomes normal in the cup.
             Draw();
         }
 
@@ -250,17 +265,18 @@ namespace Kunio.Game.Core.Flow
         {
             ClassicMenuScreen0F.AdvanceBracket(_league, _rom);
             for (int i = 0; i < TeamsCount; i++)
-                if (Engine(i) == (_league[0x52D] & 15)) { NextOpponent = i; return; }
+                if (Engine(i) == (League.Team(1).Identity & 15)) { NextOpponent = i; return; }
             throw new InvalidOperationException("Unknown cup opponent.");
         }
 
         private void ReadTeam(ReadOnlySpan<byte> ram)
         {
-            for (int i = 0; i < 6; i++) _order[i] = ram[0x532 + 2 * i];
+            var cpu = ClassicImage.From(ram);
+            for (int i = 0; i < 6; i++) _order[i] = cpu.Roster(2 * i);
             int n = 6;
             for (byte i = 0; i < 12; i++)
             {
-                _condition[i] = ram[0x5D5 + i];
+                _condition[i] = cpu.Condition(i);
                 if (Array.IndexOf(_order, i, 0, 6) < 0) _order[n++] = i;
             }
         }
@@ -290,18 +306,19 @@ namespace Kunio.Game.Core.Flow
                 throw new InvalidOperationException("Match unavailable.");
             if (_break != null) return _break;
             var ram = new byte[ClassicMatch.StateSize];
+            var cpu = ClassicImage.From(ram);
             ClassicPowerOn.Run(ram, _rom);
-            ram[0x57] = _league[0x57];
-            ram[0x5D] = (byte)Humans;
+            cpu.Mode = League.Mode;
+            cpu.PadCount = (byte)Humans;
             ClassicStartDefaults.Initialize(ram);
             ushort weather = _preparedOpponent == opponent ? _weatherSeed : _seed;
-            ram[0x45] = (byte)weather;
-            ram[0x46] = (byte)(weather >> 8);
-            ram[0x54A] = _league[0x54A];
-            ram[0x5CA] = (byte)opponent;
+            cpu.RandomLow = (byte)weather;
+            cpu.RandomHigh = (byte)(weather >> 8);
+            cpu.CupRound = League.CupRound;
+            cpu.Option = (byte)opponent;
             ClassicMenuScreen2.TakeTeam(ram, _rom);
             ClassicStartReset.Initialize(ram, _rom);
-            if (Cup) { ram[0x529] = 4; ram[0x55A] = 6; } // 05:B4AE
+            if (Cup) { cpu.Continent = 4; cpu.FieldTune = 6; } // 05:B4AE
             return ram;
         }
 
@@ -309,19 +326,21 @@ namespace Kunio.Game.Core.Flow
         public (int Wetness, FieldSurface Surface, int Rain, int Wind, int Lightning, int Tornado) Forecast(int opponent)
         {
             var ram = Prepare(opponent);
-            return (ClassicSecondHalfSetup.Wetness(ram, _rom) >> 4, (FieldSurface)(ram[0x5FB] & 3),
-                ram[0x494] & 15, ram[0x494] >> 4, (ram[0x495] >> 2) & 3, (ram[0x495] >> 4) & 3);
+            var cpu = ClassicImage.From(ram);
+            return (ClassicSecondHalfSetup.Wetness(ram, _rom) >> 4, (FieldSurface)(cpu.Surface & 3),
+                cpu.WeatherOptions & 15, cpu.WeatherOptions >> 4, (cpu.WeatherDirection >> 2) & 3, (cpu.WeatherDirection >> 4) & 3);
         }
 
         public byte[] StartHalf(int opponent)
         {
             byte[] ram = Prepare(opponent);
+            var cpu = ClassicImage.From(ram);
             if (_break != null || _preparedOpponent == opponent) RestoreSeed(ram);
             _preparedOpponent = null;
-            ram[0x530] = (byte)Shape;
-            ram[0x5D3] = Plan;
-            _condition.CopyTo(ram, 0x5D5);
-            for (int i = 0; i < 6; i++) ram[0x532 + 2 * i] = _order[i];
+            cpu.Team(0).Formation = (byte)Shape;
+            cpu.Team(0).Tactics = Plan;
+            _condition.AsSpan().CopyTo(cpu.Conditions);
+            for (int i = 0; i < 6; i++) cpu.Roster(2 * i) = _order[i];
             ClassicStartTransition.Run(ram, _rom);
             MatchStarter.MenuRemains(ram);
             _break = null;
@@ -332,18 +351,19 @@ namespace Kunio.Game.Core.Flow
         // Stop at the transition before the original menu draws. A result is accepted exactly once.
         public bool LeaveField(ReadOnlySpan<byte> ram)
         {
-            if (_playing < 0 || _break != null || ram[0x58] == 0) return false;
-            if ((ram[0x52D] & 15) != Engine(_playing)) throw new InvalidOperationException("Unexpected opponent.");
-            if (ram[0x58] == 2 && ram[0x59] == 4)
+            var cpu = ClassicImage.From(ram);
+            if (_playing < 0 || _break != null || cpu.Screen == 0) return false;
+            if ((cpu.Team(1).Identity & 15) != Engine(_playing)) throw new InvalidOperationException("Unexpected opponent.");
+            if (cpu.Screen == 2 && cpu.Subscreen == 4)
             {
                 _break = ram.ToArray();
                 _seed = SeedOf(ram);
                 ReadTeam(ram);
                 return true;
             }
-            if (!(ram[0x58] == 2 && ram[0x59] == 0x0E || ram[0x58] == 3 && ram[0x59] == 0))
+            if (!(cpu.Screen == 2 && cpu.Subscreen == 0x0E || cpu.Screen == 3 && cpu.Subscreen == 0))
                 throw new InvalidOperationException("Unexpected league transition.");
-            var result = new CareerGame(_playing, DecimalScore(ram[0x52E]), DecimalScore(ram[0x52F]), ram[0x300], Cup);
+            var result = new CareerGame(_playing, DecimalScore(cpu.Team(0).Score), DecimalScore(cpu.Team(1).Score), cpu.Frame, Cup);
             ReadTeam(ram);
             _seed = SeedOf(ram);
             _playing = -1;
@@ -355,7 +375,7 @@ namespace Kunio.Game.Core.Flow
         public void CaptureConditions(ReadOnlySpan<byte> ram)
         {
             if (_playing >= 0 || ram.Length < ClassicMatch.StateSize) throw new InvalidOperationException();
-            ram.Slice(0x5D5, _condition.Length).CopyTo(_condition);
+            ClassicImage.From(ram).Conditions.CopyTo(_condition);
             _seed = SeedOf(ram);
         }
 
@@ -373,12 +393,12 @@ namespace Kunio.Game.Core.Flow
             if (g.Cup && !Cup) JoinCup();
             if (Cup != g.Cup || !Available(g.Opponent)) throw new ArgumentException("Invalid match order.");
             _games.Add(g);
-            _league[0x300] = g.Frame;
-            _league[0x52D] = (byte)(Engine(g.Opponent) | 0x80);
-            _league[0x52E] = Bcd(g.Goals);
-            _league[0x52F] = Bcd(g.Against);
-            _league[0x52A] = (byte)(g.Goals > g.Against ? 1 : 0);
-            _league[0x52B] = (byte)(_league[0x52A] ^ 1);
+            League.Frame = g.Frame;
+            League.Team(1).Identity = (byte)(Engine(g.Opponent) | 0x80);
+            League.Team(0).Score = Bcd(g.Goals);
+            League.Team(1).Score = Bcd(g.Against);
+            League.Team(0).SideFlags = (byte)(g.Goals > g.Against ? 1 : 0);
+            League.Team(1).SideFlags = (byte)(League.Team(0).SideFlags ^ 1);
             if (!Cup)
             {
                 ClassicMenuScreen0E.Tally(_league, _rom);
@@ -386,11 +406,11 @@ namespace Kunio.Game.Core.Flow
                 else if (!Qualified && _games.Count == TeamsCount * MaxMeetings) End = CareerEnd.MissedQualification;
                 return;
             }
-            _league[0x58] = 0;
-            _league[0x59] = 0x0A;
+            League.Screen = 0;
+            League.Subscreen = 0x0A;
             ClassicMatchFlow.NextSubScreen(_league);
-            if (_league[0x58] == 3)
-                End = _league[0x61F] switch { 0 => CareerEnd.Champion, 1 => CareerEnd.RunnerUp, _ => CareerEnd.Eliminated };
+            if (League.Screen == 3)
+                End = League.CareerResult switch { 0 => CareerEnd.Champion, 1 => CareerEnd.RunnerUp, _ => CareerEnd.Eliminated };
             else Draw();
         }
 

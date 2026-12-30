@@ -33,6 +33,7 @@ public sealed partial class PpuFrameSource : IDisposable
     private readonly int _pixels;
     private readonly bool _modern, _fill;
     private int _canvas = ModernView.WideWidth << 16 | ModernView.WideHeight;   // E19.g: the fill canvas (width << 16 | height), any thread
+    private int _stepCanvas;
     private readonly ClassicPresentation _presentation;
     private readonly QueuedFrame?[] _history = new QueuedFrame[GoalReplay.Capacity];
     private QueuedFrame? _scoreboard;
@@ -374,7 +375,7 @@ public sealed partial class PpuFrameSource : IDisposable
         if (networkStep is int step)
         {
             _stepId = step;
-            _presentation.Sprites?.Players?.BeginNetworkStep(step);
+            _presentation.BeginNetworkStep(step);
         }
         lock (Gate) _ram.CopyTo(_doneRam, 0);
     }
@@ -386,13 +387,13 @@ public sealed partial class PpuFrameSource : IDisposable
     public void ObserveAudio()
     {
         _apu.Requested = (sound, music) =>
-            _writeTarget.Add(Audio.SoundMix.Request(sound, music, _ram[0x55A], _presentation.StepState.ReplayEnabled));
+            _writeTarget.Add(Audio.SoundMix.Request(sound, music, LiveState.FieldTune, _presentation.StepState.ReplayEnabled));
         // A newly skipped kickoff can be the only start request for a whole half.
         // Preserve persistent changes only, without replaying effects or APU writes.
         _skippedMusic.Requested = (sound, music) =>
         {
             if (music || sound == 0 || sound >= 0xFC)
-                _carry.Add(Audio.SoundMix.Request(sound, music, _ram[0x55A], _presentation.StepState.ReplayEnabled));
+                _carry.Add(Audio.SoundMix.Request(sound, music, LiveState.FieldTune, _presentation.StepState.ReplayEnabled));
         };
     }
 
@@ -447,6 +448,10 @@ public sealed partial class PpuFrameSource : IDisposable
 
     private Hud? _hud;
 
+    // Publish one coherent sample for each group of display-thread reads.
+    internal ClassicMatchState ReadState() => new ClassicMatchState(Ram);
+    private ClassicMatchState LiveState => new ClassicMatchState(_ram);
+
     public ReadOnlySpan<byte> Ram
     {
         get
@@ -461,10 +466,31 @@ public sealed partial class PpuFrameSource : IDisposable
     public int Queued => _queue.Count;
     internal int WaitingForDisplay => _queue.WaitingForDisplay;
     internal long PresentedStep => _queue.PresentedStep;
+    internal bool Previewing => _queue.Previewing;
     internal long StepStartedAt => _queue.StepStartedAt;
 
     /// <summary>One logic step with the four pad bytes on the calling thread; its frames join the queue.</summary>
     public void Step(ReadOnlySpan<byte> pads) => Step(pads, Steps, 0);
+
+    private FieldCorrection? _correction;
+    private int _serverLoads;
+    internal int CorrectedPictures { get; private set; }
+
+    internal void StepNetwork(ReadOnlySpan<byte> pads, int step, long at, int human, ReadOnlySpan<byte> padHumans, int serverLoads)
+    {
+        if (!SmoothMotion || _presentation.StepState.Replay.Playing || _presentation.StepState.FieldPaused(_ram))
+        {
+            _correction = null;
+            Step(pads, step, at);
+            return;
+        }
+        var correction = _correction ??= new FieldCorrection();
+        if (serverLoads != _serverLoads) correction.Reset();
+        _serverLoads = serverLoads;
+        correction.Begin(step, _ram, FieldCorrection.LocalObject(_ram, Humans, padHumans, human));
+        Step(pads, step, at);
+        correction.Remember(step, _ram);
+    }
 
     internal void Step(ReadOnlySpan<byte> pads, long step, long at)
     {
@@ -481,6 +507,7 @@ public sealed partial class PpuFrameSource : IDisposable
     public void StepQuietly(ReadOnlySpan<byte> pads, bool preserveMusic = false)
     {
         WaitIdle();
+        PrepareCanvas();
         _presentation.Quiet = true;
         BeginHighlightStep();
         _presentation.CaptureCorrections = _presentation.StepState.ReplayEnabled || _recordPlay;
@@ -533,11 +560,11 @@ public sealed partial class PpuFrameSource : IDisposable
         }
     }
 
-    internal int TrimNetworkBurst(int due, List<int> skipped)
+    internal int TrimNetworkBurst(int due, List<int> skipped, bool spareAfterTick = false)
     {
         if (due <= 0) return 0;
         WaitIdle();
-        return _queue.TrimNetworkBurst(due, skipped);
+        return _queue.TrimNetworkBurst(due, skipped, spareAfterTick ? (TakenWidth, TakenHeight) : null);
     }
 
     // During synchronous fast-forward, recycle pictures as soon as the step finishes.
@@ -591,10 +618,18 @@ public sealed partial class PpuFrameSource : IDisposable
 
     // The display owns its buffer exclusively and hands it back on the next successful
     // presentation. TryTake callers keep their arrays and always receive copies.
-    internal bool PresentFrame(ref byte[] indices, byte[] colours, bool recovering = false)
+    internal bool PresentFrame(ref byte[] indices, byte[] colours, bool recovering = false, bool idleNetworkTick = false)
     {
         var frame = _queue.TakeForDisplay(recovering);
-        if (frame == null) return false;
+        if (frame == null)
+        {
+            if (!idleNetworkTick) return false;
+            var borrowed = _queue.BorrowNetworkEndpoint(TakenWidth, TakenHeight);
+            if (borrowed == null) return false;
+            borrowed.CopyPixels(ref indices, grow: true);
+            ReadMetadata(borrowed, colours);
+            return true;
+        }
         try
         {
             frame.ExchangePixels(ref indices);
@@ -650,7 +685,7 @@ public sealed partial class PpuFrameSource : IDisposable
                 for (int k = 0; k < wa.Count; k++) if (wa[k] != wb[k]) return $"step {i} frame {frame}: APU write {k} differs";
             }
             if (!a.Ram.SequenceEqual(b.Ram)) return $"step {i}: RAM differs";
-            if (a._ram[0x58] == 0 && a._ram[0x59] == 2) matchSteps++;
+            if (a.LiveState.OnField) matchSteps++;
         }
         return null;
     }
@@ -667,7 +702,7 @@ public sealed partial class PpuFrameSource : IDisposable
                 using PpuFrameSource source = PowerOn(rom, chr, view);
                 byte[] pads = new byte[4];
                 int match = 0;
-                for (int i = 0; i < steps; i++) { nextPads(pads); source.Step(pads); source.DropQueued(); if (source._ram[0x58] == 0 && source._ram[0x59] == 2) match++; }
+                for (int i = 0; i < steps; i++) { nextPads(pads); source.Step(pads); source.DropQueued(); if (source.LiveState.OnField) match++; }
                 if (report) Godot.GD.Print($"KUNIO SMOKE WARMUP done, {match} match steps, {Environment.TickCount64 - t} ms");
             }
             catch (NotSupportedException) { }                               // only a warm-up: the real match reports it
@@ -701,13 +736,23 @@ public sealed partial class PpuFrameSource : IDisposable
 
     private readonly List<MatchFact> _facts = new();
 
+    // The projected sprites and the final crop use the same canvas even
+    // across a resize. Corrected replay frames take the current size too.
+    private void PrepareCanvas()
+    {
+        _stepCanvas = Volatile.Read(ref _canvas);
+        var layout = ModernView.Layout(_stepCanvas >> 16, _stepCanvas & 0xFFFF, ViewRule);
+        _presentation.LocalFieldSize = _modern ? (layout.Width, layout.FieldHeight) : null;
+    }
+
     private void RunStep(ReadOnlySpan<byte> pads)
     {
         try
         {
             // Only displayed steps feed commentary. StepQuietly replays network corrections.
             var state = _presentation.StepState;
-            bool field = _ram[0x58] == 0 && _ram[0x59] is 0 or 1 or 2 or 3 or 6;
+            bool field = LiveState.Screen == 0 && LiveState.Subscreen is 0 or 1 or 2 or 3 or 6;
+            PrepareCanvas();
             _facts.Clear();
             var crowd = _presentation.StadiumSkin;
             if (_referee != null || (field && (Hud != null || _supporters || crowd?.HasReactions == true))) state.Facts = _facts;
@@ -761,9 +806,13 @@ public sealed partial class PpuFrameSource : IDisposable
         error?.Throw();
     }
 
+    // The synchronous network client finishes effect corrections before queue compaction.
+    internal Action<long, List<int>>? AudioQueued { get; set; }
+
     private void Publish()
     {
         if (_pending == null) return;
+        AudioQueued?.Invoke(_pending.Step, _pending.Writes);
         _queue.Publish(_pending);
         _pending = null;
     }
@@ -785,7 +834,10 @@ public sealed partial class PpuFrameSource : IDisposable
         var replay = state.Replay;
         var saved = replay.Playing ? (replay.IsLastShot ? _shot?.Read(replay) : _history[replay.Index]) ?? _scoreboard : null;
         if (saved != null)
+        {
+            _correction?.Reset();
             f.CopyPicture(saved);
+        }
         else
         {
             var picture = _profile?.Picture(_presentation.StadiumRendered && _modern, _presentation.FieldViewRendered);
@@ -794,8 +846,13 @@ public sealed partial class PpuFrameSource : IDisposable
             picture?.Stop();
             HistoryFrame(replay)?.CopyPicture(f);
             if (replay.Recording && replay.IsLastShot) _shot!.Add(_stepId, replay.Index, f);
+            if (_correction != null && _presentation.DrawCorrection(_correction))
+            {
+                Compose(frame, f);
+                CorrectedPictures++;
+            }
             // A spectator can arrive too late for part or all of the play.
-            if (state.ReplayEnabled && _ram[0x59] == 5 && _ram[0x5E2] == 1)
+            if (state.ReplayEnabled && LiveState.Subscreen == 5 && LiveState.SceneTimer == 1)
                 (_scoreboard ??= new QueuedFrame()).CopyPicture(f);
         }
         QueueAudio(f);
@@ -815,7 +872,8 @@ public sealed partial class PpuFrameSource : IDisposable
     {
         if (_fill)
         {
-            int canvas = Volatile.Read(ref _canvas), cw = canvas >> 16, ch = canvas & 0xFFFF;
+            int canvas = _stepCanvas != 0 ? _stepCanvas : Volatile.Read(ref _canvas);
+            int cw = canvas >> 16, ch = canvas & 0xFFFF;
             f.EnsureCapacity(cw * ch);
             ModernView.Compose(_presentation, frame, f.Pixels, cw, ch, Hud);
             f.Width = cw;
@@ -837,9 +895,9 @@ public sealed partial class PpuFrameSource : IDisposable
         else ModernView.Art(_presentation, f.Art);
         f.Field = _presentation.FieldViewRendered;
         f.CameraX = null;
-        if (f.Field && _presentation.FrameRam[0x59] == 2)
+        if (f.Field && new ClassicMatchState(_presentation.FrameRam).Subscreen == 2)
         {
-            int raw = _presentation.FrameRam[0xEC] | _presentation.FrameRam[0xED] << 8;
+            int raw = new ClassicMatchState(_presentation.FrameRam).CameraX;
             int width = f.Content.Width;
             f.CameraX = (ModernView.DrawnOrigin(raw, 0, width, 1).Left,
                 ModernView.DrawnOrigin(_presentation.DrawCamera.X, 0, width, 1).Left);

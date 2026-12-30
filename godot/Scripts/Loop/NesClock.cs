@@ -19,8 +19,23 @@ public sealed class NesClock
 
     private long _pending;
 
+    // The first engine delta can include loading the previous scene and preparing the match.
+    // Let one frame be due immediately if the engine already supplied a whole period.
+    // Time actually elapsed since preparation, including any later stall, still counts.
+    internal static long FirstLocalInterval(long delta, long sinceReady, bool fixedRate)
+    {
+        if (fixedRate || delta <= sinceReady) return delta;
+        const long first = (UnitsPerFrame + UnitsPerMicrosecond - 1) / UnitsPerMicrosecond;
+        if (delta < 2 * first) return delta;
+        return sinceReady > first ? sinceReady : first;
+    }
+
     /// <summary>Frames dropped by the catch-up limit since construction.</summary>
     public int Dropped { get; private set; }
+
+    // Predict a spare host callback at the observed interval without consuming time.
+    internal bool FitsBeforeNextFrame(long interval) =>
+        interval > 0 && interval <= (UnitsPerFrame - _pending - 1) / UnitsPerMicrosecond;
 
     /// <summary>Adds <paramref name="elapsedMicroseconds"/> of real time and returns the frames due (0..4).</summary>
     public int Advance(long elapsedMicroseconds)

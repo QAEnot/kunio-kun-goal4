@@ -9,7 +9,7 @@ namespace Kunio.Client.Ui.Screens;
 
 /// <summary>
 /// E14.d: match settings after T358 (mUqfcNAjMt): half time 1 / 2 / 3 / 4 min (E22.k) or a value of one's own (1-10 min), bot speed
-/// shared or per team in CPU duels, the field's start humidity 0-100 % in steps of 20. Player 1 steers; Start gives <see cref="ToConfig"/>, B goes back.
+/// shared or per team in CPU duels, the field's start humidity 0-100 % in steps of 20. The host captain steers. Start gives <see cref="ToConfig"/>, B goes back.
 /// The own value: A on it starts editing (a dotted line under the digits while editing, E22.q), left/right change the minutes; A ends and moves on, B ends.
 /// B goes to the previous row; on the first one (and not editing) back to team select.
 /// </summary>
@@ -29,11 +29,12 @@ public sealed class MatchSettingsScreen : UiScreen
         _designs = designs ?? Array.Empty<StadiumFile>();
         _stadium = 1 + Array.FindIndex(_designs, d => d.Id == selected?.Id);
         _base = config ?? throw new ArgumentNullException(nameof(config));
+        Owners = 1 << Kunio.Client.Input.LocalHumans.SettingsPad(config);
         int minutes = Math.Clamp(config.HalfSeconds / 60, MinMinutes, MaxMinutes);
         HalfChoice = Array.IndexOf(Fixed, minutes) is int i && i >= 0 ? i : Fixed.Length;
         Custom = HalfChoice == Fixed.Length ? minutes : 5;
-        BotSpeed = (int)config.BotSpeed;
-        _botSpeed1 = (int)config.BotSpeed1;
+        BotSpeed = BotLevelMenu.Index(config.BotSpeed);
+        _botSpeed1 = BotLevelMenu.Index(config.BotSpeed1);
         Humidity = config.Humidity / 20;
         Init();
     }
@@ -67,6 +68,8 @@ public sealed class MatchSettingsScreen : UiScreen
     protected override void Build()
     {
         Strings t = Text;
+        if (_base.Mode == MatchMode.Minibattle)
+            Elements.Add(new UiLabel(t.Format("menu.left_team", _base.HostTeam + 1), UiColors.Tab) { Y = 4 });
         Elements.Add(new UiHeader(t["match.half_time"]) { Y = 24, X = TileCentre(UiHeader.Ball + " " + t["match.half_time"]) });
         HalfRow = new HalfTimeRow(this) { Y = 48 };
         Elements.Add(HalfRow);
@@ -82,9 +85,7 @@ public sealed class MatchSettingsScreen : UiScreen
         }
         else
         {
-            BotRow = new UiOptionRow(BotNames(t), BotSpeed) { Y = 112 };
-            // Include the eight-pixel marker in the row bounds (31 tiles of Russian labels and gaps).
-            BotRow.X = TileCentre(BotRow.Width + 8) + 8;
+            BotRow = BotLevelMenu.Row(t, BotSpeed);
             BotRow.Changed += v => BotSpeed = v;
             Elements.Add(BotRow);
         }
@@ -110,21 +111,18 @@ public sealed class MatchSettingsScreen : UiScreen
         string name = TeamChoice.Name(Text, _base, team);
         if (name.Length > 10) name = name[..8] + "..";
         // Leave one tile between the pad's numbered cursor and the CPU label.
-        return new UiValueRow($" {Text["menu.cpu"]}{team + 1}  {name}", BotNames(Text), level)
+        return new UiValueRow($" {Text["menu.cpu"]}{team + 1}  {name}", BotLevelMenu.Names(Text), level)
             { LabelX = 16, ValueX = 168, Y = 104 + 24 * team };
     }
-
-    public static string[] BotNames(Strings t) =>
-        [t["match.bot.normal"], t["match.bot.medium"], t["match.bot.hard"], t["match.bot.prime"], t["match.bot.r5"]];
 
     protected override void OnBack(int pad) => GoBack?.Invoke();
 
     public MatchConfig ToConfig()
     {
         var weather = SelectedStadium?.Weather;
-        return MatchConfigs.With(_base, halfSeconds: Minutes * 60, botSpeed: (BotSpeed)BotSpeed,
+        return MatchConfigs.With(_base, halfSeconds: Minutes * 60, botSpeed: BotLevelMenu.Level(BotSpeed),
             humidity: Humidity * 20, surface: weather?.Surface, rain: weather?.Rain, wind: weather?.Wind,
-            lightning: weather?.Lightning, tornado: weather?.Tornado, botSpeed1: _base.CpuDuel ? (BotSpeed)_botSpeed1 : null);
+            lightning: weather?.Lightning, tornado: weather?.Tornado, botSpeed1: _base.CpuDuel ? BotLevelMenu.Level(_botSpeed1) : null);
     }
 
     /// <summary>The half time row: three fixed values and the own one, which A edits.</summary>
@@ -222,5 +220,31 @@ public sealed class MatchSettingsScreen : UiScreen
                 x += w + gap;
             }
         }
+    }
+}
+
+// Menu indices are independent of saved and network IDs (Prime = 3, R5 = 4).
+internal static class BotLevelMenu
+{
+    private static readonly BotSpeed[] Order =
+        [BotSpeed.Normal, BotSpeed.Medium, BotSpeed.Hard, BotSpeed.R5, BotSpeed.Prime];
+
+    internal static int Index(BotSpeed level) => Array.IndexOf(Order, level);
+    internal static BotSpeed Level(int index) => Order[index];
+    internal static string Name(Strings text, BotSpeed level) => text[$"match.bot.{level.ToString().ToLowerInvariant()}"];
+    internal static string[] Names(Strings text) => Order.Select(level => Name(text, level)).ToArray();
+
+    // A per-position override adds the "use default" option at index and code zero.
+    internal static int OverrideIndex(byte code) => code == 0 ? 0 : Index((BotSpeed)(code - 1)) + 1;
+    internal static byte OverrideCode(int index) => index == 0 ? (byte)0 : (byte)((int)Level(index - 1) + 1);
+
+    internal static UiOptionRow Row(Strings text, int index)
+    {
+        var row = new UiOptionRow(Names(text), index) { Y = 112 };
+        // A full-width row leaves no cell for a marker on the left.
+        row.MarkerAbove = row.Width + 8 > UiCanvas.DefaultWidth;
+        int inset = row.MarkerAbove ? 0 : 8;
+        row.X = MatchSettingsScreen.TileCentre(row.Width + inset) + inset;
+        return row;
     }
 }

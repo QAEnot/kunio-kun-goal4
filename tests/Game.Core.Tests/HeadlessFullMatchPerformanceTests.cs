@@ -6,6 +6,7 @@ using Xunit.Abstractions;
 namespace Kunio.Game.Core.Tests;
 
 /// <summary>Opt-in E2.3.2 acceptance: complete matches, independent runs, save/load, and Step-only measurements.</summary>
+[Collection(nameof(StepAllocationMeasurements))]
 public class HeadlessFullMatchPerformanceTests(ITestOutputHelper output)
 {
     private sealed record Reference(byte[][] Pads, ulong[] Hashes, byte[] FinalState);

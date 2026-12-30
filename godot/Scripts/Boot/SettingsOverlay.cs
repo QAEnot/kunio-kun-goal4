@@ -2,6 +2,9 @@ using Godot;
 using Kunio.Client.Input;
 using Kunio.Client.Net;
 using Kunio.Client.Settings;
+using Kunio.Client.Ui.Screens;
+using Kunio.Game.Net.Messages;
+using ReturnKind = Kunio.Client.Ui.Screens.SettingsMenuScreen.ReturnKind;
 
 namespace Kunio.Client.Boot;
 
@@ -17,6 +20,7 @@ public partial class SettingsOverlay : Node
     private CanvasLayer? _layer;
     private OptionsScreen? _view;
     private bool _paused;
+    private LobbyState? _seenLobby;
 
     public static SettingsOverlay? Instance { get; private set; }
 
@@ -41,7 +45,7 @@ public partial class SettingsOverlay : Node
         if (Instance == this) Instance = null;
     }
 
-    private static bool InRoom => NetSession.Client != null || NetSession.Host != null;
+    private static bool InRoom => FixtureActions.InRoom;
 
     public override void _UnhandledInput(InputEvent e)
     {
@@ -52,6 +56,13 @@ public partial class SettingsOverlay : Node
         if (GetTree().CurrentScene is OptionsScreen or RomPicker { Loading: true } || ResetKey.Instance?.Asking == true) return;
         GetViewport().SetInputAsHandled();
         Open();
+    }
+
+    internal void ConfirmEndSeries()
+    {
+        Open();
+        // An incoming proposal opens its answer directly.
+        if (_view?.Menu.Rows.TryGetValue("endSeries", out var finish) == true) finish.Activate();
     }
 
     /// <summary>Opens the settings over the current screen.</summary>
@@ -66,11 +77,21 @@ public partial class SettingsOverlay : Node
             Close();
         };
         _view.LeaveRoom += LeaveRoom;
+        _view.ReturnChosen += ReturnChosen;
         PadReader.Block(true);
         _paused = !InRoom && !GetTree().Paused;
         if (_paused) GetTree().Paused = true;
         _layer.AddChild(_view);
         AddChild(_layer);
+        _seenLobby = NetSession.Client?.Lobby;
+        FixtureActions.Capture(GetTree()).Show(_view.Menu);
+        _view.Menu.SeatChosen += data =>
+        {
+            if (_view == null) return;
+            if (NetSession.Client is { } c && ReferenceEquals(c.Lobby, _seenLobby)) c.Edit(MenuEditKind.SeatInvite, data);
+            Close();
+        };
+        if (NetSession.Client is { } client) _view.Menu.ShowSeats(client);
         GD.Print($"KUNIO SETTINGS open over {GetTree().CurrentScene?.Name ?? "-"}{(InRoom ? " (room, running)" : _paused ? " (paused)" : "")}");
     }
 
@@ -82,10 +103,37 @@ public partial class SettingsOverlay : Node
         _layer!.QueueFree();
         _layer = null;
         _view = null;
+        _seenLobby = null;
         if (_paused) GetTree().Paused = false;
         _paused = false;
         PadReader.Block(false, saved);
         GD.Print("KUNIO SETTINGS closed");
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_view == null || ReferenceEquals(_seenLobby, NetSession.Client?.Lobby)) return;
+        _seenLobby = NetSession.Client?.Lobby;
+        var actions = FixtureActions.Capture(GetTree());
+        if (_view.Menu.Shown == SettingsMenuScreen.Page.ConfirmReturn &&
+            _view.Menu.ReturnMode == ReturnKind.Answer && actions.Mode != ReturnKind.Answer)
+        {
+            Close();
+            return;
+        }
+        actions.Show(_view.Menu);
+        if (NetSession.Client is { } client) _view.Menu.ShowSeats(client);
+    }
+
+    private void ReturnChosen(bool yes)
+    {
+        if (_view == null) return;
+        var mode = _view.Menu.ReturnMode;
+        var action = _view.Menu.Choice;
+        bool stale = InRoom && !ReferenceEquals(_seenLobby, NetSession.Client?.Lobby);
+        Applied?.Invoke(_view.Settings);
+        Close();
+        if (!stale) FixtureActions.Apply(GetTree(), mode, action, yes);
     }
 
     private void LeaveRoom()

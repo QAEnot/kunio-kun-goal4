@@ -35,7 +35,7 @@ namespace Kunio.Game.Net.Client.Rollback
         private sealed class Slot
         {
             public int Step = -1;
-            public byte[]? Snapshot;                                     // the state before the step
+            public ReadOnlyMemory<byte> Snapshot;                        // the state before the step
             public readonly byte[] Used = new byte[Humans];              // inputs it was simulated with
             public bool UsedConfirmed;                                   // simulated with the confirmed inputs and commands
             public ulong HashAfter;
@@ -77,7 +77,13 @@ namespace Kunio.Game.Net.Client.Rollback
         /// <summary>The simulation; its state is the present (the newest predicted step).</summary>
         public INetMatch Match { get; }
 
-        public int Human { get; }
+        public int Human { get; private set; }
+
+        internal void JoinFromStands(int human)
+        {
+            if (Human != 0 || human < 1 || human > Humans) throw new InvalidOperationException();
+            Human = human;
+        }
         public int Delay { get; private set; }
         public int Window { get; }
 
@@ -240,7 +246,7 @@ namespace Kunio.Game.Net.Client.Rollback
         {
             while (_confirmed.ContainsKey(Present) && TryAdvance()) { }
             return new State(ConfirmedSteps, Present == ConfirmedSteps
-                ? Match.SaveState() : _slots[Mod(ConfirmedSteps)].Snapshot!);
+                ? Match.SaveState() : _slots[Mod(ConfirmedSteps)].Snapshot.Span);
         }
 
         /// <summary>Simulates step <see cref="Present"/>; false (nothing happens) while the window is full.</summary>
@@ -289,7 +295,7 @@ namespace Kunio.Game.Net.Client.Rollback
                 if (slot.UsedConfirmed) continue;
                 if (c.Commands.Count == 0 && c.Inputs.SequenceEqual(slot.Used)) continue;
 
-                Match.LoadState(slot.Snapshot!);
+                Match.LoadState(slot.Snapshot.Span);
                 Rollbacks++;
                 for (int s = step; s < Present; s++)
                 {
@@ -320,7 +326,7 @@ namespace Kunio.Game.Net.Client.Rollback
                 _confirmed.Remove(step);
                 _past[Mod(step)] = c;
                 _pastStep[Mod(step)] = step;
-                slot.Snapshot = null;
+                slot.Snapshot = default;
                 _localHashes[step] = slot.HashAfter;
                 StepConfirmed?.Invoke(step, slot.HashAfter);
                 CompareHash(step);
@@ -338,10 +344,8 @@ namespace Kunio.Game.Net.Client.Rollback
         {
             Slot slot = _slots[Mod(step)];
             slot.Step = step;
-            slot.Snapshot = Match.SaveState();
             if (_confirmed.TryGetValue(step, out ConfirmedStep? c))
             {
-                foreach (Command command in c.Commands) Match.Apply(command);
                 c.Inputs.CopyTo(_inputs);
                 slot.UsedConfirmed = true;
             }
@@ -358,7 +362,14 @@ namespace Kunio.Game.Net.Client.Rollback
             }
 
             _inputs.CopyTo(slot.Used, 0);
-            Match.Step(_inputs);
+            if (c != null && c.Commands.Count != 0)
+            {
+                // Rollback must undo the commands. The picture needs the state after they ran.
+                slot.Snapshot = Match.SaveState();
+                foreach (Command command in c.Commands) Match.Apply(command);
+                Match.Step(_inputs);
+            }
+            else slot.Snapshot = Match.SaveAndStep(_inputs);
             slot.HashAfter = Match.Hash();
         }
 

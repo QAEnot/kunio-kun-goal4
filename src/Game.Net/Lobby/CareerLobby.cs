@@ -10,7 +10,6 @@ namespace Kunio.Game.Net.Lobbies
         private readonly HashSet<int> _confirmed = new HashSet<int>();
         private int _offerBy, _offerTo, _offerPosition;
         private long _offeredAt;
-        internal Func<long> CareerClock { get; set; } = () => 0;
 
         internal void ExpireOffer(long now)
         {
@@ -138,7 +137,7 @@ namespace Kunio.Game.Net.Lobbies
             if (other == 0 && (from == 0 || _breakOpen)) return "exchange with a teammate";
             if (other != 0 && action == CareerAction.Position)
             {
-                _offeredAt = CareerClock();
+                _offeredAt = Clock();
                 _offerBy = id;
                 _offerTo = other;
                 _offerPosition = target;

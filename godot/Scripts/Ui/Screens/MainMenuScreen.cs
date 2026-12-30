@@ -7,7 +7,7 @@ namespace Kunio.Client.Ui.Screens;
 
 /// <summary>
 /// E14.b: the main menu after T358 (screenshot 0EiToiAia7): players of team 1 and team 2 (1-6 or CPU; CPU against CPU allowed), the mode
-/// (Minibattle with +penalties and +overtime, PK tournament, PK training), player switch on SELECT, and the host (1P / 2P, with the series
+/// (Minibattle with +penalties and +overtime, PK tournament, PK training), player switch on SELECT, and a host rotation interval (with the series
 /// score). Player 1 steers it; Start ends it with <see cref="ToConfig"/>. Every other setting of the config is kept from the one given.
 /// </summary>
 public sealed class MainMenuScreen : UiScreen
@@ -16,10 +16,13 @@ public sealed class MainMenuScreen : UiScreen
     public const int Cpu = 6;                                                   // value index of "CPU" in a team row
 
     private readonly MatchConfig _base;
+    private readonly int _games;
+    private int _penaltyHost;
 
-    public MainMenuScreen(Strings text, MatchConfig? start = null, int[]? seriesWins = null, int? winTarget = null) : base(text)
+    public MainMenuScreen(Strings text, MatchConfig? start = null, int[]? seriesWins = null, int? winTarget = null,
+        int games = 0, int hostInterval = Series.DefaultHostInterval) : base(text)
     {
-        _base = start ?? new MatchConfig();
+        _base = start ?? new MatchConfig(allowSameTeam: true);
         SeriesWins = seriesWins ?? new[] { 0, 0 };
         WinTarget = winTarget ?? _base.WinTarget;
         Team1 = _base.Humans(0) == 0 ? Cpu : _base.Humans(0) - 1;
@@ -28,7 +31,9 @@ public sealed class MainMenuScreen : UiScreen
         Penalties = _base.Penalties;
         Overtime = _base.Overtime;
         Select = _base.SelectSwitch;
-        Host = _base.HostTeam;
+        _games = games;
+        HostInterval = hostInterval;
+        _penaltyHost = _base.Mode == MatchMode.Minibattle ? 0 : _base.HostTeam;
         Init();
     }
 
@@ -41,7 +46,8 @@ public sealed class MainMenuScreen : UiScreen
     public bool Penalties { get; private set; }
     public bool Overtime { get; private set; }
     public bool Select { get; private set; }
-    public int Host { get; private set; }
+    public int HostInterval { get; private set; }
+    public int Host => Mode == (int)MatchMode.Minibattle ? Series.HostForNextGame(_games, HostInterval) : _penaltyHost;
 
     public UiOptionGrid Team1Row { get; private set; } = null!;
     public UiOptionGrid Team2Row { get; private set; } = null!;
@@ -49,7 +55,10 @@ public sealed class MainMenuScreen : UiScreen
     public UiToggle PenaltiesToggle { get; private set; } = null!;
     public UiToggle OvertimeToggle { get; private set; } = null!;
     public UiOptionGrid SelectRow { get; private set; } = null!;
-    public UiOptionGrid HostGrid { get; private set; } = null!;
+    public UiValueRow HostRow { get; private set; } = null!;
+
+    private static string[] HostIntervals(Strings text) =>
+        [text["menu.host_off"], .. Enumerable.Range(1, Series.MaxHostInterval).Select(n => n.ToString())];
 
     // E18.g: T358's 02/81 by tile (the capture menus-03-0281-next): client y = 8 × row - 8, x = 8 × column. Every value is white; the
     // marker shows the choice of the row with the focus.
@@ -71,7 +80,7 @@ public sealed class MainMenuScreen : UiScreen
         Elements.Add(new UiHeader(t["menu.mode"]) { Y = 64, X = 80 });
         ModeGrid = new UiOptionGrid(new[] { (t["menu.minibattle"], 32, 80), (t["menu.pk_tournament"], 136, 80), (t["menu.pk_training"], 136, 96) }, Mode)
             { Y = 80 };
-        ModeGrid.Changed += v => { Mode = v; EnableToggles(); };
+        ModeGrid.Changed += v => { Mode = v; Init(); };
         Elements.Add(ModeGrid);
         PenaltiesToggle = new UiToggle(t["menu.penalties"], Penalties, 40) { Y = 88 };
         PenaltiesToggle.Changed += v => Penalties = v;
@@ -86,18 +95,31 @@ public sealed class MainMenuScreen : UiScreen
         Elements.Add(SelectRow);
         Elements.Add(new Mascot { Y = 136 });
 
-        Elements.Add(new UiHeader(t["menu.host"]) { Y = 168, X = 72 });
+        bool series = Mode == (int)MatchMode.Minibattle;
+        if (series) Elements.Add(new UiHeader(t["menu.auto_host"]) { Y = 168 });
+        HostRow = series
+            ? new UiValueRow(t["menu.host_games"], HostIntervals(t), HostInterval)
+            : new UiValueRow(t["menu.host"], ["1P", "2P"], Host);
+        HostRow.LabelX = 40;
+        HostRow.ValueX = 192;
+        HostRow.Y = 182;
+        Elements.Add(HostRow);
         string score = t.Format("menu.series", SeriesWins[0].ToString("00"), SeriesWins[1].ToString("00"));
-        HostGrid = new UiOptionGrid(new[] { ("1P", 80, 184), ("2P", 168, 184) }, Host) { Y = 184 };
-        HostGrid.Changed += v => Host = v;
-        Elements.Add(HostGrid);
-        Elements.Add(new UiLabel(score) { Y = 184, X = 104 });
+        string Status() => t.Format("menu.left_team", Host + 1) + (series ? "  " + score : "");
+        var status = new UiLabel(Status(), UiColors.Tab) { Y = 196 };
+        Elements.Add(status);
+        HostRow.Changed += v =>
+        {
+            if (series) HostInterval = v;
+            else _penaltyHost = v;
+            status.Text = Status();
+        };
 
         // Going back to setup keeps the running series. Its new target must still be reachable.
         int first = System.Math.Min(Series.MaxWins, SeriesWins.Max() + 1);
         WinTarget = System.Math.Clamp(WinTarget, first, Series.MaxWins);
         TargetRow = new UiValueRow(t["menu.win_target"], Enumerable.Range(first, Series.MaxWins - first + 1).Select(n => n.ToString()), WinTarget - first)
-            { Y = 208, LabelX = 40, ValueX = 192 };
+            { Y = 210, LabelX = 40, ValueX = 192 };
         TargetRow.Changed += index => WinTarget = index + first;
         Elements.Add(TargetRow);
         EnableToggles();

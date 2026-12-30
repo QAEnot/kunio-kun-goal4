@@ -110,11 +110,11 @@ public sealed class MatchKitsTests(ITestOutputHelper output)
         var chosen = new MatchKits(Red, Kit.Original, Red, Blue, "", "home");
         var apart = new MatchKits(Red, Kit.Original, far, Kit.Original);
         Assert.Same(apart, KitClash.Resolve(apart, 0, 2, Array.Empty<(string, Kit, Kit)>(), rom, system));
-        var options = new (string, Kit, Kit)[] { ("home", Red, Blue), ("pink", near, Kit.Original), ("away", Blue, Red) };
+        var options = new (string, Kit, Kit)[] { ("home", Red, Blue), ("pink", near, Kit.Original), ("keeper-clash", Blue, Red), ("away", Blue, Blue) };
         MatchKits resolved = KitClash.Resolve(chosen, 0, 2, options, rom, system);
         Assert.Equal("away", resolved.Name(1));
         Assert.Equal(Blue, resolved.For(1, false));
-        Assert.Equal(Red, resolved.For(1, true));
+        Assert.Equal(Blue, resolved.For(1, true));
         Assert.Equal(Red, resolved.For(0, false));
         MatchKits darkened = KitClash.Resolve(chosen, 0, 2, options.Take(2).ToArray(), rom, system);
         Assert.Equal("home", darkened.Name(1));
@@ -129,6 +129,8 @@ public sealed class MatchKitsTests(ITestOutputHelper output)
         int white = KitClash.PaletteColour(rom, 3, 2) * 3;
         Assert.Equal(KitColour.Rgb((byte)(system[white] * 5 / 8), (byte)(system[white + 1] * 5 / 8), (byte)(system[white + 2] * 5 / 8)), same3.For(1, false)[KitRole.Shirt]);
         Assert.True(same3.For(0, false).IsOriginal);
+        Assert.False(KitClash.Clash(same3.For(0, false), 3, same3.For(1, true), 3, rom, system));
+        Assert.False(KitClash.Clash(same3.For(0, true), 3, same3.For(1, false), 3, rom, system));
         // Deterministic.
         Assert.Equal(KitClash.Resolve(chosen, 0, 2, options, rom, system).ToBytes(), resolved.ToBytes());
     }

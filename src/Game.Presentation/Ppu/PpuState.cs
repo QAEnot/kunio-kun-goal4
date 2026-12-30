@@ -110,6 +110,9 @@ namespace Kunio.Game.Presentation.Ppu
         /// <summary>Pattern-memory byte at PPU address $0000-$1FFF through the MMC3 CHR mapping.</summary>
         public byte ReadChr(int address) => _chr.Span[ChrOffset(address)];
 
+        internal ReadOnlySpan<byte> ChrBank(int address) =>
+            _chr.Span.Slice(ChrOffset(address & ~(ChrBankSize - 1)), ChrBankSize);
+
         /// <summary>E16.b: the CHR ROM offset PPU address $0000-$1FFF maps to (MMC3 CHR mapping).</summary>
         public int ChrOffset(int address)
         {

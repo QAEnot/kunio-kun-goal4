@@ -30,36 +30,39 @@ namespace Kunio.Game.Core
     {
         private static readonly ClassicAnimationScript.EndHandler AnimationEnd = EndFigureAnimation;
 
-        private const int Movement = 0x459;
-
         private static void EndFigureAnimation(Span<byte> ram, int objectIndex, ClassicPrgRom rom) =>
-            ram[Movement + objectIndex] &= 0x7F;
+            ClassicImage.From(ram).Slot(objectIndex).Movement &= 0x7F;
 
         /// <summary>True when <see cref="Step"/> covers the current menu sub-screen.</summary>
-        public static bool Handles(ReadOnlySpan<byte> ram) =>
-            ClassicStartScreens.HandlesMenu(ram) || (ram[0x59] & 0x7F) == 0x04 ||
-            (ram[0x59] & 0x7F) == 0x07 || (ram[0x59] & 0x7F) == 0x08 || (ram[0x59] & 0x7F) == 0x09 || (ram[0x59] & 0x7F) == 0x0A || (ram[0x59] & 0x7F) == 0x0B || (ram[0x59] & 0x7F) == 0x0F || (ram[0x59] & 0x7F) == 0x0D;
+        public static bool Handles(ReadOnlySpan<byte> ram)
+        {
+            if (ClassicStartScreens.HandlesMenu(ram)) return true;
+            int screen = new ClassicImageReader(ram).Subscreen & 0x7F;
+            return screen == 4 || (screen >= 7 && screen <= 11) || screen == 13 || screen == 15;
+        }
 
         /// <summary>far $12 = 05:8055. The far-call wrapper's RAM effects are applied by the caller first.</summary>
         public static void Step(Span<byte> ram, ClassicPrgRom rom)
         {
+            var menu = new ClassicMenuState(ram);
+            var cpu = ClassicImage.From(ram);
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
-            Dispatch(ram, rom, 0x805A, ram[0x59]);                              // 8055 JSR EC8F
+            Dispatch(ram, rom, 0x805A, cpu.Subscreen);                              // 8055 JSR EC8F
             if (ClassicStartScreens.HandlesMenu(ram)) { ClassicStartScreens.Menu(ram, rom); return; }   // E3.3.e.1.o
-            if ((ram[0x59] & 0x7F) == 0x07) { ClassicMenuScreen7.Step(ram, rom); return; }   // 80AF -> 97F5
-            if ((ram[0x59] & 0x7F) == 0x08) { ClassicMenuScreen8.Step(ram, rom); return; }   // 80B5 -> A0E0
-            if ((ram[0x59] & 0x7F) == 0x09) { ClassicMenuScreen9.Step(ram, rom); return; }   // 80BB -> 8893
-            if ((ram[0x59] & 0x7F) == 0x0A) { ClassicMenuScreen0A.Step(ram, rom); return; }  // 80C1 -> A281
-            if ((ram[0x59] & 0x7F) == 0x0B) { ClassicMenuScreen0B.Step(ram, rom); return; }  // 80C7 -> A576
-            if ((ram[0x59] & 0x7F) == 0x0F) { ClassicMenuScreen0F.Step(ram, rom); return; }  // 80D9 -> B47C
-            if ((ram[0x59] & 0x7F) == 0x0D) { ClassicMenuScreen0D.Step(ram, rom); return; }  // 80CD -> A778
-            if ((ram[0x59] & 0x7F) != 0x04)
-                throw new NotSupportedException($"Menu sub-screen ${ram[0x59]:X2} of far $12 is not ported (only the half-time menu 4).");
-            if (ram[0x59] < 0x80)
+            if ((cpu.Subscreen & 0x7F) == 0x07) { ClassicMenuScreen7.Step(ram, rom); return; }   // 80AF -> 97F5
+            if ((cpu.Subscreen & 0x7F) == 0x08) { ClassicMenuScreen8.Step(ram, rom); return; }   // 80B5 -> A0E0
+            if ((cpu.Subscreen & 0x7F) == 0x09) { ClassicMenuScreen9.Step(ram, rom); return; }   // 80BB -> 8893
+            if ((cpu.Subscreen & 0x7F) == 0x0A) { ClassicMenuScreen0A.Step(ram, rom); return; }  // 80C1 -> A281
+            if ((cpu.Subscreen & 0x7F) == 0x0B) { ClassicMenuScreen0B.Step(ram, rom); return; }  // 80C7 -> A576
+            if ((cpu.Subscreen & 0x7F) == 0x0F) { ClassicMenuScreen0F.Step(ram, rom); return; }  // 80D9 -> B47C
+            if ((cpu.Subscreen & 0x7F) == 0x0D) { ClassicMenuScreen0D.Step(ram, rom); return; }  // 80CD -> A778
+            if ((cpu.Subscreen & 0x7F) != 0x04)
+                throw new NotSupportedException($"Menu sub-screen ${cpu.Subscreen:X2} of far $12 is not ported (only the half-time menu 4).");
+            if (cpu.Subscreen < 0x80)
             {
                 Enter(ram, rom);                                                // 80DF
-                if ((ram[0x57] & 0x40) != 0)
+                if ((cpu.Mode & 0x40) != 0)
                 {
                     TeamTitle(ram, rom);                                        // 9004..9009: E828 screen $13, 92CD up to its wait
                     ClassicNmi.FlushWait(ram);                                  // 930D: waits for the NMI to take $0693 (modelled as the flush)
@@ -67,18 +70,18 @@ namespace Kunio.Game.Core
                 Figures(ram, rom);                                              // 901C
             }
             Tables(ram, rom);                                                   // 90C7 -> 8205
-            Dispatch(ram, rom, 0x9018, ram[0x5C9]);
-            switch (ram[0x5C9])
+            Dispatch(ram, rom, 0x9018, menu.State);
+            switch (menu.State)
             {
                 case 0:
-                    if (ram[0x5B2] >= 0x80) ram[0x5C9]++;
+                    if (cpu.FadeFlags >= 0x80) menu.State++;
                     ClassicFade.Step(ram, rom);                                 // D073
                     break;
                 case 1:
                     Input(ram, rom);
                     break;
                 default:
-                    throw new NotSupportedException($"Half-time menu state $05C9 = {ram[0x5C9]:X2} is outside the 05:9018 table.");
+                    throw new NotSupportedException($"Half-time menu state $05C9 = {menu.State:X2} is outside the 05:9018 table.");
             }
             Display(ram, rom);                                                  // 90A9
         }
@@ -86,16 +89,17 @@ namespace Kunio.Game.Core
         // 906E
         private static void Input(Span<byte> ram, ClassicPrgRom rom)
         {
-            if (ram[0x5CA] >= 0x80) ram[0x5CA] = 2;                             // 90FC
+            var menu = new ClassicMenuState(ram);
+            if (menu.Cursor >= 0x80) menu.Cursor = 2;                             // 90FC
             Button(ram);                                                        // 817E
-            Dispatch(ram, rom, 0x907E, ram[0x5CD]);
-            switch (ram[0x5CD])
+            Dispatch(ram, rom, 0x907E, menu.Code);
+            switch (menu.Code)
             {
                 case 0: case 2: break;
                 case 1: case 3: Select(ram, rom); break;
                 case 4:
                     ClassicSoundEffects.Request(ram, 0x34, rom);
-                    ram[0x5CA] = 2;
+                    menu.Cursor = 2;
                     break;
                 default:
                     ClassicSoundEffects.Request(ram, 0x32, rom);
@@ -107,12 +111,14 @@ namespace Kunio.Game.Core
         // 817E: $05CD = 1 Start, 2 Select (pad 1), else for the pad of team $05CC: 3 A, 4 B, 8/7/6/5 right/left/down/up, 0.
         internal static void Button(Span<byte> ram)
         {
+            var menu = new ClassicMenuState(ram);
+            var cpu = ClassicImage.From(ram);
             int code;
-            int system = ram[0x08] & 0x30;
+            int system = cpu.PadPress(0) & 0x30;
             if (system != 0) code = (system & 0x10) != 0 ? 1 : 2;
             else
             {
-                int press = ram[0x08 + ram[0x5CC]];
+                int press = cpu.PadPress(menu.Team);
                 if (press >= 0x80) code = 3;
                 else if ((press & 0x40) != 0) code = 4;
                 else if ((press & 0x01) != 0) code = 8;
@@ -121,58 +127,64 @@ namespace Kunio.Game.Core
                 else if ((press & 0x08) != 0) code = 5;
                 else code = 0;
             }
-            ram[0x5CD] = (byte)code;
+            menu.Code = (byte)code;
         }
 
         // 81DD with X = object
         internal static void MoveCursor(Span<byte> ram, ClassicPrgRom rom, int x)
         {
-            if (ram[0x5CD] < 0x05) return;
-            ram[0x1C] = (byte)(ram[0x5CD] - 5);
-            int c = ram[0x5CA + (x & 1)];
-            int y = (((c << 2) & 0xFF) + ram[0x1C] + ((c >> 6) & 1)) & 0xFF;   // ASL / ASL / ADC: no CLC, carry = bit 6
-            ram[0x1C] = Read(ram, rom, (ram[0x2E] | ram[0x2F] << 8) + y);
-            if (ram[0x1C] >= 0x80)
+            var menu = new ClassicMenuState(ram);
+            var cpu = ClassicImage.From(ram);
+            if (menu.Code < 0x05) return;
+            cpu.Scratch[0x1C] = (byte)(menu.Code - 5);
+            int c = menu.CursorAt((x & 1));
+            int y = (((c << 2) & 0xFF) + cpu.Scratch[0x1C] + ((c >> 6) & 1)) & 0xFF;   // ASL / ASL / ADC: no CLC, carry = bit 6
+            cpu.Scratch[0x1C] = Read(ram, rom, (cpu.Scratch[0x2E] | cpu.Scratch[0x2F] << 8) + y);
+            if (cpu.Scratch[0x1C] >= 0x80)
                 throw new NotSupportedException("05:81FF loops forever on a negative cursor target (the original hangs).");
-            ram[0x5CA + (x & 1)] = ram[0x1C];
+            menu.CursorAt((x & 1)) = cpu.Scratch[0x1C];
         }
 
         // 924D
         private static void Select(Span<byte> ram, ClassicPrgRom rom)
         {
-            ram[0x5D1] = ram[0x532 + ram[0x5CC]];
-            int y = (ram[0x5CA] << 1) & 0xFF;
-            if (ram[0x57] < 0x80) y++;
+            var menu = new ClassicMenuState(ram);
+            var cpu = ClassicImage.From(ram);
+            menu.Player = cpu.Roster(menu.Team);
+            int y = (menu.Cursor << 1) & 0xFF;
+            if (cpu.Mode < 0x80) y++;
             int target = Bank05(rom, 0x92BF + y);
             if (target >= 0x80 && (target & 0x40) != 0)
             {
                 ClassicSoundEffects.Request(ram, 0x34, rom);
                 return;
             }
-            ram[0x44] = (byte)y;
+            cpu.Scratch[0x44] = (byte)y;
             ClassicSoundEffects.Request(ram, 0x33, rom);
             FadeOutToEnd(ram, rom);                                             // D047, D062 (one fade step per frame)
-            target = Bank05(rom, 0x92BF + ram[0x44]);
+            target = Bank05(rom, 0x92BF + cpu.Scratch[0x44]);
             if (target == 0) { ReturnToMatch(ram, rom); return; }
             if (target >= 0x80)
             {
-                if (ram[0x5CC] != 0) { ReturnToMatch(ram, rom); return; }
-                ram[0x5CC]++;
-                ram[0x59] &= 0x7F;
+                if (menu.Team != 0) { ReturnToMatch(ram, rom); return; }
+                menu.Team++;
+                cpu.Subscreen &= 0x7F;
                 return;
             }
-            if (target == 0x09 && ram[0x54A] < 0x80) target = 0x0F;
-            ram[0x59] = (byte)target;
-            ram[0x5B] = 0x04;
+            if (target == 0x09 && cpu.CupRound < 0x80) target = 0x0F;
+            cpu.Subscreen = (byte)target;
+            cpu.NextSubscreen = 0x04;
         }
 
         // 929B
         private static void ReturnToMatch(Span<byte> ram, ClassicPrgRom rom)
         {
+            var menu = new ClassicMenuState(ram);
+            var cpu = ClassicImage.From(ram);
             ClassicHalfTimeCondition.Run(ram, rom);                             // C08D -> C335
-            ram[0x5CC] = 0;
-            ram[0x58] = 0;
-            ram[0x59] = 0;
+            menu.Team = 0;
+            cpu.Screen = 0;
+            cpu.Subscreen = 0;
             ClassicSecondHalfSetup.Run(ram, rom);                               // BB84
             ClassicCpuSpace.FarCallEffects(ram, rom, 0x1F);                     // 800F
             ClassicTeamStats.Run(ram, rom);
@@ -181,82 +193,88 @@ namespace Kunio.Game.Core
         // 80DF
         internal static void Enter(Span<byte> ram, ClassicPrgRom rom)
         {
-            ram[0x4F] = 0x80;
-            ram[0xEC] = ram[0xED] = ram[0xEE] = ram[0xEF] = ram[0xF0] = ram[0xF1] = ram[0xF2] = ram[0xF3] = 0;
-            ram[0x5E6] = ram[0x5C9] = ram[0x5CE] = 0;
-            ram[0x56] = 0xF0;
-            int screen = Bank05(rom, 0x816E + ram[0x59]);
+            var menu = new ClassicMenuState(ram);
+            var cpu = ClassicImage.From(ram);
+            cpu.InterruptFlags = 0x80;
+            cpu.Camera.ScrollXLow = cpu.Camera.ScrollXHigh = cpu.Camera.ScrollYLow = cpu.Camera.ScrollYHigh = cpu.Camera.ProjectionXLow = cpu.Camera.ProjectionXHigh = cpu.Camera.ProjectionYLow = cpu.Camera.ProjectionYHigh = 0;
+            cpu.FramesPerStep = menu.State = menu.CursorShift = 0;
+            cpu.FixedHudLine = 0xF0;
+            int screen = Bank05(rom, 0x816E + cpu.Subscreen);
             if (screen >= 0x80) return;
             ClassicScreenLoad.Load(ram, rom, (byte)screen);                     // C078 -> E828
-            ram[0x4D] |= 0x02;                                                  // C072 -> EF54
+            cpu.MaskShadow |= 0x02;                                                  // C072 -> EF54
             ClassicFade.StartIn(ram);                                           // C069 -> D04F
             for (int x = 0x0C; x >= 0; x--)
             {
-                ram[Movement + x] = ram[0x486 + x] = ram[0x4A3 + x] = ram[0x4B0 + x] = 0;
-                ram[0x3E8 + x] = ram[0x3F6 + x] = ram[0x404 + x] = ram[0x412 + x] = ram[0x420 + x] = ram[0x42E + x] = 0;
-                ram[0x301 + x] = ram[0x314 + x] = ram[0x327 + x] = 0;
-                ram[0x33A + x] = ram[0x34D + x] = ram[0x360 + x] = 0;
-                ram[0x373 + x] = ram[0x386 + x] = ram[0x399 + x] = 0;
-                ram[0x44A + x] = ram[0x43C + x] = 0;
-                ram[0x479 + x] = 0xFF;
+                cpu.Slot(x).Movement = cpu.Slot(x).StateFlags = cpu.Slot(x).Facing = cpu.Slot(x).NewAngle = 0;
+                cpu.Slot(x).VelocityXLow = cpu.Slot(x).VelocityXHigh = cpu.Slot(x).VelocityYLow = cpu.Slot(x).VelocityYHigh = cpu.Slot(x).VelocityZLow = cpu.Slot(x).VelocityZHigh = 0;
+                cpu.Slot(x).XFraction = cpu.Slot(x).XLow = cpu.Slot(x).XHigh = 0;
+                cpu.Slot(x).YFraction = cpu.Slot(x).YLow = cpu.Slot(x).YHigh = 0;
+                cpu.Slot(x).ZFraction = cpu.Slot(x).ZLow = cpu.Slot(x).ZHigh = 0;
+                cpu.Slot(x).GravityHigh = cpu.Slot(x).GravityLow = 0;
+                cpu.Slot(x).QueuedAction = 0xFF;
             }
-            ram[0x59] |= 0x80;
+            cpu.Subscreen |= 0x80;
         }
 
         /// <summary>05:9004..9009 and 05:92CD up to the wait at 930D: screen $13 (07:E828), then the team
         /// name 05:9313[team type] as six tile pairs (AD91) for $204B/$206B.</summary>
         internal static void TeamTitle(Span<byte> ram, ClassicPrgRom rom)
         {
+            var menu = new ClassicMenuState(ram);
+            var cpu = ClassicImage.From(ram);
             ClassicScreenLoad.Load(ram, rom, 0x13);
-            int y = (ram[0x52C + ram[0x5CC]] & 0x0F) << 1;
-            ram[0x30] = Bank05(rom, 0x9313 + y);
-            ram[0x31] = Bank05(rom, 0x9314 + y);
-            ram[0x1C] = 0xFF; ram[0x1D] = 0xDA; ram[0x1E] = 0xDB;
-            ram[0x1F] = ram[0x695] = ram[0x6B8] = 6;
-            int source = ram[0x30] | ram[0x31] << 8, i = 0;                     // AD91
+            int y = (cpu.Team(menu.Team).Identity & 0x0F) << 1;
+            cpu.Scratch[0x30] = Bank05(rom, 0x9313 + y);
+            cpu.Scratch[0x31] = Bank05(rom, 0x9314 + y);
+            cpu.Scratch[0x1C] = 0xFF; cpu.Scratch[0x1D] = 0xDA; cpu.Scratch[0x1E] = 0xDB;
+            cpu.Scratch[0x1F] = cpu.AttributeCount = cpu.TileCount = 6;
+            int source = cpu.Scratch[0x30] | cpu.Scratch[0x31] << 8, i = 0;                     // AD91
             do
             {
                 int a = Read(ram, rom, source + i);
                 byte upper;
-                if (a >= 0x80 || a < 0x10) { ram[0x6B9 + i] = (byte)a; upper = ram[0x1C]; }
-                else if (a < 0x50) { ram[0x6B9 + i] = (byte)(a | 0x80); upper = ram[0x1D]; }
-                else { ram[0x6B9 + i] = (byte)(a + 0x50); upper = ram[0x1E]; }
-                ram[0x696 + i] = upper;
+                if (a >= 0x80 || a < 0x10) { cpu.Tile(i) = (byte)a; upper = cpu.Scratch[0x1C]; }
+                else if (a < 0x50) { cpu.Tile(i) = (byte)(a | 0x80); upper = cpu.Scratch[0x1D]; }
+                else { cpu.Tile(i) = (byte)(a + 0x50); upper = cpu.Scratch[0x1E]; }
+                cpu.Attribute(i) = upper;
                 i = (i + 1) & 0xFF;
-            } while (i < ram[0x1F]);
-            ram[0x694] = 0x4B; ram[0x6B7] = 0x6B;
-            ram[0x693] = ram[0x6B6] = 0x20;
+            } while (i < cpu.Scratch[0x1F]);
+            cpu.AttributeAddressLow = 0x4B; cpu.TileAddressLow = 0x6B;
+            cpu.AttributeAddressHigh = cpu.TileAddressHigh = 0x20;
         }
 
         // 901C + 9102
         private static void Figures(Span<byte> ram, ClassicPrgRom rom)
         {
-            ram[0x5CA] = 0xFF;
-            ram[0x61] = ram[0x62] = ram[0x64] = 5;
-            ram[0xEC] = ram[0xED] = ram[0xEE] = ram[0xEF] = ram[0xF0] = ram[0xF1] = ram[0xF2] = ram[0xF3] = 0;
-            int team = ram[0x5CC];
-            int type = ram[0x52C + team] & 0x0F;
-            ram[0x55D] = (byte)((type == 0 ? 0 : 0x0C) + ram[0x532 + team]);
+            var menu = new ClassicMenuState(ram);
+            var cpu = ClassicImage.From(ram);
+            menu.Cursor = 0xFF;
+            cpu.Slot(0).SpriteSet = cpu.Slot(1).SpriteSet = cpu.Slot(3).SpriteSet = 5;
+            cpu.Camera.ScrollXLow = cpu.Camera.ScrollXHigh = cpu.Camera.ScrollYLow = cpu.Camera.ScrollYHigh = cpu.Camera.ProjectionXLow = cpu.Camera.ProjectionXHigh = cpu.Camera.ProjectionYLow = cpu.Camera.ProjectionYHigh = 0;
+            int team = menu.Team;
+            int type = cpu.Team(team).Identity & 0x0F;
+            cpu.Slot(1).Face = (byte)((type == 0 ? 0 : 0x0C) + cpu.Roster(team));
             int t = type << 1;
-            ram[0x5BA] = Bank05(rom, 0xBDF6 + t);
+            cpu.SpriteBank(2) = Bank05(rom, 0xBDF6 + t);
             TeamRecord? record = TeamRecord.Current(team);                      // E7.n
-            ram[0x5B0] = record?.Palette0 ?? Bank05(rom, 0xBDD6 + t);
-            ram[0x5B1] = ram[0x5CC] == 0 ? ram[0x5B0] : record?.Palette1 ?? Bank05(rom, 0xBDD7 + t);
-            ram[0x5AE] = ram[0x5AF] = 1;
+            cpu.SpritePalette(2) = record?.Palette0 ?? Bank05(rom, 0xBDD6 + t);
+            cpu.SpritePalette(3) = menu.Team == 0 ? cpu.SpritePalette(2) : record?.Palette1 ?? Bank05(rom, 0xBDD7 + t);
+            cpu.SpritePalette(0) = cpu.SpritePalette(1) = 1;
             int y = 0;
-            if (ram[0x52E] != ram[0x52F]) y = ram[0x52E] < ram[0x52F] ? 1 : 2;
+            if (cpu.Team(0).Score != cpu.Team(1).Score) y = cpu.Team(0).Score < cpu.Team(1).Score ? 1 : 2;
             y <<= 2;
-            if (ram[0x5CC] != 0) y += 2;
+            if (menu.Team != 0) y += 2;
             for (int x = 0; x < 4; x += 2, y++)
             {
-                ram[Movement + 1 + x] = Bank05(rom, 0x9184 + y);
-                ram[0x315 + x] = Bank05(rom, 0x9190 + x);
-                ram[0x34E + x] = Bank05(rom, 0x9191 + x);
-                ram[0x328 + x] = ram[0x361 + x] = ram[0x387 + x] = ram[0x39A + x] = 0;
+                cpu.Slot(1 + x).Movement = Bank05(rom, 0x9184 + y);
+                cpu.Slot(1 + x).XLow = Bank05(rom, 0x9190 + x);
+                cpu.Slot(1 + x).YLow = Bank05(rom, 0x9191 + x);
+                cpu.Slot(1 + x).XHigh = cpu.Slot(1 + x).YHigh = cpu.Slot(1 + x).ZLow = cpu.Slot(1 + x).ZHigh = 0;
             }
-            ram[0x5B8] = 0x26;
-            ram[0x5B9] = 0x27;
-            ram[0x5BB] = 0x11;
+            cpu.SpriteBank(0) = 0x26;
+            cpu.SpriteBank(1) = 0x27;
+            cpu.SpriteBank(3) = 0x11;
             ClassicNmi.SpriteBanks(ram);                                        // C01B -> EE9A
             ClassicSoundEffects.Request(ram, 0x02, rom);
         }
@@ -269,17 +287,20 @@ namespace Kunio.Game.Core
         /// four bytes at table + $05C9 · 4.</summary>
         internal static void Tables(Span<byte> ram, ClassicPrgRom rom, int table)
         {
-            ram[0x30] = (byte)table;
-            ram[0x31] = (byte)(table >> 8);
-            int y = (ram[0x5C9] << 2) & 0xFF;
-            for (int i = 0; i < 4; i++) ram[0x2C + i] = Read(ram, rom, table + ((y + i) & 0xFF));
+            var menu = new ClassicMenuState(ram);
+            var cpu = ClassicImage.From(ram);
+            cpu.Scratch[0x30] = (byte)table;
+            cpu.Scratch[0x31] = (byte)(table >> 8);
+            int y = (menu.State << 2) & 0xFF;
+            for (int i = 0; i < 4; i++) cpu.Scratch[0x2C + i] = Read(ram, rom, table + ((y + i) & 0xFF));
         }
 
         /// <summary>07:D047 then 07:D062: fade out, one fade step per frame until $05B2 bit 7.</summary>
         internal static void FadeOutToEnd(Span<byte> ram, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicFade.StartOut(ram);
-            do { ClassicFade.Step(ram, rom); ClassicNmi.Frame(ram); } while (ram[0x5B2] < 0x80);
+            do { ClassicFade.Step(ram, rom); ClassicNmi.Frame(ram); } while (cpu.FadeFlags < 0x80);
         }
 
         // 90A9
@@ -300,54 +321,60 @@ namespace Kunio.Game.Core
         // 822A
         internal static void Cursor(Span<byte> ram, ClassicPrgRom rom, int x)
         {
-            int y = (ram[0x5CA + (x & 1)] << 1) & 0xFF;
-            int table = ram[0x2C] | ram[0x2D] << 8;
+            var menu = new ClassicMenuState(ram);
+            var cpu = ClassicImage.From(ram);
+            int y = (menu.CursorAt((x & 1)) << 1) & 0xFF;
+            int table = cpu.Scratch[0x2C] | cpu.Scratch[0x2D] << 8;
             int px = Read(ram, rom, table + y);
-            ram[0x314 + x] = (byte)px;                                          // STA $0314,X before the second read:
+            cpu.Slot(x).XLow = (byte)px;                                          // STA $0314,X before the second read:
             int py = Read(ram, rom, table + ((y + 1) & 0xFF));                  // a RAM table (menu $0D state 8) may point at it
             if (py >= 0x20) py -= 2;
             px <<= 3;
             py <<= 3;
-            px += ram[0x5CE] & 0x0F;
+            px += menu.CursorShift & 0x0F;
             py += 7;
-            ram[0x314 + x] = (byte)px;
-            ram[0x327 + x] = (byte)(px >> 8);
-            ram[0x34D + x] = (byte)py;
-            ram[0x360 + x] = (byte)(py >> 8);
-            ram[0x386 + x] = ram[0x399 + x] = 0;
+            cpu.Slot(x).XLow = (byte)px;
+            cpu.Slot(x).XHigh = (byte)(px >> 8);
+            cpu.Slot(x).YLow = (byte)py;
+            cpu.Slot(x).YHigh = (byte)(py >> 8);
+            cpu.Slot(x).ZLow = cpu.Slot(x).ZHigh = 0;
         }
 
         // 828D
         internal static void Blink(Span<byte> ram, int x, byte animation)
         {
-            ram[0x1C] = animation;
-            bool hidden = (ram[0x5CA + (x & 1)] & 0x40) != 0 || (ram[0x300] & 0x03) == 0;
-            ram[0x74 + x] = hidden ? (byte)0x7F : (byte)(animation | 0x80);
+            var menu = new ClassicMenuState(ram);
+            var cpu = ClassicImage.From(ram);
+            cpu.Scratch[0x1C] = animation;
+            bool hidden = (menu.CursorAt((x & 1)) & 0x40) != 0 || (cpu.Frame & 0x03) == 0;
+            cpu.Slot(x).Animation = hidden ? (byte)0x7F : (byte)(animation | 0x80);
         }
 
         // 9194
         internal static void Figure(Span<byte> ram, ClassicPrgRom rom, int x)
         {
-            Dispatch(ram, rom, 0x919A, ram[Movement + x]);
-            if ((ram[Movement + x] & 0x7F) == 0) return;
-            if (ram[Movement + x] < 0x80)
+            var cpu = ClassicImage.From(ram);
+            Dispatch(ram, rom, 0x919A, cpu.Slot(x).Movement);
+            if ((cpu.Slot(x).Movement & 0x7F) == 0) return;
+            if (cpu.Slot(x).Movement < 0x80)
             {
-                ram[Movement + x] |= 0x80;                                      // 91BB
-                ram[0x87 + x] = ram[0x94 + x] = ram[0x46C + x] = 0;
+                cpu.Slot(x).Movement |= 0x80;                                      // 91BB
+                cpu.Slot(x).AnimationTimer = cpu.Slot(x).AnimationFrame = cpu.Slot(x).AnimationDirection = 0;
             }
-            ram[0x30] = Bank05(rom, 0x91F0);                                    // 91D5
-            ram[0x31] = Bank05(rom, 0x91F1);
-            ram[0x32] = Bank05(rom, 0x91F2);
-            ram[0x33] = Bank05(rom, 0x91F3);
-            ClassicAnimationScript.Run(ram, x, ram[Movement + x], rom, 5, AnimationEnd);
+            cpu.Scratch[0x30] = Bank05(rom, 0x91F0);                                    // 91D5
+            cpu.Scratch[0x31] = Bank05(rom, 0x91F1);
+            cpu.Scratch[0x32] = Bank05(rom, 0x91F2);
+            cpu.Scratch[0x33] = Bank05(rom, 0x91F3);
+            ClassicAnimationScript.Run(ram, x, cpu.Slot(x).Movement, rom, 5, AnimationEnd);
         }
 
         /// <summary>07:EC8F with the table at <paramref name="table"/>: the handler address stays in $0C/$0D.</summary>
         internal static void Dispatch(Span<byte> ram, ClassicPrgRom rom, int table, int index)
         {
+            var cpu = ClassicImage.From(ram);
             int y = (index << 1) & 0xFF;
-            ram[0x0C] = Read(ram, rom, table + y);
-            ram[0x0D] = Read(ram, rom, table + y + 1);
+            cpu.Scratch[0x0C] = Read(ram, rom, table + y);
+            cpu.Scratch[0x0D] = Read(ram, rom, table + y + 1);
         }
 
         internal static byte Read(Span<byte> ram, ClassicPrgRom rom, int address) => ClassicCpuSpace.Read(ram, rom, address & 0xFFFF, 5);

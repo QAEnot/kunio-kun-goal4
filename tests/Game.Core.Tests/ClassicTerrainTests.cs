@@ -9,6 +9,35 @@ public class ClassicTerrainTests
     public ClassicTerrainTests(ITestOutputHelper output) => _output = output;
 
     [SkippableTheory]
+    [InlineData(0x693)]
+    [InlineData(0x6B6)]
+    [InlineData(0x6D9)]
+    public void FieldUploadHonoursQueuePriorityAndTransition(int pending)
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var oracle = new SubroutineRunner(LocalAssets.Rom!) { Ppu = true, InitialPpuControl = 0 };
+        var ram = new byte[ClassicMatch.StateSize];
+        ram[0x4F] = 0xC0;
+        ram[0x59] = 2;
+        ram[0x693] = ram[0x6B6] = ram[0x6D9] = 0xFF;
+        ram[pending] = pending == 0x6D9 ? (byte)0x3F : (byte)0x20;
+        ram[pending + 2] = 1;
+        ram[0x5F0] = 1;
+        ram[0x5E8] = 0x20;
+        ram[0x5EC] = 0x61;
+        var reference = (byte[])ram.Clone();
+        foreach (byte sub in new byte[] { 2, 1, 2 })
+        {
+            ram[0x5A] = reference[0x5A] = sub;
+            var result = oracle.Call(0xF340, reference, new CpuRegisters(), 0, 6, 7);
+            Assert.False(result.UnknownRead);
+            ClassicHeadlessHost.FieldUpload(ram, 2, false);
+            Assert.Equal(reference[pending], ram[pending]);
+            Assert.Equal(reference[0x5E8..0x5F1], ram[0x5E8..0x5F1]);
+        }
+    }
+
+    [SkippableTheory]
     [InlineData((ushort)0xE6F0)]
     [InlineData((ushort)0xA021)]
     [InlineData((ushort)0xD7F3)]

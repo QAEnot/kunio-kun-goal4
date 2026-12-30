@@ -14,8 +14,9 @@ namespace Kunio.Game.Core
         /// <summary>06:869A: 9927 on entry; every step 9A7A friction 1 and 8409.</summary>
         internal static void Run869A(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            if (ram[0x459 + x] < 0x80) ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+            if (cpu.Slot(x).Movement < 0x80) ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
             ClassicPlanarMotion.ApplyFriction(ram, x, 1, rom);
             ClassicGroundMovement.Tail(ram, x, rom);
         }
@@ -27,18 +28,19 @@ namespace Kunio.Game.Core
         /// </summary>
         internal static void Run86AA(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            byte raw = ram[0x459 + x];
+            byte raw = cpu.Slot(x).Movement;
             if (raw < 0x80)
             {
                 ClassicActionTransition.InitializeMovement(ram, x, raw);
                 ClassicPlayerAnimation.SelectSubtype(ram, x, 1, unchecked((byte)(raw << 1)), rom);
-                ram[0x496 + x] = (byte)(ram[0x4A3 + x] | ClassicCpuSpace.Bank06(rom, 0x86E9));
-                ram[0x4A3 + x] ^= 0x80;
+                cpu.Slot(x).MovementAngle = (byte)(cpu.Slot(x).Facing | ClassicCpuSpace.Bank06(rom, 0x86E9));
+                cpu.Slot(x).Facing ^= 0x80;
             }
-            int y = (ram[0x46C + x] << 1) & 0xFF;
-            if (ram[0x4A3 + x] < 0x80) y = (y + 1) & 0xFF;
-            ram[0x496 + x] = (byte)(ram[0x496 + x] + ClassicCpuSpace.Bank06(rom, 0x86E5 + y));
+            int y = (cpu.Slot(x).AnimationDirection << 1) & 0xFF;
+            if (cpu.Slot(x).Facing < 0x80) y = (y + 1) & 0xFF;
+            cpu.Slot(x).MovementAngle = (byte)(cpu.Slot(x).MovementAngle + ClassicCpuSpace.Bank06(rom, 0x86E5 + y));
             ClassicPlanarMotion.SetProfileVelocity(ram, x, 7, rom);
             ClassicGroundMovement.Tail(ram, x, rom);
         }

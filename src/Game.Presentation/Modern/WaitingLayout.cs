@@ -316,9 +316,10 @@ namespace Kunio.Game.Presentation.Modern
             var pixels = new List<ObjectPixel>();
             for (int k = 0; k < Frames; k++)
             {
-                ram[0x74 + Ball] = Animation(k);
+                var image = new ClassicImage(ram);
+                image.Ball.Animation = Animation(k);
                 ClassicSpriteBanks.SelectBallBank(ram, rom);
-                _banks[k] = ram[0x5BB];
+                _banks[k] = image.SpriteBank(3);
                 _sprite.Pixels(Animation(k), _set, _banks[k], pixels);
                 Box = Box.Union(PixelBox.OfPixels(pixels));
             }

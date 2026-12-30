@@ -19,29 +19,30 @@ namespace Kunio.Game.Core
         /// </summary>
         internal static void Run92D4(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            if (ram[0x459 + x] < 0x80)
+            if (cpu.Slot(x).Movement < 0x80)
             {
-                ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
                 ClassicBallMotion.ResetPower(ram);
-                int owner = ram[0x4D6];
-                ram[0x4A3 + x] = ram[0x4A3 + owner];
-                ram[0x4B0 + x] = (byte)(ram[0x4A3 + x] | 0x40);
+                int owner = cpu.LastOwner;
+                cpu.Slot(x).Facing = cpu.Slot(owner).Facing;
+                cpu.Slot(x).NewAngle = (byte)(cpu.Slot(x).Facing | 0x40);
                 ClassicBallMotion.Stop(ram, x);
                 ClassicBallCarry.AngleVelocity(ram, x, 2, rom);
                 ClassicBallMotion.SetVerticalProfile(ram, x, 1, rom);
                 ClassicBallMotion.PredictFlightTimer(ram, x);
 
-                owner = ram[0x4D6];
-                int d = (ram[0x34D + x] - ram[0x34D + owner]) & 0xFF;   // SEC / SBC
+                owner = cpu.LastOwner;
+                int d = (cpu.Slot(x).YLow - cpu.Slot(owner).YLow) & 0xFF;   // SEC / SBC
                 int v = d << 8;                                           // $2D = d, $2C = 0
                 for (int i = 0; i < 2; i++) v = ((v >> 1) | (v & 0x8000)) & 0xFFFF; // ASL A / ROR $2D / ROR $2C
-                ram[0x2C] = (byte)v; ram[0x2D] = (byte)(v >> 8);
-                AddWord(ram, 0x404 + x, 0x412 + x, v);
-                if (((ram[0x2D] ^ ram[0x3F6 + x]) & 0x80) == 0) v = (-v) & 0xFFFF;
+                cpu.Scratch[0x2C] = (byte)v; cpu.Scratch[0x2D] = (byte)(v >> 8);
+                cpu.Slot(x).VelocityYWord.Add(v);
+                if (((cpu.Scratch[0x2D] ^ cpu.Slot(x).VelocityXHigh) & 0x80) == 0) v = (-v) & 0xFFFF;
                 v = (v << 1) & 0xFFFF;
-                ram[0x2C] = (byte)v; ram[0x2D] = (byte)(v >> 8);
-                AddWord(ram, 0x3E8 + x, 0x3F6 + x, v);
+                cpu.Scratch[0x2C] = (byte)v; cpu.Scratch[0x2D] = (byte)(v >> 8);
+                cpu.Slot(x).VelocityXWord.Add(v);
             }
             Ball926B.Tail(ram, x, rom);
         }
@@ -54,11 +55,5 @@ namespace Kunio.Game.Core
             ClassicBallCarry.AngleVelocity(ram, x, 0x93, rom);
         }
 
-        private static void AddWord(Span<byte> ram, int lo, int hi, int value)
-        {
-            int r = (ram[lo] | ram[hi] << 8) + value;
-            ram[lo] = (byte)r;
-            ram[hi] = (byte)(r >> 8);
-        }
     }
 }

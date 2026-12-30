@@ -17,38 +17,41 @@ namespace Kunio.Game.Core
         /// </summary>
         public static void PlayerCue(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, objectIndex);
             int x = objectIndex;
-            if ((ram[0x57] & 0x20) != 0 || ram[0x459 + x] >= 0x80) return;
+            if ((cpu.Mode & 0x20) != 0 || cpu.MovementAt(x) >= 0x80) return;
             int team = x & 1;
-            ram[0x1D] = (byte)team;
+            var side = cpu.Team(team);
+            cpu.Scratch[0x1D] = (byte)team;
             bool controlled;
-            if (ram[0x52C + team] >= 0x80) controlled = x == 0;
-            else { ram[0x1E] = ram[0x568 + team]; controlled = x == ram[0x1E]; }
+            if (side.Identity >= 0x80) controlled = x == 0;
+            else { cpu.Scratch[0x1E] = cpu.Assignment(team); controlled = x == cpu.Scratch[0x1E]; }
             if (controlled)
             {
                 byte cue = Cue(ram, x, team, rom);
-                if (cue != 0) { ram[0x680 + team] = cue; ram[0x684 + team] = 0x20; return; }
+                if (cue != 0) { side.Cue = cue; side.CueTimer = 0x20; return; }
             }
-            ram[0x1E] = (byte)(ram[0x67A + team] & 0x0F);
-            if (x != ram[0x1E]) return;
+            cpu.Scratch[0x1E] = (byte)(side.PassDirection & 0x0F);
+            if (x != cpu.Scratch[0x1E]) return;
             byte targetCue = Cue(ram, x, team, rom);
             if (targetCue == 0) return;
-            ram[0x682 + team] = targetCue; ram[0x684 + team] = 0x20;
+            side.TargetCue = targetCue; side.CueTimer = 0x20;
         }
 
         /// <summary>03:B9EE. Returns 0 or a cue with bit 7 set.</summary>
         private static byte Cue(Span<byte> ram, int x, int team, ClassicPrgRom rom)
         {
-            int movement = ram[0x459 + x];
+            var cpu = ClassicImage.From(ram);
+            int movement = cpu.Slot(x).Movement;
             if (movement >= 0x80) return 0;
             int group = Group(movement);
             if (group < 0) return 0;
-            ram[0x1C] = (byte)group;
-            int y = TeamRecord.Current(team) is { } record ? record.AiGroup << 1 : (ram[0x52C + team] & 0x0C) >> 1;   // E7.i
-            ram[0x2C] = B3(rom, 0xBAA1 + y); ram[0x2D] = B3(rom, 0xBAA2 + y);
-            y = (ram[0x45] & 3) | ram[0x1C];
-            return (byte)(ClassicCpuSpace.Read(ram, rom, (ram[0x2C] | ram[0x2D] << 8) + y, 3) | 0x80);
+            cpu.Scratch[0x1C] = (byte)group;
+            int y = TeamRecord.Current(team) is { } record ? record.AiGroup << 1 : (cpu.Team(team).Identity & 0x0C) >> 1;   // E7.i
+            cpu.Scratch[0x2C] = B3(rom, 0xBAA1 + y); cpu.Scratch[0x2D] = B3(rom, 0xBAA2 + y);
+            y = (cpu.RandomLow & 3) | cpu.Scratch[0x1C];
+            return (byte)(ClassicCpuSpace.Read(ram, rom, (cpu.Scratch[0x2C] | cpu.Scratch[0x2D] << 8) + y, 3) | 0x80);
         }
 
         /// <summary>

@@ -34,12 +34,16 @@ public partial class NetTeamSelectView : UiScreenView
 
     public TeamSelectScreen TeamSelect => _screen;
 
+    // Keep local picks queued until the server has acknowledged the captain's settings.
+    // Once a pick lands, a late settings retry is no longer legal.
+    internal bool WaitingForSettings { get; set; }
+
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         _client = NetSession.Acting!;                                          // E31.f
         LobbyState lobby = _client.Lobby!;
         MatchConfig config = lobby.Config;
-        _screen = new TeamSelectScreen(ClientText.For(settings), config, lobby.Series, Kits(config), Rows(settings), Ids(lobby));
+        _screen = new TeamSelectScreen(ClientText.For(settings), config, lobby.Series, Kits(config), Rows(settings), Ids(lobby), lobby.Reselecting);
         int own = _client.HumanNumber;
         bool captain = own != 0 && lobby.Slots[own - 1].Captain;
         if (!captain && !(_client.IsHost && NetWaiting.ComputerSide(lobby))) ReadPads = false;
@@ -98,7 +102,7 @@ public partial class NetTeamSelectView : UiScreenView
     public override void _Process(double delta)
     {
         Sync();
-        Send();
+        if (!WaitingForSettings) Send();
         base._Process(delta);
     }
 
@@ -174,10 +178,13 @@ public partial class NetTeamSelectView : UiScreenView
                 return;
             }
         }
-        if (!slot.Captain && !slot.Ready)
+        // The server advances on a ready request. A computer picking last sends no such request.
+        bool confirmComputer = slot.Captain && slot.Ready && _sentOn != lobby.Revision &&
+            lobby.NeedsComputerConfirmation(_client.PlayerId);
+        if (confirmComputer || !slot.Captain && !slot.Ready)
         {
             Sent(lobby);
-            _client.Request(LobbyAction.Ready);                                  // nothing to choose: ready at once
+            _client.Request(LobbyAction.Ready);
         }
     }
 

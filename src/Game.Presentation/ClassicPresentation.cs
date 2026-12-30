@@ -46,18 +46,19 @@ namespace Kunio.Game.Presentation
         // callback with the RAM is the ECA9 wait (CFDB), and nothing between changes $05BC/$05BD.
         private void ApplySpriteBanks(Span<byte> ram)
         {
+            var image = new ClassicImageReader(ram);
             if (_spriteBanksPending)
             {
                 _spriteBanksPending = false;
-                for (int r = 2; r < 6; r++) { Bus.Write(0x8000, (byte)r); Bus.Write(0x8001, ram[0x5B8 + r - 2]); }
-                Bus.Write(0x8000, ram[0x4E]);
+                for (int r = 2; r < 6; r++) { Bus.Write(0x8000, (byte)r); Bus.Write(0x8001, image.SpriteBank(r - 2)); }
+                Bus.Write(0x8000, image.BankSelect);
                 SpriteBankUpdates++;
             }
             if (_backgroundBanksPending)
             {
                 _backgroundBanksPending = false;
-                for (int r = 0; r < 2; r++) { Bus.Write(0x8000, (byte)r); Bus.Write(0x8001, ram[0x5BC + r]); }
-                Bus.Write(0x8000, ram[0x4E]);
+                for (int r = 0; r < 2; r++) { Bus.Write(0x8000, (byte)r); Bus.Write(0x8001, image.BackgroundBank(r)); }
+                Bus.Write(0x8000, image.BankSelect);
             }
         }
 
@@ -138,15 +139,27 @@ namespace Kunio.Game.Presentation
 
         private readonly FieldCamera _fieldCamera = new FieldCamera();
 
-        /// <summary>Local field motion only. Disabled for console and reference renders.</summary>
+        /// <summary>Client-side field motion. Disabled for console and reference renders.</summary>
         public bool SmoothCamera { get; set; }
         /// <summary>Show the result of this step, spread over its own video frames.</summary>
         public bool SmoothMotion { get; set; }
+        /// <summary>Visible field before scaling on this client, including the actual Fill crop.
+        /// A reference renderer leaves this unset for independent world and camera sampling.</summary>
+        public (int Width, int Height)? LocalFieldSize { get; set; }
+        private bool _trackPan, _havePose, _panPose;
         private bool _pendingList;
         private FieldMotion? _motion;
         private bool _moving, _wasPaused;
         /// <summary>Camera used to draw the world and crop Fill, in original scroll coordinates.</summary>
         public (int X, int Y) DrawCamera { get; private set; }
+
+        /// <summary>Called once per tapped snapshot, including quiet resimulation.
+        /// Only a consecutive predecessor can supply the Current pose.</summary>
+        public void BeginNetworkStep(int step)
+        {
+            Sprites?.Players?.BeginNetworkStep(step);
+            if (!_fieldCamera.BeginNetworkStep(step)) _havePose = false;
+        }
 
         /// <summary>Called after each field view render, with the PPU in the field's state (the HUD's minimap, E14.f: by the time the
         /// frame is composed the status bar's CHR banks are mapped).</summary>
@@ -164,22 +177,34 @@ namespace Kunio.Game.Presentation
 
         private void FieldCamera(ReadOnlySpan<byte> ram)
         {
-            if (_field != null) _field.CameraX = ram[0xEC] | ram[0xED] << 8;
+            if (_field != null) _field.CameraX = new ClassicMatchState(ram).CameraX;
+        }
+
+        private bool _canCorrect;
+
+        private bool SampleCamera(ReadOnlySpan<byte> ram, out (int X, int Y) drawn)
+        {
+            var image = new ClassicMatchState(ram);
+            bool follow = SmoothCamera && StepState.Pause == 0 && FieldMotion.OnPitch(ram) &&
+                (SmoothMotion || image.Subscreen == 2) && _field?.Loaded == true;
+            if (!follow) _fieldCamera.Reset();
+            drawn = follow ? _fieldCamera.Follow(image.CameraX, image.CameraY, image.FramesPerStep) : (image.CameraX, image.CameraY);
+            return follow;
         }
 
         private void RenderField(Span<byte> ram)
         {
+            _canCorrect = false;
             FieldViewRendered = false;
             _viewArt.Clear();
-            bool follow = SmoothCamera && StepState.Pause == 0 && FieldMotion.OnPitch(ram) &&
-                (SmoothMotion || ram[0x59] == 2) && _field?.Loaded == true;
-            if (!follow) _fieldCamera.Reset();
+            var image = new ClassicMatchState(ram);
+            bool follow = SampleCamera(ram, out var drawn);
             // The match screen in play: the score sub-screens ($59 = 5 or >= 8) draw their own pictures.
-            if (_field == null || !_field.Loaded || ram[0x58] != 0 || ram[0x59] == 5 || ram[0x59] >= 8) return;
+            if (_field == null || !_field.Loaded || image.Screen != 0 || image.Subscreen == 5 || image.Subscreen >= 8) return;
             ClassicViewRule rule = StepState.ViewRule;
-            int camera = ram[0xEC] | ram[0xED] << 8, width = FieldViewWidth, height = FieldViewHeight;
+            int camera = image.CameraX, width = FieldViewWidth, height = FieldViewHeight;
             int left = rule == ClassicViewRule.Wide ? WideView.Left(camera) : rule == ClassicViewRule.Fill ? FillView.Left(camera) : camera;
-            int cameraY = ram[0xEE] | ram[0xEF] << 8;
+            int cameraY = image.CameraY;
             int top = rule == ClassicViewRule.Fill ? FillView.Top(cameraY) : cameraY;
             if (FieldPixels.Length != width * height) { FieldPixels = new byte[width * height]; FieldOpaque = new bool[width * height]; }
             // Classic: the leftmost 8 px are masked (PPUMASK bit 1) and their name-table column is the one the stream
@@ -188,43 +213,72 @@ namespace Kunio.Game.Presentation
             else _field.EnterView(left + 8, width - 8);
             // Track stream columns and HUD with the original camera. Rasterize the world
             // at the display origin, keeping sprite offsets relative to the raw scroll.
-            DrawCamera = follow ? _fieldCamera.Follow(camera, cameraY, ram[0x5E6]) : (camera, cameraY);
+            DrawCamera = drawn;
             if (follow)
             {
                 left = rule == ClassicViewRule.Wide ? WideView.Left(DrawCamera.X)
                     : rule == ClassicViewRule.Fill ? FillView.Left(DrawCamera.X) : DrawCamera.X;
                 top = rule == ClassicViewRule.Fill ? FillView.Top(DrawCamera.Y) : DrawCamera.Y;
             }
-            _field.Render(State, left, top, width, height, FieldPixels, FieldOpaque);
+            _field.RenderView(State, left, top, width, height, FieldPixels, FieldOpaque);
             FieldViewX = left;
             FieldViewY = top;
             FieldViewRendered = true;
-            ram.Slice(0, FrameRam.Length).CopyTo(FrameRam);
+            image.CopyImageTo(FrameRam);
             FieldRendered?.Invoke(_field, State);
             if (Sprites == null) return;
             if (ViewPixels.Length != FieldPixels.Length) ViewPixels = new byte[FieldPixels.Length];
             Array.Copy(FieldPixels, ViewPixels, FieldPixels.Length);
-            bool sample = _moving && FieldMotion.OnPitch(ram) && StepState.Pause == 0 &&
-                _motion!.Draw(_scratch, ram, rule);
+            bool pan = _trackPan && follow && !StepState.FieldPaused(ram);
+            var cameraPan = pan && LocalFieldSize is { } size
+                ? new FieldPan(new ClassicMatchState(_spriteRam), image, DrawCamera, size) : default;
+            bool sample = (_moving || (pan && _panPose)) && FieldMotion.OnPitch(ram) && StepState.Pause == 0 &&
+                _motion!.Draw(_scratch, ram, rule, camera: cameraPan, currentPose: _panPose);
             // Paused steps consume the previous sprite list without producing the next one.
             // Recreate it from frozen positions, including on a rollback into an existing pause.
-            if ((ram[0x59] == 2 || ram[0x59] == 6) && (StepState.FieldPaused(ram) || _wasPaused && Sprites.Parts.Count == 0))
+            if ((image.Subscreen == 2 || image.Subscreen == 6) && (StepState.FieldPaused(ram) || _wasPaused && Sprites.Parts.Count == 0))
             {
                 ram.CopyTo(_scratch);
-                ram.Slice(0xEC, 4).CopyTo(_scratch.AsSpan(0xF0));
-                _scratch[0xF4] = 0;
+                new ClassicMatchEditor(_scratch).ProjectCamera(image);
+                new ClassicImage(_scratch).SpriteCount = 0;
                 for (int o = 0; o <= 12; o++) ClassicSpriteOrder.Append(_scratch, o, _rom!);
                 for (int o = 14; o <= 18; o++) ClassicSpriteOrder.Append(_scratch, o, _rom!);
                 ClassicSpriteVisibility.Update(_scratch, rule);
                 sample = true;
             }
+            _canCorrect = sample && !_panPose && !Quiet && !StepState.FieldPaused(ram) && !StepState.Replay.Playing;
+            DrawFieldSprites(ram, sample);
+        }
+
+        // Called only for a newly queued live frame, after the unmodified
+        // image has been saved for replays. The simulation never sees _scratch.
+        public bool DrawCorrection(FieldCorrection correction)
+        {
+            if (!_canCorrect) { correction.Reset(); return false; }
+            _canCorrect = false;
+            if (!correction.Apply(_scratch)) return false;
+            ClassicSpriteVisibility.Update(_scratch, StepState.ViewRule);
+            _viewArt.Clear();
+            Array.Copy(FieldPixels, ViewPixels, FieldPixels.Length);
+            DrawFieldSprites(FrameRam, true, redraw: true);
+            return true;
+        }
+
+        private void DrawFieldSprites(Span<byte> ram, bool sample, bool redraw = false)
+        {
+            if (Sprites == null) return;
+            ClassicViewRule rule = StepState.ViewRule;
+            int width = FieldViewWidth, height = FieldViewHeight;
+            int left = FieldViewX, top = FieldViewY;
+            var image = new ClassicMatchState(ram);
+            int camera = image.CameraX, cameraY = image.CameraY;
             if (sample) Sprites.DrawMotion(_scratch, _rom!);
             _viewParts.Clear();
             int offset = camera - left;                                         // parts are relative to $F0; OAM X to the scroll $EC
             Weather.AddParts(ram, rule, left, top, _viewParts);                 // weather sprites (OAM 0-11) first
             _viewParts.AddRange(Sprites.Parts);
             // E16.a/b: kit and sheet colours with this frame's palette (the one the CHR parts are drawn with).
-            if (_rom != null) Sprites.Palettes?.Update(ram, _rom, State, Sprites.Players == null ? Sprites.Sheets : null);
+            if (!redraw && _rom != null) Sprites.Palettes?.Update(ram, _rom, State, Sprites.Players == null ? Sprites.Sheets : null);
             SpriteLayer.Render(State, _viewParts, offset, cameraY - top, width, height, ViewPixels, FieldOpaque,
                 rule == ClassicViewRule.Classic && (State.Mask & 0x04) == 0, Sprites.Players,
                 Sprites.Palettes, Sprites.Sheets);
@@ -325,8 +379,9 @@ namespace Kunio.Game.Presentation
         /// on the match screen (score screens). Hypothesis, see NOTES.md.</summary>
         public void InterruptsFromState(ReadOnlySpan<byte> ram)
         {
-            int sub = ram[0x59];
-            InterruptDisable = !(ram[0x58] == 0 && ((sub >= 1 && sub <= 4) || sub == 6));
+            var image = new ClassicMatchState(ram);
+            int sub = image.Subscreen;
+            InterruptDisable = !(image.Screen == 0 && ((sub >= 1 && sub <= 4) || sub == 6));
         }
 
         /// <summary>Power-on (<see cref="ClassicPowerOn"/>) with its NMIs drawn, so the first palette upload (07:D036) reaches
@@ -350,21 +405,36 @@ namespace Kunio.Game.Presentation
             if (humans != null && pads.Length != Kunio.Game.Core.Flow.HumanControl.Humans) throw new ArgumentException("Twelve pad bytes are required.", nameof(pads));
             _rom = rom ?? throw new ArgumentNullException(nameof(rom));
             _output = frame;
-            using var prime = Kunio.Game.Core.Flow.PrimeControls.ForStep(StepState.Rules, ram, humans);
+            using var bots = Kunio.Game.Core.Flow.BotControls.ForStep(StepState.Rules, ram, humans);
             if (humans == null) pads.CopyTo(_headless.Pads);
             else
             {
                 Kunio.Game.Core.Flow.HumanWindow.Poll(humans, pads);
                 Kunio.Game.Core.Flow.HumanWindow.SlotPads(ram, humans, pads, _headless.Pads);
             }
+            var image = new ClassicImageReader(ram);
             // A snapshot can enter the goal band directly.
-            if (StadiumArt.IsGoal(ram) && GoalBandFrame == 0) _scorer = ram[0x4D6];
+            if (StadiumArt.IsGoal(ram) && GoalBandFrame == 0) _scorer = image.LastOwner;
             _wasPaused = StepState.FieldPaused(ram);
             // The career results routine calls visibility internally (02:BB3C, AA1B).
-            bool results = CareerResults(ram);
-            _moving = SmoothMotion && (!Quiet || CaptureCorrections) && Sprites != null && !_wasPaused && ram[0x5C] < 0x80 &&
+            bool results = CareerResults(image);
+            _moving = SmoothMotion && (!Quiet || CaptureCorrections) && Sprites != null && !_wasPaused && image.MatchFlags < 0x80 &&
                 ((FieldMotion.OnPitch(ram) && _field?.Loaded == true) || StadiumArt.IsStadium(ram) || results);
             _pendingList = _moving && results;
+            _trackPan = LocalFieldSize != null && SmoothCamera && !_wasPaused && !StepState.Replay.Playing &&
+                Sprites != null && _field?.Loaded == true && FieldMotion.OnPitch(ram) &&
+                (image.FramesPerStep == 2 || image.FramesPerStep == 3);
+            _panPose = false;
+            if (!_trackPan || SmoothMotion) _havePose = false;
+            // A corrected snapshot can have a different scroll from the last
+            // prediction. Project the whole step from its own camera origin.
+            if (_trackPan && StepState.Rules?.Netplay == true)
+            {
+                if (_havePose || _moving) _fieldCamera.StartAt(image.Camera.ScrollX, image.Camera.ScrollY);
+                // Current has no starting pose on the first step of a rewind.
+                // Never average its recorded picture with the discarded prediction.
+                else _fieldCamera.Reset();
+            }
             if (_moving) (_motion ??= new FieldMotion()).Begin(ram);
             ClassicMatchStep.Run(ram, rom, this, apu, this, StepState);
             _moving = false;
@@ -408,6 +478,25 @@ namespace Kunio.Game.Presentation
             }
         }
 
+        // Current draws the pose at step entry. Preserve its list before the
+        // sprite build consumes it, keeping the simulation's next pose separate.
+        private void CaptureFieldPose(ReadOnlySpan<byte> ram)
+        {
+            if (_havePose && (!Quiet || CaptureCorrections))
+            {
+                var state = new ClassicMatchState(ram);
+                _panPose = state.CameraX != state.SpriteCameraX || state.CameraY != state.SpriteCameraY;
+                if (_panPose) (_motion ??= new FieldMotion()).Begin(_spriteRam);
+            }
+            if (DrawFieldNumbers || _trackPan) ram.CopyTo(_spriteRam);
+            // A quiet network step still supplies the corrected predecessor
+            // for the next visible step, even when it produced no replay frame.
+            _havePose = _trackPan && !SmoothMotion;
+            if (!_panPose) return;
+            Sprites!.CopyBuildList(_spriteRam);
+            _motion!.End(_spriteRam);
+        }
+
         public void Execute(ushort routine, Span<byte> ram, int x, byte a)
         {
             ApplySpriteBanks(ram);
@@ -416,8 +505,7 @@ namespace Kunio.Game.Presentation
             ClassicPrgRom rom = _rom ?? throw new InvalidOperationException("Execute outside Step.");
             if (routine == ClassicMatchStep.Far(0x01))
             {
-                // Without interpolation the parts use the positions and scroll before the object step.
-                if (DrawFieldNumbers) ram.CopyTo(_spriteRam);
+                CaptureFieldPose(ram);
                 Sprites?.Players?.Update(ram, rom, State, StepState);           // E16.c: T358's frames and colours of this frame
                 if (Sprites != null) Sprites.FullHeight = StepState.ViewRule == ClassicViewRule.Fill;
                 if (Sprites != null) Sprites.HideSlotMarkers = DrawFieldNumbers;
@@ -447,14 +535,15 @@ namespace Kunio.Game.Presentation
 
         public void ReadPads(Span<byte> pads) => _headless.ReadPads(pads);
 
-        private static bool CareerResults(ReadOnlySpan<byte> ram) => ram[0x58] == 3 && ram[0x59] == 1;
+        private static bool CareerResults(ClassicImageReader image) => image.Screen == 3 && image.Subscreen == 1;
 
         private void CaptureMotion(Span<byte> ram, ClassicPrgRom rom)
         {
             _pendingList = false;
-            if (ram[0x5C] >= 0x80 || StepState.Pause != 0) return;
+            var image = new ClassicImageReader(ram);
+            if (image.MatchFlags >= 0x80 || StepState.Pause != 0) return;
             if (FieldMotion.OnPitch(ram)) Sprites?.Players?.Preview(ram, rom, StepState);
-            else if (!StadiumArt.IsStadium(ram) && !CareerResults(ram)) return;
+            else if (!StadiumArt.IsStadium(ram) && !CareerResults(image)) return;
             _motion!.End(ram);
         }
 
@@ -474,7 +563,8 @@ namespace Kunio.Game.Presentation
             if (_pendingList) CaptureMotion(ram, rom);
             ApplySpriteBanks(ram);
             FieldCamera(ram);
-            int flag = ram[0x4F] & 0xC0;
+            var image = new ClassicImageReader(ram);
+            int flag = image.InterruptFlags & 0xC0;
             if (flag == 0)
             {
                 UnexpectedWaitNmis++;
@@ -483,7 +573,7 @@ namespace Kunio.Game.Presentation
             }
             // E38.b: a faster match ends the step before all three VRAM phases have had an NMI.
             bool finishMatchUploads = (StepState.Rules?.SimulationFps ?? StepState.ClassicSimulationFps) != 20
-                && ram[0x51] + 1 == ram[0x5E6];
+                && image.FrameDelay + 1 == image.FramesPerStep;
             ClassicNmiFrame.Run(ram, rom, Bus, null, 6, coreEffects: false, finishMatchUploads: finishMatchUploads);
             _split = flag == 0xC0 && !InterruptDisable ? ClassicHudSplit.Run(ram, 6) : null;
             if (_split != null) SplitIrqs++;
@@ -497,7 +587,7 @@ namespace Kunio.Game.Presentation
         public void WaitNmi(Span<byte> ram)
         {
             ApplySpriteBanks(ram);
-            Bus.Write(0x2000, (byte)(ram[0x4C] & 0x7F));                       // FBCB-FBD1
+            Bus.Write(0x2000, (byte)(new ClassicImageReader(ram).ControlShadow & 0x7F));                       // FBCB-FBD1
             Bus.Read(0x2002);                                                   // FBD4
             _split = null;
             Render(ram);
@@ -513,7 +603,7 @@ namespace Kunio.Game.Presentation
             ram.CopyTo(_scratch);
             // T358 03:B8BE selects $0E/$0F for gap codes 0/1. Both records at FE:EA90/EA98
             // use the original's $11 crowd. Core still schedules the wave / blocks by gap.
-            if (Stadium != null && ram[0x58] == 0 && screen == 0x10) screen = 0x11;
+            if (Stadium != null && new ClassicMatchState(ram).Screen == 0 && screen == 0x10) screen = 0x11;
             ClassicScreenLoaderPpu.Run(_scratch, rom, Bus, screen);
             ScreenLoads++;
         }
@@ -556,43 +646,43 @@ namespace Kunio.Game.Presentation
         // advance it twice. Only the picture uses these coordinates.
         private int GoalRun(ReadOnlySpan<byte> ram)
         {
-            int side = (ram[0x52A] & 1) != 0 ? 0 : 1;
-            int frames = ram[0x5E6] == 0 ? 1 : ram[0x5E6];
-            int step = (ram[0x300] - _runStart) & 255;
-            int frame = step * 3 + (ram[0x51] - 1) * 3 / frames + 1;
+            var image = new ClassicImageReader(ram);
+            int side = (image.Team(0).SideFlags & 1) != 0 ? 0 : 1;
+            int frames = image.FramesPerStep == 0 ? 1 : image.FramesPerStep;
+            int step = (image.Frame - _runStart) & 255;
+            int frame = step * 3 + (image.FrameDelay - 1) * 3 / frames + 1;
             // The stadium run has its own clock. Keep each step's exact last picture
             // and the original pose clock, including the first six hidden frames.
-            int remaining = SmoothMotion && ram[0x51] < frames ? frames - ram[0x51] : 0;
+            int remaining = SmoothMotion && image.FrameDelay < frames ? frames - image.FrameDelay : 0;
             int target = remaining > 0 ? step * 3 + (frames - 1) * 3 / frames + 1 : frame;
             int ticks = target < 5 ? 0 : (target - 5) / 3;
             ram.CopyTo(_run);
             ClassicMatchFlow.ResetCamera(_run);
-            _run[0x3AD] = (byte)(0x40 | side);
-            _run[0x4A3 + side] = side == 0 ? (byte)0x80 : (byte)0;
+            var picture = new ClassicImage(_run);
+            var runner = picture.Slot(side);
+            picture.CameraTarget = (byte)(0x40 | side);
+            runner.Facing = side == 0 ? (byte)0x80 : (byte)0;
             int origin = _rom!.ReadWord(ClassicRomAddress.Source(2, (ushort)(0xB52D + 4 * side)));
-            int previousX = origin, previousCamera = _run[0xF0] | _run[0xF1] << 8;
+            int previousX = origin, previousCamera = picture.Camera.ProjectionX;
             for (int tick = 0; tick <= ticks; tick++)
             {
                 int x = (origin * 2 + tick * (side == 0 ? -9 : 9)) >> 1;
                 if (tick == ticks - 1) previousX = x;
-                _run[0x314 + side] = (byte)x;
-                _run[0x327 + side] = (byte)(x >> 8);
+                runner.XWord.Write(x);
                 if (tick == 0) continue;
                 ClassicCamera.Apply(_run);
                 ClassicCamera.Follow(_run);
-                if (tick == ticks - 1) previousCamera = _run[0xF0] | _run[0xF1] << 8;
+                if (tick == ticks - 1) previousCamera = picture.Camera.ProjectionX;
             }
             if (remaining > 0 && ticks > 0)
             {
-                int x = _run[0x314 + side] | _run[0x327 + side] << 8;
-                x = FieldMotion.Blend(x, x - previousX, remaining, frames);
-                _run[0x314 + side] = (byte)x;
-                _run[0x327 + side] = (byte)(x >> 8);
-                int camera = _run[0xF0] | _run[0xF1] << 8;
-                if (SmoothCamera) camera = FieldMotion.Blend(camera, camera - previousCamera, remaining, frames);
+                int x = runner.X;
+                int camera = picture.Camera.ProjectionX;
+                var axis = default(FieldPan.Axis);
+                if (SmoothCamera) axis = FieldPan.Axis.Stadium(previousCamera, camera, remaining, frames, out camera);
                 else if (frame < 5 + ticks * 3) camera = previousCamera;
-                _run[0xF0] = (byte)camera;
-                _run[0xF1] = (byte)(camera >> 8);
+                runner.XWord.Write(axis.Position(x, x - previousX, remaining, frames, smooth: true));
+                picture.Camera.ProjectionXWord.Write(camera);
             }
             return frame;
         }
@@ -601,23 +691,25 @@ namespace Kunio.Game.Presentation
         // value, and nothing else writes $4D. The main code's writes are not reported by Core, so the frame uses $4D.
         private void Render(Span<byte> ram)
         {
-            Bus.Write(0x2001, ram[0x4D]);
+            var image = new ClassicImageReader(ram);
+            Bus.Write(0x2001, image.MaskShadow);
             StadiumRendered = StadiumArt.IsStadium(ram);                        // E22.c
             _renderer.Skin = StadiumRendered ? Stadium : null;
             _renderer.Stands = StadiumRendered ? StadiumSkin : null;
-            bool run = StadiumRendered && ram[0x59] == 5 && Stadium != null && Sprites?.Players != null;
-            bool scoreSample = _moving && !run && (StadiumRendered || CareerResults(ram)) &&
+            bool run = StadiumRendered && image.Subscreen == 5 && Stadium != null && Sprites?.Players != null;
+            bool scoreSample = _moving && !run && (StadiumRendered || CareerResults(image)) &&
                 _motion!.Draw(_run, ram, ClassicViewRule.Classic, pan: StadiumRendered && SmoothCamera);
             if (run)
             {
-                if (_stadiumScreen != 5) _runStart = ram[0x300];
+                if (_stadiumScreen != 5) _runStart = image.Frame;
                 _stadiumFrame = GoalRun(ram);
             }
             if (run || scoreSample && StadiumRendered)
             {
                 // Feed the same scroll to the centre, the wings and the figures.
-                State.T = (State.T & ~0x041F) | ((_run[0xF1] & 1) << 10) | (_run[0xF0] >> 3);
-                State.FineX = _run[0xF0] & 7;
+                var projection = new ClassicImageReader(_run).Camera;
+                State.T = (State.T & ~0x041F) | ((projection.ProjectionXHigh & 1) << 10) | (projection.ProjectionXLow >> 3);
+                State.FineX = projection.ProjectionXLow & 7;
             }
             if (StadiumRendered)
             {
@@ -630,20 +722,23 @@ namespace Kunio.Game.Presentation
             // T358 $64C0 saves $04D6 in $0796. BE42 reuses $04D6 during the run.
             if (StadiumArt.IsGoal(ram))
             {
-                if (_scorer < 0) _scorer = ram[0x4D6];
+                if (_scorer < 0) _scorer = image.LastOwner;
             }
-            else if (ram[0x59] != 4 && ram[0x59] != 5) _scorer = -1;
+            else if (image.Subscreen != 4 && image.Subscreen != 5) _scorer = -1;
             GoalBandFrame = Stadium != null && StadiumArt.IsGoal(ram) ? GoalBandFrame + 1 : 0;
-            int screen = ram[0x58] << 8 | ram[0x59];
+            int screen = image.Screen << 8 | image.Subscreen;
             if (!run) _stadiumFrame = StadiumRendered && screen == _stadiumScreen ? _stadiumFrame + 1 : 1;
             _stadiumScreen = StadiumRendered ? screen : -1;
             if (Quiet && !(CaptureCorrections && (StepState.Replay.Recording || !StepState.ReplayEnabled)))
             {
+                // Keep the 60 Hz average on the corrected timeline even when
+                // the step is skipped and no replay pixels are requested.
+                if (StepState.Rules?.Netplay == true) SampleCamera(ram, out _);
                 // E25.u: no pixels and no frame; the field layer's view still moves (EnterView resets the columns entering it).
                 FieldViewRendered = false;
-                if (_field != null && _field.Loaded && ram[0x58] == 0 && ram[0x59] != 5 && ram[0x59] < 8)
+                if (_field != null && _field.Loaded && image.Screen == 0 && image.Subscreen != 5 && image.Subscreen < 8)
                 {
-                    int camera = ram[0xEC] | ram[0xED] << 8, width = FieldViewWidth;
+                    int camera = image.Camera.ScrollX, width = FieldViewWidth;
                     ClassicViewRule rule = StepState.ViewRule;
                     int left = rule == ClassicViewRule.Wide ? WideView.Left(camera) : rule == ClassicViewRule.Fill ? FillView.Left(camera) : camera;
                     if (rule != ClassicViewRule.Classic) _field.EnterView(left, width);
@@ -664,9 +759,9 @@ namespace Kunio.Game.Presentation
             // T358 hides the old OAM even before the runner appears and during the fade.
             // 05:B53D-B59F leaves all victory figures hidden, with zero movements.
             _stadiumParts.Clear();
-            bool themed = StadiumRendered && Stadium != null && (ram[0x59] == 10 ||
-                (Sprites?.Players != null && T358Players.HasStadiumFigures(ram[0x59])));
-            bool figures = themed && ram[0x59] != 10 &&
+            bool themed = StadiumRendered && Stadium != null && (image.Subscreen == 10 ||
+                (Sprites?.Players != null && T358Players.HasStadiumFigures(image.Subscreen)));
+            bool figures = themed && image.Subscreen != 10 &&
                 Sprites!.Players!.EmitStadium(run || scoreSample ? _run.AsSpan() : ram, _stadiumFrame, _stadiumParts, _scorer);
             bool show = State.ShowSprites;
             if (themed) State.ShowSprites = false;
@@ -675,10 +770,11 @@ namespace Kunio.Game.Presentation
                 // Without replacement art the original score screens use OAM. Substitute only
                 // the displayed copy and leave the console's sprite DMA intact.
                 ClassicSpriteOam.Run(_run, _rom!);
-                State.Oam.CopyTo(_scratch, 0);
-                _run.AsSpan(0x200, 256).CopyTo(State.Oam);
+                var backup = _scratch.AsSpan(0, State.Oam.Length);
+                State.Oam.AsSpan().CopyTo(backup);
+                new ClassicMatchState(_run).Oam.CopyTo(State.Oam);
                 try { RenderConsole(); }
-                finally { _scratch.AsSpan(0, 256).CopyTo(State.Oam); }
+                finally { backup.CopyTo(State.Oam); }
             }
             else RenderConsole();
             State.ShowSprites = show;

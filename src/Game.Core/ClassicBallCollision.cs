@@ -12,17 +12,18 @@ namespace Kunio.Game.Core
         /// <summary>06:B1D3. Returns the original carry: true when a contact was handled.</summary>
         public static bool FindContact(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, objectIndex);
             int x = objectIndex;
-            ram[0x43] = (byte)x;
-            bool restricted = (ram[0x5C] & 0x0C) != 0;
-            ram[0x44] = restricted ? ram[0x4D6] : (byte)0;
-            int y = SelectTable(ram, rom, 0xB54D, ram[0x465]);
+            cpu.Scratch[0x43] = (byte)x;
+            bool restricted = (cpu.MatchFlags & 0x0C) != 0;
+            cpu.Scratch[0x44] = restricted ? cpu.LastOwner : (byte)0;
+            int y = SelectTable(ram, rom, 0xB54D, cpu.Ball.Movement);
             if (!Lookup(ram, x, ref y, rom)) return false;
             LoadPointer(ram, rom, y, 0x2E);
             while (true)
             {
-                int player = ram[0x44];
+                int player = cpu.Scratch[0x44];
                 if (player > 12) throw new NotSupportedException("Contact candidate index is outside the object table.");
                 y = SelectTable(ram, rom, 0xB54B, BallContactMovement(ram, player));
                 if (Lookup(ram, player, ref y, rom))
@@ -30,13 +31,13 @@ namespace Kunio.Game.Core
                     LoadPointer(ram, rom, y, 0x30);
                     if (Overlaps(ram, rom))
                     {
-                        ClassicBallContact.Apply(ram, ram[0x43], ram[0x44], rom);
+                        ClassicBallContact.Apply(ram, cpu.Scratch[0x43], cpu.Scratch[0x44], rom);
                         return true;
                     }
                 }
                 if (restricted) return false;
-                ram[0x44]++;
-                if (ram[0x44] >= 0x0C) return false;
+                cpu.Scratch[0x44]++;
+                if (cpu.Scratch[0x44] >= 0x0C) return false;
             }
         }
 
@@ -47,28 +48,29 @@ namespace Kunio.Game.Core
         /// </summary>
         public static bool FindCarrierContact(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, objectIndex);
             int x = objectIndex;
-            ram[0x43] = (byte)x;
-            ram[0x44] = 0;
-            int y = SelectTable(ram, rom, 0xB54D, ram[0x465]);
+            cpu.Scratch[0x43] = (byte)x;
+            cpu.Scratch[0x44] = 0;
+            int y = SelectTable(ram, rom, 0xB54D, cpu.Ball.Movement);
             if (!Lookup(ram, x, ref y, rom)) return false;
             LoadPointer(ram, rom, y, 0x2E);
-            for (; ram[0x44] < 0x0C; ram[0x44]++)
+            for (; cpu.Scratch[0x44] < 0x0C; cpu.Scratch[0x44]++)
             {
-                int candidate = ram[0x44];
-                if (candidate != ram[0x4D6] && ((ram[0x4D6] ^ candidate) & 1) == 0) continue;
+                int candidate = cpu.Scratch[0x44];
+                if (candidate != cpu.LastOwner && ((cpu.LastOwner ^ candidate) & 1) == 0) continue;
                 y = SelectTable(ram, rom, 0xB54B, BallContactMovement(ram, candidate));
                 if (!Lookup(ram, candidate, ref y, rom)) continue;
                 LoadPointer(ram, rom, y, 0x30);
                 if (!Overlaps(ram, rom))
                 {
-                    if (ram[0x44] == ram[0x4D6]) ClassicBallCarry.Release(ram);
+                    if (cpu.Scratch[0x44] == cpu.LastOwner) ClassicBallCarry.Release(ram);
                     continue;
                 }
-                if (candidate != ram[0x4D6] && !Stronger(ram, candidate, rom)) continue;
-                int finalY = ClassicBallContact.Apply(ram, ram[0x43], candidate, rom);
-                if (finalY != ram[0x4D6]) return true;
+                if (candidate != cpu.LastOwner && !Stronger(ram, candidate, rom)) continue;
+                int finalY = ClassicBallContact.Apply(ram, cpu.Scratch[0x43], candidate, rom);
+                if (finalY != cpu.LastOwner) return true;
             }
             return false;
         }
@@ -82,6 +84,7 @@ namespace Kunio.Game.Core
         /// </summary>
         public static bool TouchWeather(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             // The object step can call this with X = 16/32 left by 07:D0D5 (see ClassicSpritePalette);
             // every X-indexed access stays inside RAM without zero-page wrap up to X = $26.
             ClassicRam.Validate(ram);
@@ -89,24 +92,24 @@ namespace Kunio.Game.Core
             if ((uint)objectIndex > 0x26)
                 throw new NotSupportedException($"06:B2A4 with X = ${objectIndex:X2} would wrap zero-page indexing; not modelled.");
             int x = objectIndex;
-            ram[0x43] = (byte)x;
-            ram[0x44] = 0x0D;
+            cpu.Scratch[0x43] = (byte)x;
+            cpu.Scratch[0x44] = 0x0D;
             int y = x == 0x0C
-                ? SelectTable(ram, rom, 0xB54D, ram[0x465])
-                : SelectTable(ram, rom, 0xB54B, ram[0x459 + x]);
+                ? SelectTable(ram, rom, 0xB54D, cpu.Ball.Movement)
+                : SelectTable(ram, rom, 0xB54B, cpu.MovementAt(x));
             if (!Lookup(ram, x, ref y, rom)) return false;
             LoadPointer(ram, rom, y, 0x2E);
-            int weather = ram[0x44];
-            y = (SelectTable(ram, rom, 0xB54F, ram[0x466]) + 1) & 0xFF;     // B2C4 INY
+            int weather = cpu.Scratch[0x44];
+            y = (SelectTable(ram, rom, 0xB54F, cpu.WeatherEffect) + 1) & 0xFF;     // B2C4 INY
             if (!Lookup(ram, weather, ref y, rom)) return false;
             LoadPointer(ram, rom, y, 0x30);
             if (!Overlaps(ram, rom)) return false;
 
-            y = (ram[0x466] << 1) & 0xFF;
+            y = (cpu.WeatherEffect << 1) & 0xFF;
             if (x == 0x0C) y++;
             int effect = ClassicCpuSpace.Bank06(rom, 0xB2F9 + y);
-            if ((effect & 0x80) == 0) ram[0x459 + x] = (byte)effect;
-            else if (effect != 0xFF) ram[0x525] = 0x80;
+            if ((effect & 0x80) == 0) cpu.Slot(x).Movement = (byte)effect;
+            else if (effect != 0xFF) cpu.ElectricTimer = 0x80;
             return true;
         }
 
@@ -128,31 +131,32 @@ namespace Kunio.Game.Core
 
         private static int FindPairContact(Span<byte> ram, int objectIndex, ClassicPrgRom rom, bool opponents, Flow.SkillPhase? attack = null)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, objectIndex);
             int x = objectIndex;
-            ram[0x43] = (byte)x;
-            ram[0x44] = (byte)(opponents ? (x & 1) ^ 1 : x & 1);
-            int y = (SelectTable(ram, rom, 0xB54B, attack?.ContactMovement ?? ram[0x459 + x]) + 1) & 0xFF;
+            cpu.Scratch[0x43] = (byte)x;
+            cpu.Scratch[0x44] = (byte)(opponents ? (x & 1) ^ 1 : x & 1);
+            int y = (SelectTable(ram, rom, 0xB54B, attack?.ContactMovement ?? cpu.Slot(x).Movement) + 1) & 0xFF;
             if (!Lookup(ram, x, ref y, rom)) return -1;
             LoadPointer(ram, rom, y, 0x2E);
             int limit = opponents ? 0x0C : 0x0A;
             do
             {
-                int candidate = ram[0x44];
+                int candidate = cpu.Scratch[0x44];
                 bool skip = candidate == x;
-                if (opponents && ram[0x486 + x] < 0x80 && ram[0x486 + candidate] >= 0x80) skip = true;
+                if (opponents && cpu.Slot(x).StateFlags < 0x80 && cpu.Slot(candidate).StateFlags >= 0x80) skip = true;
                 if (opponents && ClassicStepState.Current?.Moves.Protected(candidate) == true) skip = true;
                 if (!skip)
                 {
-                    y = (SelectTable(ram, rom, 0xB54B, ram[0x459 + candidate]) + 1) & 0xFF;
+                    y = (SelectTable(ram, rom, 0xB54B, cpu.Slot(candidate).Movement) + 1) & 0xFF;
                     if (Lookup(ram, candidate, ref y, rom))
                     {
                         LoadPointer(ram, rom, y, 0x30);
-                        if (Overlaps(ram, rom, attack)) return ram[0x44];
+                        if (Overlaps(ram, rom, attack)) return cpu.Scratch[0x44];
                     }
                 }
-                ram[0x44] += 2;
-            } while (ram[0x44] < limit);
+                cpu.Scratch[0x44] += 2;
+            } while (cpu.Scratch[0x44] < limit);
             return -1;
         }
 
@@ -160,8 +164,9 @@ namespace Kunio.Game.Core
         // the carrier isn't running. Attacking reach only affects player-to-player contact.
         internal static byte BallContactMovement(ReadOnlySpan<byte> ram, int y)
         {
-            byte movement = ram[0x459 + y];
-            if ((movement & 127) == 0x20 && y != ram[0x4D6] && ClassicStepState.Current is { Rules: { } } step &&
+            var cpu = ClassicImage.From(ram);
+            byte movement = cpu.Slot(y).Movement;
+            if ((movement & 127) == 0x20 && y != cpu.LastOwner && ClassicStepState.Current is { Rules: { } } step &&
                 step.Moves.Frame(step.Teams, y)?.Attack == Flow.SkillAttack.Slide) return 0x23;
             return movement;
         }
@@ -169,22 +174,24 @@ namespace Kunio.Game.Core
         /// <summary>B4E9: carry set when the challenger's B508 strength exceeds the owner's.</summary>
         private static bool Stronger(Span<byte> ram, int challenger, ClassicPrgRom rom)
         {
-            ram[0x1C] = (byte)challenger;
-            ram[0x1E] = Strength(ram, ram[0x4D6], rom);
-            return Strength(ram, ram[0x1C], rom) > ram[0x1E];
+            var cpu = ClassicImage.From(ram);
+            cpu.Scratch[0x1C] = (byte)challenger;
+            cpu.Scratch[0x1E] = Strength(ram, cpu.LastOwner, rom);
+            return Strength(ram, cpu.Scratch[0x1C], rom) > cpu.Scratch[0x1E];
         }
 
         /// <summary>B508: strength class from keeper control, movement $23 or state bits 7/4/3.</summary>
         private static byte Strength(Span<byte> ram, int y, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             if (y > 12) throw new NotSupportedException("Strength lookup index is outside the object table.");
             int index;
-            if (y >= 0x0A && ram[0x67C + y] < 0x80) index = 9;
+            if (y >= 0x0A && cpu.Team(y).Direction < 0x80) index = 9;
             else if ((BallContactMovement(ram, y) & 0x7F) == 0x23) index = 8;
             else
             {
-                int s = (ram[0x486 + y] & 0x98) >> 3;
-                ram[0x1D] = (byte)s;
+                int s = (cpu.Slot(y).StateFlags & 0x98) >> 3;
+                cpu.Scratch[0x1D] = (byte)s;
                 index = (((s & 0x10) >> 2) | s) & 7;
             }
             return ClassicCpuSpace.Bank06(rom, 0xB53B + index);
@@ -193,61 +200,65 @@ namespace Kunio.Game.Core
         /// <summary>B301/B313/B325: $2C/$2D = table pointer, returns Y = (movement &amp; $7F) * 2.</summary>
         private static int SelectTable(Span<byte> ram, ClassicPrgRom rom, int table, byte movement)
         {
-            ram[0x2C] = ClassicCpuSpace.Bank06(rom, table);
-            ram[0x2D] = ClassicCpuSpace.Bank06(rom, table + 1);
+            var cpu = ClassicImage.From(ram);
+            cpu.Scratch[0x2C] = ClassicCpuSpace.Bank06(rom, table);
+            cpu.Scratch[0x2D] = ClassicCpuSpace.Bank06(rom, table + 1);
             return ((movement & 0x7F) << 1) & 0xFF;
         }
 
         /// <summary>B337. True corresponds to the original negative result (a hitbox exists); Y then indexes tbl_B545's table.</summary>
         private static bool Lookup(Span<byte> ram, int x, ref int y, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             int a = Indirect(ram, rom, 0x2C, y);
             if (a >= 0x80)
             {
                 if (a == 0xFF) return false;
                 y = (a << 1) & 0xFF;
-                ram[0x32] = ClassicCpuSpace.Bank06(rom, 0xB547); ram[0x33] = ClassicCpuSpace.Bank06(rom, 0xB548);
-                ram[0x2C] = Indirect(ram, rom, 0x32, y);
-                ram[0x2D] = Indirect(ram, rom, 0x32, (y + 1) & 0xFF);
-                a = Indirect(ram, rom, 0x2C, ram[0x46C + x]);
+                cpu.Scratch[0x32] = ClassicCpuSpace.Bank06(rom, 0xB547); cpu.Scratch[0x33] = ClassicCpuSpace.Bank06(rom, 0xB548);
+                cpu.Scratch[0x2C] = Indirect(ram, rom, 0x32, y);
+                cpu.Scratch[0x2D] = Indirect(ram, rom, 0x32, (y + 1) & 0xFF);
+                a = Indirect(ram, rom, 0x2C, cpu.Slot(x).AnimationDirection);
                 if (a >= 0x80) return false;
             }
             a = (a << 1) & 0xFF;
             if (a >= 0x80)
             {
                 y = a & 0x7F;
-                ram[0x32] = ClassicCpuSpace.Bank06(rom, 0xB549); ram[0x33] = ClassicCpuSpace.Bank06(rom, 0xB54A);
-                ram[0x2C] = Indirect(ram, rom, 0x32, y);
-                ram[0x2D] = Indirect(ram, rom, 0x32, (y + 1) & 0xFF);
-                a = (Indirect(ram, rom, 0x2C, ram[0x94 + x]) << 1) & 0xFF;
+                cpu.Scratch[0x32] = ClassicCpuSpace.Bank06(rom, 0xB549); cpu.Scratch[0x33] = ClassicCpuSpace.Bank06(rom, 0xB54A);
+                cpu.Scratch[0x2C] = Indirect(ram, rom, 0x32, y);
+                cpu.Scratch[0x2D] = Indirect(ram, rom, 0x32, (y + 1) & 0xFF);
+                a = (Indirect(ram, rom, 0x2C, cpu.Slot(x).AnimationFrame) << 1) & 0xFF;
                 if (a >= 0x80) return false;
             }
             y = a;
-            ram[0x2C] = ClassicCpuSpace.Bank06(rom, 0xB545); ram[0x2D] = ClassicCpuSpace.Bank06(rom, 0xB546);
+            cpu.Scratch[0x2C] = ClassicCpuSpace.Bank06(rom, 0xB545); cpu.Scratch[0x2D] = ClassicCpuSpace.Bank06(rom, 0xB546);
             return true;
         }
 
         /// <summary>B38C ($2E) / B396 ($30).</summary>
         private static void LoadPointer(Span<byte> ram, ClassicPrgRom rom, int y, int target)
         {
-            ram[target] = Indirect(ram, rom, 0x2C, y);
-            ram[target + 1] = Indirect(ram, rom, 0x2C, (y + 1) & 0xFF);
+            var cpu = ClassicImage.From(ram);
+            cpu.Scratch[target] = Indirect(ram, rom, 0x2C, y);
+            cpu.Scratch[target + 1] = Indirect(ram, rom, 0x2C, (y + 1) & 0xFF);
         }
 
         /// <summary>B3A0..B4E8 for X=$43 (ball), Y=$44 (candidate), hitboxes at ($2E) and ($30).</summary>
         private static bool Overlaps(Span<byte> ram, ClassicPrgRom rom, Flow.SkillPhase? attack = null)
         {
-            int x = ram[0x43], y = ram[0x44];
-            if ((ram[0x5C] & 0x0C) == 0 && (ram[0xD9 + x] == 0 || ram[0xD9 + y] == 0)) return false;
+            var cpu = ClassicImage.From(ram);
+            int x = cpu.Scratch[0x43], y = cpu.Scratch[0x44];
+            if ((cpu.MatchFlags & 0x0C) == 0 && (cpu.Slot(x).Visibility == 0 || cpu.Slot(y).Visibility == 0)) return false;
             if (ClassicStepState.CurrentSkills is { } skills && !skills.Contact(ram)) return false;   // E32.d: T358 06:B3B6 JSR $7390
 
             // Y axis: fixed offset 2 into both hitboxes.
-            if (!AxisPass(ram, rom, 0x34D, 0x360, x, y, 2, 2, 2, 2, 0xE0, firstUsesCarry: true, attack)) return false;
+            if (!AxisPass(ram, rom, FieldWord.Y, x, y, 2, 2, 2, 2, 0xE0, firstUsesCarry: true, attack)) return false;
 
-            ram[0x1D] = ram[0x1F] = 0; ram[0x1E] = ram[0x20] = 1;
-            if (ram[0x4A3 + x] >= 0x80) { ram[0x1D]++; ram[0x1E]--; }
-            if (ram[0x4A3 + y] >= 0x80) { ram[0x1F]++; ram[0x20]--; }
-            if (!AxisPass(ram, rom, 0x314, 0x327, x, y, ram[0x1D], ram[0x20], ram[0x1E], ram[0x1F], 0xE0, firstUsesCarry: false, attack)) return false;
+            cpu.Scratch[0x1D] = cpu.Scratch[0x1F] = 0; cpu.Scratch[0x1E] = cpu.Scratch[0x20] = 1;
+            if (cpu.Slot(x).Facing >= 0x80) { cpu.Scratch[0x1D]++; cpu.Scratch[0x1E]--; }
+            if (cpu.Slot(y).Facing >= 0x80) { cpu.Scratch[0x1F]++; cpu.Scratch[0x20]--; }
+            if (!AxisPass(ram, rom, FieldWord.X, x, y, cpu.Scratch[0x1D], cpu.Scratch[0x20], cpu.Scratch[0x1E], cpu.Scratch[0x1F], 0xE0, firstUsesCarry: false, attack)) return false;
 
             // Z axis: offsets 4/3, the reverse test swaps hitbox order.
             return AxisPassZ(ram, rom, x, y);
@@ -258,14 +269,15 @@ namespace Kunio.Game.Core
         /// The original Y-axis forward test branches on carry, the X-axis one on the sign flag;
         /// both reverse tests branch on the sign flag with the carry chained between subtractions.
         /// </summary>
-        private static bool AxisPass(Span<byte> ram, ClassicPrgRom rom, int lo, int hi, int x, int y,
+        private static bool AxisPass(Span<byte> ram, ClassicPrgRom rom, FieldWord axis, int x, int y,
             int forwardBall, int forwardPlayer, int reverseBall, int reversePlayer, int mask, bool firstUsesCarry, Flow.SkillPhase? attack)
         {
-            if (!Difference(ram, lo, hi, x, y, mask, out bool negative)) return false;
+            var cpu = ClassicImage.From(ram);
+            if (!Difference(ram, axis, x, y, mask, out bool negative)) return false;
             if (!negative)
             {
                 bool carry = true;
-                int r = ClassicCpuSpace.Sbc(ram[0x34], Extent(ram, rom, forwardBall, attack), ref carry);
+                int r = ClassicCpuSpace.Sbc(cpu.Scratch[0x34], Extent(ram, rom, forwardBall, attack), ref carry);
                 bool toReverse = firstUsesCarry ? !carry : r >= 0x80;
                 if (!toReverse)
                 {
@@ -274,10 +286,10 @@ namespace Kunio.Game.Core
                 }
                 if (!toReverse) return false;
             }
-            if (!Difference(ram, lo, hi, y, x, mask, out negative)) return false;
+            if (!Difference(ram, axis, y, x, mask, out negative)) return false;
             if (negative) return true;
             bool c = true;
-            int s = ClassicCpuSpace.Sbc(ram[0x34], Extent(ram, rom, reverseBall, attack), ref c);
+            int s = ClassicCpuSpace.Sbc(cpu.Scratch[0x34], Extent(ram, rom, reverseBall, attack), ref c);
             if (s >= 0x80) return true;
             s = ClassicCpuSpace.Sbc(s, Indirect(ram, rom, 0x30, reversePlayer), ref c);
             return s >= 0x80;
@@ -308,21 +320,22 @@ namespace Kunio.Game.Core
         /// <summary>Z axis (B486..B4E0): offsets 4/3; the reverse test reads ($30) before ($2E).</summary>
         private static bool AxisPassZ(Span<byte> ram, ClassicPrgRom rom, int x, int y)
         {
-            if (!Difference(ram, 0x386, 0x399, x, y, 0xC0, out bool negative)) return false;
+            var cpu = ClassicImage.From(ram);
+            if (!Difference(ram, FieldWord.Z, x, y, 0xC0, out bool negative)) return false;
             if (!negative)
             {
                 bool carry = true;
-                int r = ClassicCpuSpace.Sbc(ram[0x34], Indirect(ram, rom, 0x2E, 4), ref carry);
+                int r = ClassicCpuSpace.Sbc(cpu.Scratch[0x34], Indirect(ram, rom, 0x2E, 4), ref carry);
                 if (r < 0x80)
                 {
                     r = ClassicCpuSpace.Sbc(r, Indirect(ram, rom, 0x30, 3), ref carry);
                     if (r < 0x80) return false;
                 }
             }
-            if (!Difference(ram, 0x386, 0x399, y, x, 0xC0, out negative)) return false;
+            if (!Difference(ram, FieldWord.Z, y, x, 0xC0, out negative)) return false;
             if (negative) return true;
             bool c = true;
-            int s = ClassicCpuSpace.Sbc(ram[0x34], Indirect(ram, rom, 0x30, 4), ref c);
+            int s = ClassicCpuSpace.Sbc(cpu.Scratch[0x34], Indirect(ram, rom, 0x30, 4), ref c);
             if (s >= 0x80) return true;
             s = ClassicCpuSpace.Sbc(s, Indirect(ram, rom, 0x2E, 3), ref c);
             return s >= 0x80;
@@ -332,17 +345,19 @@ namespace Kunio.Game.Core
         /// Stores the low byte of the 16-bit difference a-b in $34. A negative high byte continues;
         /// otherwise a nonzero high byte or low-byte bits under <paramref name="mask"/> mean no contact.
         /// </summary>
-        private static bool Difference(Span<byte> ram, int lo, int hi, int a, int b, int mask, out bool negative)
+        private static bool Difference(Span<byte> ram, FieldWord axis, int a, int b, int mask, out bool negative)
         {
-            int d = ((ram[lo + a] | ram[hi + a] << 8) - (ram[lo + b] | ram[hi + b] << 8)) & 0xFFFF;
-            ram[0x34] = (byte)d;
+            var cpu = ClassicImage.From(ram);
+            int d = (axis.At(ram, a).Value - axis.At(ram, b).Value) & 0xFFFF;
+            cpu.Scratch[0x34] = (byte)d;
             negative = d >= 0x8000;
             return negative || (d >> 8 == 0 && (d & mask) == 0);
         }
 
         private static byte Indirect(Span<byte> ram, ClassicPrgRom rom, int zp, int y)
         {
-            int address = (ram[zp] | ram[zp + 1] << 8) + y;
+            var cpu = ClassicImage.From(ram);
+            int address = (cpu.Scratch[zp] | cpu.Scratch[zp + 1] << 8) + y;
             return Flow.T358Skills.HitboxByte(address, out byte value) && ClassicStepState.CurrentSkills != null ? value   // E32.d: T358's RAM hitbox
                 : ClassicCpuSpace.Read(ram, rom, address);
         }

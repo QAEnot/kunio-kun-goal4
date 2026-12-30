@@ -76,7 +76,7 @@ public static class HostCommand
         foreach (PackWarning w in content.Warnings) log.Write($"pack warning: {w.Code}: {w.Message}");
         log.Write($"content: {content.PackList}, gameplay hash {content.GameplayHash[..16]}...");
         var kitTable = ServerKits.Table(content);                                       // E20.k
-        log.Write(kitTable == null ? "kits: no T358 sprite image in the packs: picks go out as the captains chose, no clash test"
+        log.Write(kitTable == null ? "kits: no T358 sprite image in the packs: checking matching shirt indices"
             : "kits: T358 kit table on (a computer side never clashes, two captains' clash refuses the start)");
 
         string adminToken = "";
@@ -238,13 +238,15 @@ public static class HostCommand
                 RoomId = id,
                 CareerRom = content.Rom,
                 CareerPath = options.AdminFile("network-career.bin"),
+                EarlierReports = options.RefereeDir is { } archive
+                    ? (series, games) => Kunio.Game.Content.Statistics.ReviewEntry.EarlierReports(archive, series, games) : null,
                 Referee = options.RefereeDir is { } stats ? (start, names, series) => new Kunio.Game.Content.Statistics.MatchReferee(
                     stats, content.Teams, Kunio.Game.Content.Text.Strings.Create("ru", content.Text), start.Config, start.ModTeams, names,
                     series, start.Series.Games + 1, start.Squad != null) : null,
                 RoomName = live.RoomName,                                           // E29.f: admin-state.json over server.conf
                 MaxPlayers = live.MaxPlayers,
                 MaxSpectators = options.MaxSpectators,                              // E30.c
-                KitTable = kitTable,
+                KitTable = kitTable ?? Kunio.Game.Net.Lobbies.KitTable.ByIndex,
                 // E7.m: the registry's teams (classic, then the mods' teams); a mod team's record comes from the registry.
                 TeamLooks = content.Teams.Looks(),
                 Mods = options.Mednafen == null ? ServerMods() : null,
@@ -252,7 +254,7 @@ public static class HostCommand
                 UpdateRate = options.UpdateRate,
                 TeamMatchFactory = (config, seed, mod0, mod1) =>
                     ClassicNetMatch.Create(content.Rom, config, seed, content.Teams.MatchRecords(config, content.Rom, mod0, mod1)),
-                Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, shotRule: live.Shots, skillRule: live.Skills, simulationFps: live.SimulationFps),   // E23, E32.f: the room's rules
+                Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, allowSameTeam: true, shotRule: live.Shots, skillRule: live.Skills, simulationFps: live.SimulationFps),   // E23, E32.f: the room's rules
             };
             var core = new ServerCore(transport, serverOptions);
             live.Prepare(core);                                                     // name bans, the lock

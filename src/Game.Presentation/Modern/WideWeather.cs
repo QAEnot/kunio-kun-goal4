@@ -20,7 +20,6 @@ namespace Kunio.Game.Presentation.Modern
     /// </summary>
     public sealed class WideWeather
     {
-        private const int Particles = 0x100, ParticlesEnd = 0x130;
         private readonly byte[] _b = new byte[ClassicRam.Size];
         private readonly byte[] _scratch = new byte[ClassicRam.Size];
         private int _bEffect;
@@ -29,7 +28,7 @@ namespace Kunio.Game.Presentation.Modern
         public int SecondSetEffect => _bEffect;
 
         /// <summary>Second-set particle X (for tests).</summary>
-        public byte SecondX(int i) => _b[0x100 + i];
+        public byte SecondX(int i) => new ClassicImageReader(_b).ParticleX(i);
 
         private int _wind = -1;
         private readonly byte[] _weatherOam = new byte[12 * 4];
@@ -39,14 +38,15 @@ namespace Kunio.Game.Presentation.Modern
         // parts before the first NMI displays the weather written at the end of the previous step.
         internal void BeforeSpriteBuild(ReadOnlySpan<byte> ram)
         {
-            int effect = ram[0x466];
+            var image = new ClassicImageReader(ram);
+            int effect = image.WeatherEffect;
             _savedEffect = effect == 1 || effect == 3 || effect == 5 || effect == 6 ? effect : 0;
-            if (_savedEffect != 0) ram.Slice(0x200, _weatherOam.Length).CopyTo(_weatherOam);
+            if (_savedEffect != 0) new ClassicMatchState(ram).WeatherOam.CopyTo(_weatherOam);
         }
 
         /// <summary>At a full NMI, just before Core's weather: the wind $0140 that 07:D891 uses for the tiles it writes
         /// (the wind changes in the next step, before those tiles are shown).</summary>
-        public void CaptureWind(ReadOnlySpan<byte> ram) => _wind = ram[0x140];
+        public void CaptureWind(ReadOnlySpan<byte> ram) => _wind = new ClassicImageReader(ram).WeatherWorkLow;
 
         internal void BeforeWeatherUpdate(ReadOnlySpan<byte> ram)
         {
@@ -58,7 +58,8 @@ namespace Kunio.Game.Presentation.Modern
         public void Nmi(ReadOnlySpan<byte> ram, ClassicPrgRom rom)
         {
             if (rom is null) throw new ArgumentNullException(nameof(rom));
-            int effect = ram[0x466];
+            var image = new ClassicImageReader(ram);
+            int effect = image.WeatherEffect;
             if (effect != 2 && effect != 4) { _bEffect = 0; return; }
             if (_bEffect != effect)
             {
@@ -66,11 +67,9 @@ namespace Kunio.Game.Presentation.Modern
                 return;
             }
             ram.CopyTo(_scratch);
-            Array.Copy(_b, Particles, _scratch, Particles, ParticlesEnd - Particles);
-            _scratch[0x5E4] = _b[0x5E4];
+            new ClassicMatchState(_b).CopyParticlesTo(_scratch);
             Run(_scratch, rom, effect);
-            Array.Copy(_scratch, Particles, _b, Particles, ParticlesEnd - Particles);
-            _b[0x5E4] = _scratch[0x5E4];
+            new ClassicMatchState(_scratch).CopyParticlesTo(_b);
         }
 
         // The second set's start: effect 2 starts from its ROM tables, so it takes the first set shifted half a
@@ -79,22 +78,24 @@ namespace Kunio.Game.Presentation.Modern
         private void Start(ReadOnlySpan<byte> ram, ClassicPrgRom rom, int effect)
         {
             ram.CopyTo(_b);
+            var image = new ClassicImageReader(ram);
+            var second = new ClassicImage(_b);
             if (effect == 2)
                 for (int i = 0; i < 12; i++)
                 {
                     int j = (i + 6) % 12;
-                    _b[0x100 + i] = (byte)(ram[0x100 + i] + 0x80);
-                    _b[0x10C + i] = ram[0x10C + j];
-                    _b[0x118 + i] = ram[0x118 + j];
+                    second.ParticleX(i) = (byte)(image.ParticleX(i) + 0x80);
+                    second.ParticleY(i) = image.ParticleY(j);
+                    second.ParticlePhase(i) = image.ParticlePhase(j);
                 }
             else
             {
-                _b[0x466] = 0x84;
-                _b[0x45] ^= 0x5A;
-                _b[0x46] ^= 0xC3;
+                second.WeatherEffect = 0x84;
+                second.RandomLow ^= 0x5A;
+                second.RandomHigh ^= 0xC3;
                 ClassicWeatherC.DA81(_b);
             }
-            _b[0x5E4] = (byte)(ram[0x5E4] + 0x80);
+            second.StormIndex = (byte)(image.StormIndex + 0x80);
             _bEffect = effect;
         }
 
@@ -109,7 +110,7 @@ namespace Kunio.Game.Presentation.Modern
         /// them by $EC − view left as the other sprites.
         /// </summary>
         public void AddParts(ReadOnlySpan<byte> ram, bool wide, int viewLeft, List<SpritePart> parts) =>
-            AddParts(ram, wide ? ClassicViewRule.Wide : ClassicViewRule.Classic, viewLeft, ram[0xEE] | ram[0xEF] << 8, parts);
+            AddParts(ram, wide ? ClassicViewRule.Wide : ClassicViewRule.Classic, viewLeft, new ClassicMatchState(ram).CameraY, parts);
 
         /// <summary>
         /// As above for any view rule; <paramref name="viewTop"/> is the view's top field line (E19.e: Fill reaches above
@@ -126,22 +127,23 @@ namespace Kunio.Game.Presentation.Modern
         public void AddParts(ReadOnlySpan<byte> ram, ClassicViewRule rule, int viewLeft, int viewTop, List<SpritePart> parts)
         {
             if (parts is null) throw new ArgumentNullException(nameof(parts));
-            int effect = ram[0x466];
+            var image = new ClassicImageReader(ram);
+            int effect = image.WeatherEffect;
             // Bit 7 requests initialisation by the upcoming NMI. No particles belong to this effect yet.
             if (effect == 0 || effect >= 0x80) return;
             if (effect == 3 && rule != ClassicViewRule.Classic) { Tornado(ram, rule, viewLeft, viewTop, parts); return; }
             if (effect != 2 && effect != 4)
             {
-                ReadOnlySpan<byte> slots = _savedEffect == effect ? _weatherOam : ram.Slice(0x200, _weatherOam.Length);
+                ReadOnlySpan<byte> slots = _savedEffect == effect ? _weatherOam : new ClassicMatchState(ram).WeatherOam;
                 for (int i = 0; i < slots.Length; i += 4)
                     parts.Add(new SpritePart(slots[i + 3], slots[i], slots[i + 1], slots[i + 2]));
                 return;
             }
-            int wind = _wind >= 0 ? _wind : ram[0x140];
+            int wind = _wind >= 0 ? _wind : image.WeatherWorkLow;
             bool second = _bEffect == effect;
             if (rule == ClassicViewRule.Fill)
             {
-                int camera = ram[0xEC] | ram[0xED] << 8, cameraY = ram[0xEE] | ram[0xEF] << 8;
+                int camera = image.Camera.ScrollX, cameraY = image.Camera.ScrollY;
                 int x0 = viewLeft - camera, x1 = x0 + FillView.Width, y0 = viewTop - cameraY, y1 = y0 + FillView.Height;
                 int period = effect == 4 ? 0xB2 : 180;
                 for (int row = FloorDiv(y0 - 8, period); row <= FloorDiv(y1 - 1, period); row++)
@@ -166,6 +168,7 @@ namespace Kunio.Game.Presentation.Modern
         // D955-D97E (effect 2) and DB3F-DB63 (effect 4) for all twelve particles.
         private static void Precipitation(ReadOnlySpan<byte> ram, int effect, int wind, int shift, int shiftY, List<SpritePart> parts)
         {
+            var image = new ClassicImageReader(ram);
             int tile = 7, attributes = 1;
             if (effect == 2)
             {                                                                   // D8C5-D8F0
@@ -175,12 +178,12 @@ namespace Kunio.Game.Presentation.Modern
             }
             for (int i = 0; i < 12; i++)
             {
-                if (i >= ram[0x3AC]) continue;
-                int t = effect == 2 ? (ram[0x118 + i] >= 0x80 ? tile : 0x76) : 7;
-                int a = effect == 2 ? attributes : (ram[0x118 + i] & 0xC0) | 1;
+                if (i >= image.Rain) continue;
+                int t = effect == 2 ? (image.ParticlePhase(i) >= 0x80 ? tile : 0x76) : 7;
+                int a = effect == 2 ? attributes : (image.ParticlePhase(i) & 0xC0) | 1;
                 // D8F4 / DAE3 add $80 to X every frame: 12 sprites show 24 drops at 30 Hz. Both halves every frame.
-                parts.Add(new SpritePart(ram[0x100 + i] + shift, ram[0x10C + i] + shiftY, (byte)t, (byte)a));
-                parts.Add(new SpritePart(((ram[0x100 + i] + 0x80) & 0xFF) + shift, ram[0x10C + i] + shiftY, (byte)t, (byte)a));
+                parts.Add(new SpritePart(image.ParticleX(i) + shift, image.ParticleY(i) + shiftY, (byte)t, (byte)a));
+                parts.Add(new SpritePart(((image.ParticleX(i) + 0x80) & 0xFF) + shift, image.ParticleY(i) + shiftY, (byte)t, (byte)a));
             }
         }
 
@@ -188,22 +191,23 @@ namespace Kunio.Game.Presentation.Modern
         // under Fill also by its 16-bit screen Y ($013E = screen Y − 8, low byte).
         private static void Tornado(ReadOnlySpan<byte> ram, ClassicViewRule rule, int viewLeft, int viewTop, List<SpritePart> parts)
         {
-            int camera = ram[0xEC] | ram[0xED] << 8, cameraY = ram[0xEE] | ram[0xEF] << 8;
-            int dx = (ram[0x314 + 13] | ram[0x327 + 13] << 8) - camera;
-            int dy = (ram[0x34D + 13] | ram[0x360 + 13] << 8) - cameraY;
+            var image = new ClassicImageReader(ram);
+            int camera = image.Camera.ScrollX, cameraY = image.Camera.ScrollY;
+            int dx = image.Slot(13).X - camera;
+            int dy = image.Slot(13).Y - cameraY;
             int left = viewLeft - camera;
             bool fill = rule == ClassicViewRule.Fill;
             int width = fill ? FillView.Width : WideView.Width;
             int top = fill ? viewTop - cameraY : 0, bottom = fill ? top + FillView.Height : 0xF0;
             bool visible = dx >= left && dx < left + width && dy >= top && dy < bottom;   // BBCB with the modern view
             if (!visible) return;
-            int centre = ram[0x13D];
+            int centre = image.WeatherScreenX;
             for (int i = 0; i < 12; i++)
             {
-                if (!fill && ram[0x10C + i] >= ram[0x56]) continue;
-                int offset = (sbyte)(byte)(ram[0x100 + i] - centre);
-                int y = fill ? dy - 8 + (sbyte)(byte)(ram[0x10C + i] - ram[0x13E]) : ram[0x10C + i];
-                parts.Add(new SpritePart(dx + offset, y, 7, ram[0x124 + i] < 0x80 ? (byte)1 : (byte)0x41));
+                if (!fill && image.ParticleY(i) >= image.FixedHudLine) continue;
+                int offset = (sbyte)(byte)(image.ParticleX(i) - centre);
+                int y = fill ? dy - 8 + (sbyte)(byte)(image.ParticleY(i) - image.WeatherScreenY) : image.ParticleY(i);
+                parts.Add(new SpritePart(dx + offset, y, 7, image.ParticleSpeed(i) < 0x80 ? (byte)1 : (byte)0x41));
             }
         }
     }

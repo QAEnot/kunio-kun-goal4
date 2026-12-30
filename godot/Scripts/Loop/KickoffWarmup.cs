@@ -29,7 +29,7 @@ internal sealed class KickoffWarmup
     {
         // The pack images are read-only. Own the RAM, rules, team overrides, controls and HUD.
         byte[] state = (byte[])start.Clone();
-        var rules = new MatchRules(config, holdsBreaks: true);
+        var rules = MatchRules.ForPlay(config, holdsBreaks: true);
         var records = teams?.Select(t => t.Clone()).ToArray();
         HumanControl? controls = null;
         if (humans != null)

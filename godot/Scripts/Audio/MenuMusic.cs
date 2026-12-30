@@ -31,7 +31,7 @@ public partial class MenuMusic : Node
 
     /// <summary>The tune started last (0: none).</summary>
     public byte Current { get; private set; }
-    internal byte ActiveTune => (_ram[0x7E5] & 2) != 0 ? _ram[0x700] : (byte)0;
+    internal byte ActiveTune => new ClassicMatchState(_ram).ActiveTune;
     internal string Track { get; private set; } = "";
     internal SoundMix? Mixer => _player?.Mix;
     internal System.Action<long>? PreviewFrame;

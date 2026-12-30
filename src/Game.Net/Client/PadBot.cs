@@ -25,7 +25,7 @@ namespace Kunio.Game.Net.Client
     /// = raw &amp; ~previous hold, 07:EDCD) sees each press. Time is the frame counter `$0300` (one per step): the bot's clock and
     /// random advance only when it changes, so calling it several times a step (a Godot frame faster than the step) changes nothing.</item>
     /// </list>
-    /// RAM addresses are the ones Game.Core already reads with the same meaning (E9's typed state is not built): positions
+    /// ClassicMatchState exposes the original positions
     /// `$0314/$0327` (X), `$034D/$0360` (Y) of objects 0-$0B and the ball $0C; ball owner `$04D6`, owned `$0492` bit 6; sub-screen `$59`;
     /// field state `$5C`; mode `$57`.
     /// </summary>
@@ -39,7 +39,7 @@ namespace Kunio.Game.Net.Client
         /// <summary>Distance to the goal line (pixels) from which a carrier shoots.</summary>
         public const int ShotRange = 0x70;
 
-        private const int Ball = 0x0C, FirstKeeper = 0x0A;
+        private const int FirstKeeper = 0x0A;
         private const int LowGoalX = 0x70, HighGoalX = 0x390, GoalMidY = 0xC4, PostTop = 0x95, PostBottom = 0xF3;
         private const int HalfDepth = 0x190, FarFromBall = 0x60, DeadZone = 6;
 
@@ -79,9 +79,14 @@ namespace Kunio.Game.Net.Client
             if (match is null) throw new ArgumentNullException(nameof(match));
             if (human < 1 || human > HumanControl.Humans) return -1;
             if (match.Match.Humans != null) return match.PositionOf(human);
-            ReadOnlySpan<byte> pads = match.PadHumans, ram = match.Match.Ram;
+            ReadOnlySpan<byte> pads = match.PadHumans;
+            var image = new ClassicMatchState(match.Match.Ram);
             for (int pad = 0; pad < pads.Length; pad++)
-                if (pads[pad] == human) return ram[0x568 + pad] <= HumanControl.LastObject ? ram[0x568 + pad] : -1;
+                if (pads[pad] == human)
+                {
+                    int assigned = image.AssignedObject(pad);
+                    return assigned <= HumanControl.LastObject ? assigned : -1;
+                }
             return -1;
         }
 
@@ -90,29 +95,32 @@ namespace Kunio.Game.Net.Client
         {
             if (ram.Length < ClassicMatch.StateSize) throw new ArgumentException("The 2 KiB match RAM expected.", nameof(ram));
             if (obj < 0 || obj > HumanControl.LastObject) return 0;
-            if (ram[0x300] != _frame)
+            var image = new ClassicMatchState(ram);
+            if (image.Frame != _frame)
             {
-                _frame = ram[0x300];
+                _frame = image.Frame;
                 Tick();
             }
 
             int side = obj & 1;
-            bool owned = (ram[0x492] & 0x40) != 0;
-            int owner = ram[0x4D6];
+            bool owned = image.Held;
+            int owner = image.LastOwner;
             bool mine = owned && owner == obj;
 
-            if ((ram[0x5C] & 0x01) != 0 || (ram[0x57] & 0x20) != 0)
+            if ((image.Flags & 0x01) != 0 || image.Shootout)
             {
                 // Kickoff or shootout: only the ball's owner acts, with one button after a wait; no direction.
                 if (!mine) { _wait = -1; return Buttons(); }
                 if (_wait < 0) _wait = 20 + _roll % 40;
-                if (_wait == 0) Press((ram[0x57] & 0x20) != 0 ? B : A);
+                if (_wait == 0) Press(image.Shootout ? B : A);
                 return Buttons();
             }
 
-            if (ram[0x59] != 2 || (ram[0x5C] & 0x80) != 0) { _wait = -1; return Buttons(); }   // not play, or paused
+            if (image.Subscreen != 2 || image.PauseFlag) { _wait = -1; return Buttons(); }   // not play, or paused
 
-            int x = X(ram, obj), y = Y(ram, obj), bx = X(ram, Ball), by = Y(ram, Ball);
+            var player = image.Fields.Player(obj);
+            var ball = image.Fields.Ball;
+            int x = player.X, y = player.Y, bx = ball.X, by = ball.Y;
             int goalX = side == 0 ? HighGoalX : LowGoalX, ownGoalX = side == 0 ? LowGoalX : HighGoalX;
             int forward = side == 0 ? 1 : -1;
             int tx, ty;
@@ -181,10 +189,6 @@ namespace Kunio.Game.Net.Client
         }
 
         private byte Buttons() => _held;
-
-        private static int X(ReadOnlySpan<byte> ram, int o) => ram[0x314 + o] | ram[0x327 + o] << 8;
-
-        private static int Y(ReadOnlySpan<byte> ram, int o) => ram[0x34D + o] | ram[0x360 + o] << 8;
 
         private static int Distance(int x0, int y0, int x1, int y1) => Math.Max(Math.Abs(x1 - x0), Math.Abs(y1 - y0));
 

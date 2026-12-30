@@ -20,6 +20,18 @@ namespace Kunio.Game.Core.Flow
         /// <summary>The score shown has two digits a side.</summary>
         public const int MaxWins = 99;
 
+        public const int DefaultHostInterval = 2;
+        public const int MaxHostInterval = 99;
+
+        /// <summary>The team on the left for the next Minibattle. Zero keeps team 0 there.
+        /// Draws count. Editing wins or returning to setup does not advance the turn.</summary>
+        public static int HostForNextGame(int completedGames, int interval)
+        {
+            if (completedGames < 0) throw new ArgumentOutOfRangeException(nameof(completedGames));
+            if (interval < 0 || interval > MaxHostInterval) throw new ArgumentOutOfRangeException(nameof(interval));
+            return interval == 0 ? 0 : (completedGames / interval) & 1;
+        }
+
         private const int AllTeams = (1 << MatchConfig.TeamCount) - 1;
         private const byte None = 0xFF;
         private readonly int[] _wins = new int[2];

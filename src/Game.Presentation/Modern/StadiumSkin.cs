@@ -15,6 +15,9 @@ namespace Kunio.Game.Presentation.Modern
         private readonly byte[]? _tiles;
         private readonly int _pattern;
 
+        // The base pitch is copied at construction. Boards, crowds and overlays can change its pixels.
+        internal int FieldVersion { get; private set; }
+
         public StadiumSkin(byte[] field, byte[] stands, byte[] colours, int pattern, byte[]? tiles = null)
         {
             if (tiles != null) _tiles = Copy(tiles, AtlasWidth * AtlasHeight);
@@ -91,6 +94,7 @@ namespace Kunio.Game.Presentation.Modern
                 while (time >= board.Seconds[page]) time -= board.Seconds[page++];
                 if (page == board.Current) continue;
                 board.Current = page;
+                if (board.Layer == _field) FieldVersion++;
                 byte[] data = board.Pages[page];
                 for (int i = 0; i < data.Length; i++) board.Layer[board.Destination[i]] = data[i];
             }

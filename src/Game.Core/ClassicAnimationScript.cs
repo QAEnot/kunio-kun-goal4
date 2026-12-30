@@ -13,15 +13,16 @@ namespace Kunio.Game.Core
 
         public static void Run(Span<byte> ram, int x, byte index, ClassicPrgRom rom, int sourceBank, EndHandler end)
         {
+            var cpu = ClassicImage.From(ram);
             int y = (index << 1) & 0xFF;
-            int table = ram[0x30] | ram[0x31] << 8;
-            ram[0x2C] = ram[0x2E] = Read(ram, rom, table + y, sourceBank);
-            ram[0x2D] = ram[0x2F] = Read(ram, rom, table + ((y + 1) & 0xFF), sourceBank);
+            int table = cpu.Scratch[0x30] | cpu.Scratch[0x31] << 8;
+            cpu.Scratch[0x2C] = cpu.Scratch[0x2E] = Read(ram, rom, table + y, sourceBank);
+            cpu.Scratch[0x2D] = cpu.Scratch[0x2F] = Read(ram, rom, table + ((y + 1) & 0xFF), sourceBank);
             if (Script(ram, rom, 0x2E, 0, sourceBank) == 0xFD)
             {
-                y = (((ram[0x46C + x] << 1) & 0xFF) + 1) & 0xFF;
-                ram[0x2C] = Script(ram, rom, 0x2E, y, sourceBank);
-                ram[0x2D] = Script(ram, rom, 0x2E, (y + 1) & 0xFF, sourceBank);
+                y = (((cpu.Slot(x).AnimationDirection << 1) & 0xFF) + 1) & 0xFF;
+                cpu.Scratch[0x2C] = Script(ram, rom, 0x2E, y, sourceBank);
+                cpu.Scratch[0x2D] = Script(ram, rom, 0x2E, (y + 1) & 0xFF, sourceBank);
             }
             Interpret(ram, x, rom, end, new Source(rom, sourceBank, null));
         }
@@ -30,8 +31,9 @@ namespace Kunio.Game.Core
         /// scratch <c>$2C-$2F</c> is cleared instead of read from a table).</summary>
         public static void Run(Span<byte> ram, int x, byte[] script, ClassicPrgRom rom, EndHandler end)
         {
+            var cpu = ClassicImage.From(ram);
             if (script is null) throw new ArgumentNullException(nameof(script));
-            ram[0x2C] = ram[0x2D] = ram[0x2E] = ram[0x2F] = 0;
+            cpu.Scratch[0x2C] = cpu.Scratch[0x2D] = cpu.Scratch[0x2E] = cpu.Scratch[0x2F] = 0;
             Interpret(ram, x, rom, end, new Source(rom, 0, script));
         }
 
@@ -49,59 +51,60 @@ namespace Kunio.Game.Core
 
         private static void Interpret(Span<byte> ram, int x, ClassicPrgRom rom, EndHandler end, Source source)
         {
+            var cpu = ClassicImage.From(ram);
             int y;
             for (int iterations = 0; iterations < 1024; iterations++)
             {
-                y = (ram[0x94 + x] << 1) & 0xFF;
+                y = (cpu.Slot(x).AnimationFrame << 1) & 0xFF;
                 byte command = source.At(ram, y);
                 switch (command)
                 {
                     case 0:
-                        ram[0x74 + x] = source.At(ram, (y + 1) & 0xFF);
+                        cpu.Slot(x).Animation = source.At(ram, (y + 1) & 0xFF);
                         return;
                     case 0xFF:
-                        ram[0x44] = (byte)y;
+                        cpu.Scratch[0x44] = (byte)y;
                         end(ram, x, rom);
-                        ram[0x74 + x] = source.At(ram, (ram[0x44] - 1) & 0xFF);
+                        cpu.Slot(x).Animation = source.At(ram, (cpu.Scratch[0x44] - 1) & 0xFF);
                         return;
                     case 0xFE:
-                        ram[0x94 + x] = ram[0x87 + x] = 0;
+                        cpu.Slot(x).AnimationFrame = cpu.Slot(x).AnimationTimer = 0;
                         continue;
                     case 0xFC:
-                        ram[0x94 + x] = source.At(ram, (y + 1) & 0xFF);
-                        ram[0x87 + x] = 0;
+                        cpu.Slot(x).AnimationFrame = source.At(ram, (y + 1) & 0xFF);
+                        cpu.Slot(x).AnimationTimer = 0;
                         continue;
                     case 0xF0:
-                        if ((ram[0x486 + x] & 0x40) != 0) ram[0x485] = source.At(ram, (y + 1) & 0xFF);
-                        ram[0x94 + x]++;
+                        if ((cpu.Slot(x).StateFlags & 0x40) != 0) cpu.Ball.QueuedAction = source.At(ram, (y + 1) & 0xFF);
+                        cpu.Slot(x).AnimationFrame++;
                         continue;
                     case 0xF1:
                         ClassicSoundEffects.Request(ram, source.At(ram, (y + 1) & 0xFF), rom);
-                        ram[0x94 + x]++;
+                        cpu.Slot(x).AnimationFrame++;
                         continue;
                     case 0xF2:
-                        ram[0x5C] = source.At(ram, (y + 1) & 0xFF);
-                        ram[0x65A] = (byte)((ram[0x65A] & 0x7F) | ram[0x68C]);
-                        ram[0x65B] = (byte)((ram[0x65B] & 0x7F) | ram[0x68D]);
-                        ram[0x94 + x]++;
+                        cpu.MatchFlags = source.At(ram, (y + 1) & 0xFF);
+                        cpu.Slot(10).Control = (byte)((cpu.Slot(10).Control & 0x7F) | cpu.Team(0).SavedKeeper);
+                        cpu.Slot(11).Control = (byte)((cpu.Slot(11).Control & 0x7F) | cpu.Team(1).SavedKeeper);
+                        cpu.Slot(x).AnimationFrame++;
                         continue;
                 }
-                ram[0x1C] = command;
-                ram[0x87 + x]++;
-                if (ram[0x87 + x] <= command)
+                cpu.Scratch[0x1C] = command;
+                cpu.Slot(x).AnimationTimer++;
+                if (cpu.Slot(x).AnimationTimer <= command)
                 {
-                    ram[0x74 + x] = source.At(ram, (y + 1) & 0xFF);
+                    cpu.Slot(x).Animation = source.At(ram, (y + 1) & 0xFF);
                     return;
                 }
-                ram[0x94 + x]++;
-                ram[0x87 + x] = 0;
+                cpu.Slot(x).AnimationFrame++;
+                cpu.Slot(x).AnimationTimer = 0;
             }
             throw new InvalidOperationException("Animation script did not reach a frame in 1024 commands.");
         }
 
         /// <summary>LDA (zp),Y with the pointer re-read from RAM.</summary>
         private static byte Script(Span<byte> ram, ClassicPrgRom rom, int zp, int y, int bank) =>
-            Read(ram, rom, (ram[zp] | ram[zp + 1] << 8) + y, bank);
+            Read(ram, rom, ClassicImage.From(ram).ScratchWord(zp).Value + y, bank);
 
         private static byte Read(Span<byte> ram, ClassicPrgRom rom, int address, int bank) =>
             ClassicCpuSpace.Read(ram, rom, address, bank);

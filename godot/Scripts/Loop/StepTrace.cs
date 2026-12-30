@@ -17,6 +17,7 @@ internal sealed class StepTrace
     private long _last = -1;
     private int _steps, _samples, _edges, _queuedPeak, _uploads, _unique, _drops, _events, _bursts, _replays, _holds;
     private int _lastQueue, _oldQueue, _oldDrops;
+    private int _arrivals, _gapSteps, _empty, _skipBeforeDraw, _lastDrops, _previews;
     private byte _previous;
     private (int Raw, int Shown)? _camera;
     private int _pans, _rawMoves, _shownMoves, _adjusted;
@@ -138,6 +139,9 @@ internal sealed class StepTrace
             if (clock.Dropped != 56 || !seen.SequenceEqual(new long[] { burstSteps - 3, burstSteps - 2, burstSteps - 1 }) ||
                 staged.Queued + staged.WaitingForDisplay != 0 || !actualWrites.SequenceEqual(expectedWrites))
                 throw new InvalidOperationException($"Grouped network recovery at {fps} Hz showed {string.Join(",", seen)}");
+
+            QueueRecoverySmoke.CheckIdle(direct, staged, nextStep, fps, after: false);
+            QueueRecoverySmoke.CheckIdle(direct, staged, (int)staged.Steps, fps, after: true);
         }
         QueueRecoverySmoke.Check(rom, chr);
         GD.Print("KUNIO STEP DISPLAY 20/30/60 OK");
@@ -165,6 +169,7 @@ internal sealed class StepTrace
 
     public void Advance(int count, int replays, int holds)
     {
+        _arrivals = count;
         _steps += count;
         if (count > 1) _bursts++;
         _replays = replays;
@@ -174,8 +179,14 @@ internal sealed class StepTrace
     public void Queue(int count) => _queuedPeak = Math.Max(_queuedPeak, count);
     // Trace only. Replay the old 6 -> 3 threshold with the same arrivals and
     // clock ticks. It needs a separate backlog after the first different trim.
-    public void NetworkQueue(int retained, int due, int dropped)
+    public void NetworkQueue(int retained, int due, int dropped, long elapsed, int skipped, int scale, int clockDrops)
     {
+        int queued = retained + dropped;
+        if (_verbose && (dropped > 0 || _arrivals > 1 || _lastDrops != clockDrops || skipped != _skipBeforeDraw))
+            GD.Print($"KUNIO NET BURST step={_steps} advanced={_arrivals} deltaUs={elapsed} before={_lastQueue} arrived={queued - _lastQueue} due={due} dropped={dropped} clock={clockDrops - _lastDrops} skipped={skipped - _skipBeforeDraw} scale={scale}");
+        _lastDrops = clockDrops;
+        _skipBeforeDraw = skipped;
+        _empty += Math.Max(0, due - retained);
         _drops += dropped;
         _oldQueue += retained + dropped - _lastQueue;
         if (due > 0 && _oldQueue > 6)
@@ -202,12 +213,18 @@ internal sealed class StepTrace
         }
         _camera = source.CameraX;
         _uploads++;
+        if (source.Previewing) _previews++;
         if (step <= _last) return;
+        if (_last >= 0 && step != _last + 1)
+        {
+            _gapSteps += (int)(step - _last - 1);
+            if (_verbose) GD.Print($"KUNIO STEP GAP after={_last} next={step} ageUs={now - at} field={source.TakenField}");
+        }
         _last = step;
         _unique++;
         int age = (int)Math.Clamp((now - at) / 1000, 0, _age.Length - 1);
         _age[age]++;
-        if (_verbose) GD.Print($"KUNIO UPLOAD step={step} queuedMs={age}");
+        if (_verbose) GD.Print($"KUNIO UPLOAD step={step} queuedMs={age} field={source.TakenField} preview={source.Previewing}");
     }
 
     private int Percentile(int p)
@@ -222,5 +239,6 @@ internal sealed class StepTrace
         GD.Print($"KUNIO STEP TRACE {_mode} steps={_steps} samples={_samples} edges={_edges} events={_events} bursts={_bursts} " +
             $"replayed={_replays} held={_holds} uploads={_uploads} unique={_unique} unseen={_steps - _unique} " +
             $"queueMax={_queuedPeak} remaining={remaining} dropped={_drops} clockDrops={clockDrops} ageMs={Percentile(50)}/{Percentile(95)} " +
-            $"field={_pans} cameraX={_rawMoves}/{_shownMoves} adjusted={_adjusted} legacyDrops={_oldDrops}");
+            $"field={_pans} cameraX={_rawMoves}/{_shownMoves} adjusted={_adjusted} legacyDrops={_oldDrops} " +
+            $"gaps={_gapSteps} emptyTicks={_empty} skipped={_skipBeforeDraw} previews={_previews}");
 }

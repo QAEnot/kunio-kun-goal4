@@ -34,10 +34,11 @@ namespace Kunio.Game.Core
         /// else the ROM's).</param>
         public static void Request(Span<byte> ram, ClassicPrgRom rom, byte sound, ClassicApu? apu = null, ClassicSoundImage? image = null)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicRam.Validate(ram);
             var d = new Driver(ram, rom ?? throw new ArgumentNullException(nameof(rom)), apu, image);
             d.Entry8006(sound);
-            apu?.Requested?.Invoke(sound, sound > 0 && sound < 0x80 && ram[0x700] == sound);
+            apu?.Requested?.Invoke(sound, sound > 0 && sound < 0x80 && cpu.SoundId == sound);
         }
 
         public static void Update(Span<byte> ram, ClassicPrgRom rom, ClassicApu? apu = null, ClassicSoundImage? image = null)
@@ -49,7 +50,7 @@ namespace Kunio.Game.Core
 
         private ref struct Driver
         {
-            private readonly Span<byte> _ram;
+            private readonly ClassicAudioState _audio;
             private readonly ClassicPrgRom _rom;
             private readonly ClassicApu? _apu;
             private readonly ClassicSoundImage? _image;
@@ -58,20 +59,18 @@ namespace Kunio.Game.Core
 
             public Driver(Span<byte> ram, ClassicPrgRom rom, ClassicApu? apu, ClassicSoundImage? image)
             {
-                _ram = ram; _rom = rom; _apu = apu; _c = false; _x = 0; _y = 0;
+                _audio = new ClassicAudioState(ram);
+                _rom = rom; _apu = apu; _c = false; _x = 0; _y = 0;
                 _image = image ?? ClassicStepState.Current?.Sound;
             }
 
-            private byte this[int address]
-            {
-                get => _ram[address & 0x7FF];
-                set => _ram[address & 0x7FF] = value;
-            }
+            // X can change inside a command. Resolve its current channel at each access.
+            private ClassicAudioChannel Channel => _audio.Channel(_x);
 
             private byte Read(int address)
             {
                 address &= 0xFFFF;
-                if (address < 0x2000) return _ram[address & 0x7FF];
+                if (address < 0x2000) return _audio.IndirectByte(address);
                 if (_image != null && address >= ClassicSoundImage.Start && address < 0xC000) return _image[address];
                 if (address < 0x8000) throw new NotSupportedException($"Sound driver read of ${address:X4} (hardware/PRG RAM) is not modelled.");
                 return _rom.ReadByte(ClassicRomAddress.Source(address >= 0xC000 ? 7 : 0, (ushort)address));
@@ -79,7 +78,7 @@ namespace Kunio.Game.Core
 
             private byte Bank0(int address) => Read(address);
             private byte Stream(int y) => Indirect(0, y);                       // LDA ($00),Y
-            private byte Indirect(int zp, int y) => Read(((this[zp] | this[zp + 1] << 8) + (y & 0xFF)) & 0xFFFF);
+            private byte Indirect(int zp, int y) => Read((_audio.Pointer(zp) + (y & 0xFF)) & 0xFFFF);
             private void Apu(int address, byte value)
             {
                 if (_apu != null) _apu.Store(address, value);
@@ -88,39 +87,39 @@ namespace Kunio.Game.Core
             // ---------------- 8006: requests ----------------
             public void Entry8006(byte a)
             {
-                this[0x7E6] = a;
+                _audio.RequestId = a;
                 int savedX = _x, savedY = _y;                                   // PHA X / PHA Y
-                this[0x7E5] &= 0x7F;
-                int x = this[0x7E6];
+                _audio.Flags &= 0x7F;
+                int x = _audio.RequestId;
                 if (x == 0) { Silence(); Done(); }
                 else if (x < 0x80) { Start(x); Done(); }
                 else if (x == 0xFF)                                             // 8062
                 {
-                    this[0x7E5] &= 0xBF;
-                    int resume = this[0x701];
-                    if (resume != 0 && resume != this[0x700]) { Start(resume); Done(); }
+                    _audio.Flags &= 0xBF;
+                    int resume = _audio.ResumeId;
+                    if (resume != 0 && resume != _audio.SoundId) { Start(resume); Done(); }
                     else
                     {
                         for (int ch = 7; ch != 3; ch--)
                         {
-                            this[0x704] = (byte)ch;
+                            _audio.SavedChannel = (byte)ch;
                             _x = ch;
                             End8559();
-                            ch = this[0x704];
+                            ch = _audio.SavedChannel;
                         }
                         Done();
                     }
                 }
                 else if (x == 0xFE) Pause();                                    // 8054
-                else if (x == 0xFD) { this[0x7E5] |= 0x40; Pause(); }           // 804C
+                else if (x == 0xFD) { _audio.Flags |= 0x40; Pause(); }              // 804C
                 else if (x == 0xFC)                                             // 8038
                 {
-                    byte keep = this[0x701];
+                    byte keep = _audio.ResumeId;
                     Silence();
-                    this[0x701] = keep;
+                    _audio.ResumeId = keep;
                     Done();
                 }
-                else if (x == 0xFB) { this[0x7E5] &= 0xDF; this[0x7E5] |= 0x80; }   // 802D -> 80A3
+                else if (x == 0xFB) { _audio.Flags &= 0xDF; _audio.Flags |= 0x80; }   // 802D -> 80A3
                 else { Silence(); Done(); }                                     // 8046
                 _x = savedX; _y = savedY;
             }
@@ -129,15 +128,15 @@ namespace Kunio.Game.Core
             private void Done()
             {
                 Apu(0x4015, 0x0F);
-                this[0x7E5] |= 0x80;
+                _audio.Flags |= 0x80;
             }
 
             // 8054 -> 80A3
             private void Pause()
             {
-                this[0x701] = this[0x700];
+                _audio.ResumeId = _audio.SoundId;
                 Apu(0x4015, 0x00);
-                this[0x7E5] |= 0x80;
+                _audio.Flags |= 0x80;
             }
 
             // 808B: sound x (1..$7F) from 00:89FD, priority $80.
@@ -145,8 +144,8 @@ namespace Kunio.Game.Core
             {
                 int i = ((x - 1) << 1) & 0xFF;
                 int table = _image?.Table ?? 0x89FD;                            // E14.h.5: T358's LDA $BDAF,X
-                this[0] = Bank0(table + i);
-                this[1] = Bank0(table + 1 + i);
+                _audio.PointerLow = Bank0(table + i);
+                _audio.PointerHigh = Bank0(table + 1 + i);
                 Init80B0(0x80);
             }
 
@@ -154,42 +153,42 @@ namespace Kunio.Game.Core
             private void Silence()
             {
                 Apu(0x4015, 0x00);
-                for (int a = 0x700; a <= 0x7E6; a++) this[a] = 0;
-                this[0x7E1] = 0x8D;
-                this[0x7E3] = 0x40;
-                this[0x7E4] = 0x60;
+                _audio.Clear();
+                _audio.StoreOpcode = 0x8D;
+                _audio.TargetHigh = 0x40;
+                _audio.ReturnOpcode = 0x60;
             }
 
             // 80B0 (A = volume scale $03): header, priority check, then one record per channel.
             private void Init80B0(byte a)
             {
-                this[3] = a;
+                _audio.WorkHigh = a;
                 int y = 0;
                 byte b = Stream(y);
                 if (b >= 0x80)                                                   // 80E7
                 {
-                    this[0x700] = this[0x7E6];
-                    this[0x706] = this[0x705] = 0xFF;
-                    this[0x7E5] = (byte)((this[0x7E5] | 0x02) & 0xBF);
+                    _audio.SoundId = _audio.RequestId;
+                    _audio.TempoPhase = _audio.Tempo = 0xFF;
+                    _audio.Flags = (byte)((_audio.Flags | 0x02) & 0xBF);
                 }
                 else
                 {
-                    this[2] = b;
+                    _audio.WorkLow = b;
                     y = 1;
                     b = Stream(y);
                     if (b >= 0x80)
                     {
                         y = 2;
-                        this[0x702] = Stream(y);
-                        this[0x703] = this[0x7E6];
-                        this[0x7E5] |= 0x20;
+                        _audio.RepeatDelay = Stream(y);
+                        _audio.RepeatId = _audio.RequestId;
+                        _audio.Flags |= 0x20;
                         y = 3;
                         b = Stream(y);
                     }
                     while (b < 0x80)                                             // 80D8
                     {
                         _x = b;
-                        if (this[2] < this[0x703 + _x]) return;                  // BCC 80E4 -> RTS
+                        if (_audio.WorkLow < Channel.Priority) return;              // BCC 80E4 -> RTS
                         y = (y + 2) & 0xFF;
                         if (y == 0) return;
                         y = (y + 1) & 0xFF;                                      // 80D3
@@ -208,24 +207,24 @@ namespace Kunio.Game.Core
                         if (_x == 8) full = false;                               // 813F
                         else
                         {
-                            this[0x703 + _x] = this[2];
-                            if (this[2] == 0) { this[0x79E + _x] = 0xFA; this[0x7A2 + _x] = 0; }
+                            Channel.Priority = _audio.WorkLow;
+                            if (_audio.WorkLow == 0) { Channel.GateScale = 0xFA; Channel.Transpose = 0; }
                         }
-                        if (full) { this[0x781 + _x] = this[3]; this[0x742 + _x] = 0; }
-                        this[0x70C + _x] = 0x80;
+                        if (full) { Channel.VolumeScale = _audio.WorkHigh; Channel.FineTune = 0; }
+                        Channel.PendingWrites = 0x80;
                     }
                     else if (_x != 3)
                     {
-                        this[0x7B3 + _x] = 0x1E; this[0x7BC + _x] = 0x96;
-                        this[0x79E + _x] = 0xFA; this[0x7A2 + _x] = 0;
-                        this[0x781 + _x] = this[3]; this[0x742 + _x] = 0;
-                        this[0x70C + _x] = 0x80;
+                        Channel.VibratoStep = 0x1E; Channel.VibratoRange = 0x96;
+                        Channel.GateScale = 0xFA; Channel.Transpose = 0;
+                        Channel.VolumeScale = _audio.WorkHigh; Channel.FineTune = 0;
+                        Channel.PendingWrites = 0x80;
                     }
-                    this[0x754 + _x] = this[0x75D + _x] = 0;                     // 8144
-                    this[0x730 + _x] = 1;
-                    this[0x715 + _x] = 1;
-                    y = (y + 1) & 0xFF; this[0x71E + _x] = Stream(y);
-                    y = (y + 1) & 0xFF; this[0x727 + _x] = Stream(y);
+                    Channel.FirstLoop = Channel.SecondLoop = 0;                     // 8144
+                    Channel.TicksLeft = 1;
+                    Channel.Flags = 1;
+                    y = (y + 1) & 0xFF; Channel.StreamLow = Stream(y);
+                    y = (y + 1) & 0xFF; Channel.StreamHigh = Stream(y);
                     y = (y + 1) & 0xFF;
                     if (y == 0) return;
                 }
@@ -234,42 +233,42 @@ namespace Kunio.Game.Core
             // ---------------- 8183: frame update ----------------
             public void Update8183()
             {
-                if (this[0x7E5] < 0x80) return;
-                if ((this[0x7E5] & 0x20) != 0 && (this[0x7E5] & 0x40) == 0)
+                if (_audio.Flags < 0x80) return;
+                if ((_audio.Flags & 0x20) != 0 && (_audio.Flags & 0x40) == 0)
                 {
-                    if (--this[0x702] == 0)
+                    if (--_audio.RepeatDelay == 0)
                     {
-                        byte next = this[0x703];
-                        this[0x7E6] = next;
+                        byte next = _audio.RepeatId;
+                        _audio.RequestId = next;
                         Entry8006(next);
                     }
                 }
                 for (_x = 8; _x != 3; _x--)
                 {
-                    this[0x704] = (byte)_x;
+                    _audio.SavedChannel = (byte)_x;
                     Advance81F0();
                     Output8614();
                 }
-                if ((this[0x7E5] & 0x40) != 0) return;
+                if ((_audio.Flags & 0x40) != 0) return;
                 for (_x = 2; ; )
                 {
-                    this[0x704] = (byte)_x;
+                    _audio.SavedChannel = (byte)_x;
                     Vibrato88D9();
                     Output8614();
                     Envelope86A3();
-                    _x = this[0x704] - 1;
+                    _x = _audio.SavedChannel - 1;
                     if (_x < 0) break;
                 }
-                int t = this[0x705] + this[0x706];
-                this[0x706] = (byte)t;
+                int t = _audio.Tempo + _audio.TempoPhase;
+                _audio.TempoPhase = (byte)t;
                 if (t < 0x100) return;
                 _x = 3;
-                this[0x704] = 3;
+                _audio.SavedChannel = 3;
                 Advance81F0();
                 for (_x = 2; _x >= 0; _x--)
                 {
-                    if (this[0x715 + _x] == 0) continue;
-                    this[0x704] = (byte)_x;
+                    if (Channel.Flags == 0) continue;
+                    _audio.SavedChannel = (byte)_x;
                     Advance81FC();
                 }
             }
@@ -277,24 +276,24 @@ namespace Kunio.Game.Core
             // 81F0
             private void Advance81F0()
             {
-                if (this[0x715 + _x] == 0) return;
-                if (--this[0x730 + _x] == 0) Run8217();
+                if (Channel.Flags == 0) return;
+                if (--Channel.TicksLeft == 0) Run8217();
             }
 
             // 81FC
             private void Advance81FC()
             {
-                if (--this[0x796 + _x] == 0) this[0x70C + _x] |= 0x80;
-                if (--this[0x730 + _x] != 0) return;
-                this[0x715 + _x] &= 0xFB;
+                if (--Channel.GateTicks == 0) Channel.PendingWrites |= 0x80;
+                if (--Channel.TicksLeft != 0) return;
+                Channel.Flags &= 0xFB;
                 Run8217();
             }
 
             // 8217: read stream events until one consumes time (carry set), then save the pointer.
             private void Run8217()
             {
-                this[0] = this[0x71E + _x];
-                this[1] = this[0x727 + _x];
+                _audio.PointerLow = Channel.StreamLow;
+                _audio.PointerHigh = Channel.StreamHigh;
                 _y = 0;
                 for (int budget = 0; ; budget++)
                 {
@@ -303,18 +302,18 @@ namespace Kunio.Game.Core
                     if (_c) break;
                 }
                 Skip8956();
-                this[0x71E + _x] = this[0];
-                this[0x727 + _x] = this[1];
+                Channel.StreamLow = _audio.PointerLow;
+                Channel.StreamHigh = _audio.PointerHigh;
             }
 
             // 8236
             private void Event8236()
             {
-                if ((this[0x715 + _x] & 0x02) == 0) { Event8254(); return; }
+                if ((Channel.Flags & 0x02) == 0) { Event8254(); return; }
                 int saved = _y;
                 Event8254();
-                if (--this[0x778 + _x] != 0) { _y = saved; return; }
-                this[0x715 + _x] &= 0xFD;
+                if (--Channel.Repeats != 0) { _y = saved; return; }
+                Channel.Flags &= 0xFD;
             }
 
             // 8254
@@ -323,8 +322,8 @@ namespace Kunio.Game.Core
                 byte a = Stream(_y);
                 if (a < 0x40)
                 {
-                    if (_x >= 4) { this[0x730 + _x] = a; _y++; _c = true; return; }   // 828A
-                    this[0x78A + _x] = a;                                          // 826D
+                    if (_x >= 4) { Channel.TicksLeft = a; _y++; _c = true; return; }   // 828A
+                    Channel.NoteLength = a;                                         // 826D
                     Length8270(a);
                     return;
                 }
@@ -340,13 +339,13 @@ namespace Kunio.Game.Core
             // 8270: $0792 = max(1, length · $079E / 256) through 8963; INY; CLC.
             private void Length8270(byte a)
             {
-                this[2] = a;
-                this[3] = this[0x79E + _x];
+                _audio.WorkLow = a;
+                _audio.WorkHigh = Channel.GateScale;
                 int saved = _y;
                 Multiply8963();
                 _y = saved;
-                byte l = this[2];
-                this[0x792 + _x] = l == 0 ? (byte)1 : l;
+                byte l = _audio.WorkLow;
+                Channel.GateLength = l == 0 ? (byte)1 : l;
                 _y++;
                 _c = false;
             }
@@ -354,8 +353,8 @@ namespace Kunio.Game.Core
             // 8290
             private void Pitch8290(byte a)
             {
-                this[0x739 + _x] = a;
-                this[0x70C + _x] |= 0x20;
+                Channel.Pitch = a;
+                Channel.PendingWrites |= 0x20;
                 _y++;
                 _c = false;
             }
@@ -364,23 +363,23 @@ namespace Kunio.Game.Core
             private void Note829E(byte a)
             {
                 if (_x == 3) { Drum8311(a); return; }
-                this[0x739 + _x] = (byte)((a + this[0x7A2 + _x]) & 0x3F);
-                this[0x796 + _x] = (this[0x715 + _x] & 0x08) != 0 ? (byte)0xFF : this[0x792 + _x];
-                this[0x730 + _x] = this[0x78A + _x];
+                Channel.Pitch = (byte)((a + Channel.Transpose) & 0x3F);
+                Channel.GateTicks = (Channel.Flags & 0x08) != 0 ? (byte)0xFF : Channel.GateLength;
+                Channel.TicksLeft = Channel.NoteLength;
                 if (a >= 0x80)
                 {
                     _y++;
-                    this[2] = Stream(_y);
-                    if ((this[2] & 0x40) != 0)
+                    _audio.WorkLow = Stream(_y);
+                    if ((_audio.WorkLow & 0x40) != 0)
                     {
-                        byte l = this[0x78A + _x];
-                        this[0x796 + _x] = l < this[0x79A + _x] ? l : this[0x79A + _x];
+                        byte l = Channel.NoteLength;
+                        Channel.GateTicks = l < Channel.GateLimit ? l : Channel.GateLimit;
                     }
-                    if ((this[2] & 0x80) != 0) this[0x796 + _x] = 0xFF;
-                    if ((this[2] & 0x20) != 0) this[0x715 + _x] |= 0x04;
+                    if ((_audio.WorkLow & 0x80) != 0) Channel.GateTicks = 0xFF;
+                    if ((_audio.WorkLow & 0x20) != 0) Channel.Flags |= 0x04;
                 }
-                if (_x < 3 && (this[0x715 + _x] & 0x80) == 0) Reset8935();
-                this[0x70C + _x] |= 0x30;
+                if (_x < 3 && (Channel.Flags & 0x80) == 0) Reset8935();
+                Channel.PendingWrites |= 0x30;
                 _y++;
                 _c = true;
             }
@@ -388,21 +387,21 @@ namespace Kunio.Game.Core
             // 8311: channel 3 notes start a drum sound (pointer table $07BF/$07C0) through 80B0.
             private void Drum8311(byte a)
             {
-                this[2] = a;
-                byte p0 = this[0], p1 = this[1];
+                _audio.WorkLow = a;
+                byte p0 = _audio.PointerLow, p1 = _audio.PointerHigh;
                 int savedY = _y;
                 int y = ((a & 0x3F) << 1) & 0xFF;
-                this[2] = this[0x7BF];
-                this[3] = this[0x7C0];
-                this[0] = Indirect(2, y);
-                this[1] = Indirect(2, y + 1);
-                int scale = a >= 0x80 ? this[0x78E + _x] : 0;
-                Init80B0((byte)(scale + this[0x74B + _x] + 1));
+                _audio.WorkLow = _audio.DrumTableLow;
+                _audio.WorkHigh = _audio.DrumTableHigh;
+                _audio.PointerLow = Indirect(2, y);
+                _audio.PointerHigh = Indirect(2, y + 1);
+                int scale = a >= 0x80 ? Channel.Accent : 0;
+                Init80B0((byte)(scale + Channel.Volume + 1));
                 _y = savedY;
-                this[1] = p1;
-                this[0] = p0;
-                _x = this[0x704];
-                this[0x730 + _x] = this[0x78A + _x];
+                _audio.PointerHigh = p1;
+                _audio.PointerLow = p0;
+                _x = _audio.SavedChannel;
+                Channel.TicksLeft = Channel.NoteLength;
                 _y++;
                 _c = true;
             }
@@ -412,45 +411,45 @@ namespace Kunio.Game.Core
             {
                 int n = a & 0x3F;
                 if (n >= 0x20) throw new NotSupportedException($"Sound command ${a:X2} is outside the 00:836E table.");
-                this[2] = Bank0(0x836E + n);
-                this[3] = Bank0(0x838E + n);
-                _x = this[0x704];
+                _audio.WorkLow = Bank0(0x836E + n);
+                _audio.WorkHigh = Bank0(0x838E + n);
+                _x = _audio.SavedChannel;
                 _y++;
                 _c = false;
                 byte arg;
                 switch (n)
                 {
                     case 0x00: Pitch8290(Stream(_y)); break;                    // 83AE
-                    case 0x01: Pitch8290((byte)(Stream(_y) + this[0x739 + _x])); break;   // 83B3 (carry 0)
+                    case 0x01: Pitch8290((byte)(Stream(_y) + Channel.Pitch)); break;   // 83B3 (carry 0)
                     case 0x02: Fine83D5(Stream(_y)); break;                     // 83BB
                     case 0x03:                                                  // 83BF
                     {
                         arg = Stream(_y);
-                        int s = arg + this[0x742 + _x];
-                        if (arg >= 0x80) { if (s < 0x100) this[0x739 + _x]--; }
-                        else if (s >= 0x100) this[0x739 + _x]++;
+                        int s = arg + Channel.FineTune;
+                        if (arg >= 0x80) { if (s < 0x100) Channel.Pitch--; }
+                        else if (s >= 0x100) Channel.Pitch++;
                         Fine83D5((byte)s);
                         break;
                     }
                     case 0x04: Volume83EC(Stream(_y)); break;                   // 83E3
-                    case 0x05: Volume83EC((byte)(Stream(_y) + this[0x74B + _x])); break;   // 83E7
-                    case 0x06: this[0x78E + _x] = Stream(_y); _y++; break;       // 83FA
+                    case 0x05: Volume83EC((byte)(Stream(_y) + Channel.Volume)); break;   // 83E7
+                    case 0x06: Channel.Accent = Stream(_y); _y++; break;            // 83FA
                     case 0x07:                                                  // 8401
-                        this[0x79E + _x] = Stream(_y);
-                        Length8270(this[0x78A + _x]);
+                        Channel.GateScale = Stream(_y);
+                        Length8270(Channel.NoteLength);
                         break;
-                    case 0x08: this[0x79A + _x] = Stream(_y); _y++; break;       // 840C
+                    case 0x08: Channel.GateLimit = Stream(_y); _y++; break;         // 840C
                     case 0x09:                                                  // 8413
-                        this[0x730 + _x] = this[0x78A + _x];
-                        this[0x70C + _x] |= 0x80;
+                        Channel.TicksLeft = Channel.NoteLength;
+                        Channel.PendingWrites |= 0x80;
                         _c = true;
                         break;
-                    case 0x0A: this[0x70C + _x] |= 0x10; break;                 // 841C
-                    case 0x0B: this[0x70C + _x] |= 0x80; break;                 // 8425
-                    case 0x0C: this[0x705] = Stream(_y); _y++; break;            // 8442
+                    case 0x0A: Channel.PendingWrites |= 0x10; break;                // 841C
+                    case 0x0B: Channel.PendingWrites |= 0x80; break;                // 8425
+                    case 0x0C: _audio.Tempo = Stream(_y); _y++; break;              // 8442
                     case 0x0D: Instrument8449(); break;
-                    case 0x0E: Loop84FB(0x754); break;
-                    case 0x0F: Loop84FB(0x75D); break;
+                    case 0x0E: Loop84FB(second: false); break;
+                    case 0x0F: Loop84FB(second: true); break;
                     case 0x10: Jump8521(); break;
                     case 0x11:                                                  // 852F
                     {
@@ -459,65 +458,65 @@ namespace Kunio.Game.Core
                         byte hi = Stream(_y);
                         _y++;
                         Skip8956();
-                        this[0x766 + _x] = this[0];
-                        this[0x76F + _x] = this[1];
-                        this[1] = hi;
-                        this[0] = lo;
+                        Channel.ReturnLow = _audio.PointerLow;
+                        Channel.ReturnHigh = _audio.PointerHigh;
+                        _audio.PointerHigh = hi;
+                        _audio.PointerLow = lo;
                         _c = false;
                         break;
                     }
                     case 0x12:                                                  // 854C
-                        this[0] = this[0x766 + _x];
-                        this[1] = this[0x76F + _x];
+                        _audio.PointerLow = Channel.ReturnLow;
+                        _audio.PointerHigh = Channel.ReturnHigh;
                         _y = 0;
                         break;
                     case 0x13: End8559(); break;
                     case 0x14:                                                  // 84E4
                     {
                         int r = ((_x << 2) + 1) & 0xFF;
-                        this[0x7C1 + r] = Stream(_y);
-                        this[0x70C + _x] |= 0x04;
+                        _audio.Register(r) = Stream(_y);
+                        Channel.PendingWrites |= 0x04;
                         _y++;
                         break;
                     }
                     case 0x15:                                                  // 84D6
                         Apu(0x4015, 0x00);
-                        this[0x7E5] |= 0x40;
+                        _audio.Flags |= 0x40;
                         break;
-                    case 0x16: this[0x715 + _x] |= 0x08; this[0x70C + _x] |= 0x80; break;   // 842E
-                    case 0x17: this[0x715 + _x] &= 0xF7; this[0x70C + _x] |= 0x80; break;   // 8438
-                    case 0x18: this[0x7A2 + _x] = Stream(_y); _y++; break;       // 84CF
+                    case 0x16: Channel.Flags |= 0x08; Channel.PendingWrites |= 0x80; break;   // 842E
+                    case 0x17: Channel.Flags &= 0xF7; Channel.PendingWrites |= 0x80; break;   // 8438
+                    case 0x18: Channel.Transpose = Stream(_y); _y++; break;         // 84CF
                     case 0x19:                                                  // 84B5
                     {
-                        this[0x7E6] = Stream(_y);
-                        byte p0 = this[0], p1 = this[1];
-                        Entry8006(this[0x7E6]);
-                        this[1] = p1;
-                        this[0] = p0;
+                        _audio.RequestId = Stream(_y);
+                        byte p0 = _audio.PointerLow, p1 = _audio.PointerHigh;
+                        Entry8006(_audio.RequestId);
+                        _audio.PointerHigh = p1;
+                        _audio.PointerLow = p0;
                         _y++;
                         _c = false;
                         break;
                     }
                     case 0x1A:                                                  // 85C0
-                        this[0x778 + _x] = Stream(_y);
-                        this[0x715 + _x] |= 0x02;
+                        Channel.Repeats = Stream(_y);
+                        Channel.Flags |= 0x02;
                         _y++;
                         _c = false;
                         break;
                     case 0x1B:                                                  // 85D0
-                        this[0x7B6 + _x] = Stream(_y); _y++;
-                        this[0x7B3 + _x] = Stream(_y); _y++;
-                        this[0x7BC + _x] = Stream(_y);
-                        this[0x715 + _x] |= 0x10;
+                        Channel.VibratoDelay = Stream(_y); _y++;
+                        Channel.VibratoStep = Stream(_y); _y++;
+                        Channel.VibratoRange = Stream(_y);
+                        Channel.Flags |= 0x10;
                         _y++;
                         _c = false;
                         break;
-                    case 0x1C: this[0x715 + _x] |= 0x10; _c = false; break;      // 85EC
-                    case 0x1D: this[0x715 + _x] &= 0xEF; _c = false; break;      // 85F6
+                    case 0x1C: Channel.Flags |= 0x10; _c = false; break;            // 85EC
+                    case 0x1D: Channel.Flags &= 0xEF; _c = false; break;            // 85F6
                     case 0x1E:                                                  // 8600
-                        this[0x741] = Stream(_y); _y++;
-                        this[0x753] = Stream(_y); _y++;
-                        this[0x74A] = Stream(_y); _y++;
+                        _audio.DmcAddress = Stream(_y); _y++;
+                        _audio.DmcLength = Stream(_y); _y++;
+                        _audio.DmcControl = Stream(_y); _y++;
                         _c = false;
                         break;
                     default:                                                    // 84A9
@@ -531,8 +530,8 @@ namespace Kunio.Game.Core
             // 83D5
             private void Fine83D5(byte a)
             {
-                this[0x742 + _x] = a;
-                this[0x70C + _x] |= 0x20;
+                Channel.FineTune = a;
+                Channel.PendingWrites |= 0x20;
                 _y++;
                 _c = false;
             }
@@ -540,8 +539,8 @@ namespace Kunio.Game.Core
             // 83EC
             private void Volume83EC(byte a)
             {
-                this[0x74B + _x] = a;
-                this[0x70C + _x] |= 0x08;
+                Channel.Volume = a;
+                Channel.PendingWrites |= 0x08;
                 _y++;
                 _c = false;
             }
@@ -551,37 +550,38 @@ namespace Kunio.Game.Core
             {
                 if (_x == 3)
                 {
-                    this[0x7BF] = Stream(_y); _y++;
-                    this[0x7C0] = Stream(_y); _y++;
+                    _audio.DrumTableLow = Stream(_y); _y++;
+                    _audio.DrumTableHigh = Stream(_y); _y++;
                     _c = false;
                     return;
                 }
                 if ((_x & 3) == 2) { _y += 2; _c = false; return; }
-                this[2] = Stream(_y); _y++;
-                this[3] = Stream(_y); _y++;
+                _audio.WorkLow = Stream(_y); _y++;
+                _audio.WorkHigh = Stream(_y); _y++;
                 int saved = _y;
                 if (_x < 4)
                 {
-                    this[0x7A8 + _x] = Indirect(2, 0);
-                    this[0x7AA + _x] = Indirect(2, 1);
-                    _x = this[0x704];
+                    Channel.EnvelopeLow = Indirect(2, 0);
+                    Channel.EnvelopeHigh = Indirect(2, 1);
+                    _x = _audio.SavedChannel;
                 }
                 byte r0 = (byte)(Indirect(2, 2) | 0x30);
                 byte r1 = Indirect(2, 3);
                 int r = (_x << 2) & 0xFF;
-                this[0x7C2 + r] = r1;
-                this[0x7C1 + r] = r0;
-                this[0x70C + _x] |= 0x40;
+                _audio.Register(r + 1) = r1;
+                _audio.Register(r) = r0;
+                Channel.PendingWrites |= 0x40;
                 _y = saved;
                 _c = false;
             }
 
             // 84FB / 850E: counted loop; the count byte is (re)loaded when it is 0.
-            private void Loop84FB(int counter)
+            private void Loop84FB(bool second)
             {
-                if (this[counter + _x] == 0) this[counter + _x] = Stream(_y);
+                ref byte counter = ref (second ? ref Channel.SecondLoop : ref Channel.FirstLoop);
+                if (counter == 0) counter = Stream(_y);
                 _y++;
-                if (--this[counter + _x] != 0) { Jump8521(); return; }
+                if (--counter != 0) { Jump8521(); return; }
                 _y += 2;
             }
 
@@ -590,64 +590,66 @@ namespace Kunio.Game.Core
             {
                 byte lo = Stream(_y);
                 _y++;
-                this[1] = Stream(_y);
-                this[0] = lo;
+                _audio.PointerHigh = Stream(_y);
+                _audio.PointerLow = lo;
                 _y = 0;
             }
 
             // 8559: end of a channel; an effect channel hands its hardware back to the music channel.
             private void End8559()
             {
-                this[0x70C + _x] = 0x80;
-                this[0x715 + _x] = 0;
+                Channel.PendingWrites = 0x80;
+                Channel.Flags = 0;
                 if (_x < 4)
                 {
-                    if ((this[0x715] | this[0x716] | this[0x717] | this[0x718]) == 0) this[0x7E5] &= 0xFD;
+                    if ((_audio.Channel(0).Flags | _audio.Channel(1).Flags |
+                         _audio.Channel(2).Flags | _audio.Channel(3).Flags) == 0)
+                        _audio.Flags &= 0xFD;
                     _c = true;
                     return;
                 }
-                if ((this[0x7E5] & 0x40) == 0 && _x != 7)
+                if ((_audio.Flags & 0x40) == 0 && _x != 7)
                 {
                     _x &= 3;
-                    if (this[0x715 + _x] != 0)
+                    if (Channel.Flags != 0)
                     {
                         int r = (_x << 2) & 0xFF;
-                        for (int i = 0; i < 4; i++, r++) Register88BB(r, this[0x7C1 + r]);
-                        _x = this[0x704];
-                        this[0x70C + _x] = 0;
+                        for (int i = 0; i < 4; i++, r++) Register88BB(r, _audio.Register(r));
+                        _x = _audio.SavedChannel;
+                        Channel.PendingWrites = 0;
                     }
                 }
-                _x = this[0x704];
-                this[0x703 + _x] = 0;
+                _x = _audio.SavedChannel;
+                Channel.Priority = 0;
                 _c = true;
             }
 
             // 8956
             private void Skip8956()
             {
-                int p = (this[0] | this[1] << 8) + (_y & 0xFF);
-                this[0] = (byte)p;
-                this[1] = (byte)(p >> 8);
+                int p = (_audio.PointerLow | _audio.PointerHigh << 8) + (_y & 0xFF);
+                _audio.PointerLow = (byte)p;
+                _audio.PointerHigh = (byte)(p >> 8);
                 _y = 0;
             }
 
             // 8963: $02 = ($02 · $03) / 256 (shift-and-add with $03 decremented first); Y = 0.
             private void Multiply8963()
             {
-                if (this[2] == 0) return;
-                this[3]--;
+                if (_audio.WorkLow == 0) return;
+                _audio.WorkHigh--;
                 int a = 0;
                 bool c = false;
                 for (int i = 0; i < 8; i++)
                 {
-                    c = (this[2] & 1) != 0;
-                    this[2] >>= 1;
-                    if (c) { int s = a + this[3] + 1; a = s & 0xFF; c = s > 0xFF; }
+                    c = (_audio.WorkLow & 1) != 0;
+                    _audio.WorkLow >>= 1;
+                    if (c) { int s = a + _audio.WorkHigh + 1; a = s & 0xFF; c = s > 0xFF; }
                     bool low = (a & 1) != 0;
                     a = (a >> 1) | (c ? 0x80 : 0);
                     c = low;
                 }
-                this[2] = (byte)a;
+                _audio.WorkLow = (byte)a;
                 _y = 0;
                 _c = c;
             }
@@ -655,70 +657,70 @@ namespace Kunio.Game.Core
             // ---------------- 8614: register output ----------------
             private void Output8614()
             {
-                if (this[0x70C + _x] == 0) return;
+                if (Channel.PendingWrites == 0) return;
                 if (_x == 8) { Dmc865F(); return; }
-                if ((this[0x70C + _x] & 0x80) != 0) Restart8768();
-                if ((this[0x70C + _x] & 0x40) != 0) Duty87E1();
-                if ((this[0x70C + _x] & 0x20) != 0) Pitch8832();
-                if ((this[0x70C + _x] & 0x08) != 0) Volume87F2();
-                if ((this[0x70C + _x] & 0x04) != 0) Sweep875D();
-                if ((this[0x70C + _x] & 0x10) != 0) Release87AA();
-                this[0x70C + _x] = 0;
+                if ((Channel.PendingWrites & 0x80) != 0) Restart8768();
+                if ((Channel.PendingWrites & 0x40) != 0) Duty87E1();
+                if ((Channel.PendingWrites & 0x20) != 0) Pitch8832();
+                if ((Channel.PendingWrites & 0x08) != 0) Volume87F2();
+                if ((Channel.PendingWrites & 0x04) != 0) Sweep875D();
+                if ((Channel.PendingWrites & 0x10) != 0) Release87AA();
+                Channel.PendingWrites = 0;
             }
 
             // 865F
             private void Dmc865F()
             {
-                if ((this[0x714] & 0x80) != 0) Apu(0x4015, 0x0F);
-                if ((this[0x714] & 0x10) != 0)
+                if ((_audio.Channel(8).PendingWrites & 0x80) != 0) Apu(0x4015, 0x0F);
+                if ((_audio.Channel(8).PendingWrites & 0x10) != 0)
                 {
-                    Apu(0x4013, this[0x753]);
-                    Apu(0x4012, this[0x741]);
-                    Apu(0x4010, (byte)(this[0x74A] & 0x4F));
+                    Apu(0x4013, _audio.DmcLength);
+                    Apu(0x4012, _audio.DmcAddress);
+                    Apu(0x4010, (byte)(_audio.DmcControl & 0x4F));
                     Apu(0x4015, 0x0F);
                     Apu(0x4011, 0x00);
                     Apu(0x4015, 0x1F);
                 }
-                this[0x70C + _x] = 0;
+                Channel.PendingWrites = 0;
             }
 
             // 8768
             private void Restart8768()
             {
-                this[0x715 + _x] &= 0x7F;
+                Channel.Flags &= 0x7F;
                 if ((_x & 3) == 2) { Register88BB((_x << 2) & 0xFF, 0x80); return; }   // 87A1
                 if (_x < 4) { Envelope8755(2); return; }
                 int r = (_x << 2) & 0xFF;
-                Register88BB(r, (byte)(this[0x7C1 + r] & 0xF0));
+                Register88BB(r, (byte)(_audio.Register(r) & 0xF0));
             }
 
             // 8755
             private void Envelope8755(byte a)
             {
-                if (_x < 2) this[0x7AC + _x] = a;
+                if (_x < 2) Channel.EnvelopeStep = a;
             }
 
             // 875D
             private void Sweep875D()
             {
                 int r = ((_x << 2) + 1) & 0xFF;
-                Register88BB(r, this[0x7C1 + r]);
+                Register88BB(r, _audio.Register(r));
             }
 
             // 87E1
             private void Duty87E1()
             {
                 int r = (_x << 2) & 0xFF;
-                Register88BB(r, this[0x7C1 + r]);
+                Register88BB(r, _audio.Register(r));
                 r = (r + 1) & 0xFF;
-                Register88BB(r, this[0x7C1 + r]);
+                Register88BB(r, _audio.Register(r));
             }
 
             // 87AA
             private void Release87AA()
             {
-                if (this[0x715 + _x] >= 0x80) return;
-                this[0x715 + _x] |= 0x80;
+                if (Channel.Flags >= 0x80) return;
+                Channel.Flags |= 0x80;
                 if ((_x & 3) == 2)                                             // 8795
                 {
                     Period87CE();
@@ -734,38 +736,38 @@ namespace Kunio.Game.Core
             private void Period87CE()
             {
                 int r = ((_x << 2) + 2) & 0xFF;
-                Register88BB(r, this[0x7C1 + r]);
+                Register88BB(r, _audio.Register(r));
                 r = (r + 1) & 0xFF;
-                Register88BB(r, this[0x7C1 + r]);
+                Register88BB(r, _audio.Register(r));
             }
 
             // 87F2
             private void Volume87F2()
             {
                 if ((_x & 3) == 2 || _x < 4) return;
-                if (this[0x715 + _x] >= 0x80) Volume8803();
+                if (Channel.Flags >= 0x80) Volume8803();
             }
 
             // 8803
-            private void Volume8803() => Volume8806(this[0x74B + _x]);
+            private void Volume8803() => Volume8806(Channel.Volume);
 
             // 8806: volume A scaled by $0781 (or / 8 when negative) into the envelope register.
             private void Volume8806(byte a)
             {
-                this[2] = a;
-                byte scale = this[0x781 + _x];
-                if (scale >= 0x80) a = (byte)(this[2] >> 3);
+                _audio.WorkLow = a;
+                byte scale = Channel.VolumeScale;
+                if (scale >= 0x80) a = (byte)(_audio.WorkLow >> 3);
                 else
                 {
-                    this[3] = scale;
+                    _audio.WorkHigh = scale;
                     Multiply8963();
-                    this[2] >>= 1;
-                    this[2] >>= 1;
-                    a = this[2];
+                    _audio.WorkLow >>= 1;
+                    _audio.WorkLow >>= 1;
+                    a = _audio.WorkLow;
                 }
-                this[2] = (byte)(a | 0x30);
+                _audio.WorkLow = (byte)(a | 0x30);
                 int r = (_x << 2) & 0xFF;
-                Register88BB(r, (byte)((this[0x7C1 + r] & 0xF0) | this[2]));
+                Register88BB(r, (byte)((_audio.Register(r) & 0xF0) | _audio.WorkLow));
             }
 
             // 8832: period from the note table 00:897B/89BC, fine tune $0742 and vibrato $07B0.
@@ -773,39 +775,40 @@ namespace Kunio.Game.Core
             {
                 if ((_x & 3) == 3)
                 {
-                    Register88BB(((_x << 2) + 2) & 0xFF, this[0x739 + _x]);
+                    Register88BB(((_x << 2) + 2) & 0xFF, Channel.Pitch);
                     return;
                 }
                 int note;
                 if (_x >= 4)
                 {
-                    this[2] = this[0x742 + _x];
-                    note = this[0x739 + _x];
+                    _audio.WorkLow = Channel.FineTune;
+                    note = Channel.Pitch;
                 }
                 else
                 {
-                    int v = this[0x7B0 + _x];
-                    int s = v + this[0x742 + _x];
-                    this[2] = (byte)s;
+                    int v = Channel.VibratoOffset;
+                    int s = v + Channel.FineTune;
+                    _audio.WorkLow = (byte)s;
                     int carry = s >> 8;
-                    note = v >= 0x80 ? (this[0x739 + _x] - 1 + carry) & 0xFF : (this[0x739 + _x] + carry) & 0xFF;
+                    note = v >= 0x80 ? (Channel.Pitch - 1 + carry) & 0xFF : (Channel.Pitch + carry) & 0xFF;
                 }
                 int y = note & 0x3F;
-                this[0] = Bank0(0x897B + y);
-                this[1] = Bank0(0x89BC + y);
-                if (this[2] != 0)
+                _audio.PointerLow = Bank0(0x897B + y);
+                _audio.PointerHigh = Bank0(0x89BC + y);
+                if (_audio.WorkLow != 0)
                 {
-                    this[3] = (byte)(this[0] - Bank0(0x897C + y));
+                    _audio.WorkHigh = (byte)(_audio.PointerLow - Bank0(0x897C + y));
                     Multiply8963();
-                    int lo = this[0] - this[2];
-                    this[0] = (byte)lo;
-                    this[1] = (byte)(this[1] - (lo < 0 ? 1 : 0));
+                    int lo = _audio.PointerLow - _audio.WorkLow;
+                    _audio.PointerLow = (byte)lo;
+                    _audio.PointerHigh = (byte)(_audio.PointerHigh - (lo < 0 ? 1 : 0));
                 }
                 int r = ((_x << 2) + 2) & 0xFF;
-                Register88BB(r, this[0]);
+                Register88BB(r, _audio.PointerLow);
                 r = (r + 1) & 0xFF;
-                if (this[0x7BF + r] < 0x80 && this[1] == this[0x7C1 + r]) return;
-                Register88BB(r, this[1]);
+                // Compare the sweep shadow two bytes before the high period byte.
+                if (_audio.Register(r - 2) < 0x80 && _audio.PointerHigh == _audio.Register(r)) return;
+                Register88BB(r, _audio.PointerHigh);
             }
 
             // 88BB: shadow register $07C1+Y, and the hardware write $4000+Y (effect channels: Y & $0F)
@@ -813,54 +816,54 @@ namespace Kunio.Game.Core
             private void Register88BB(int y, byte a)
             {
                 _y = y;
-                this[0x7C1 + y] = a;
+                _audio.Register(y) = a;
                 if (_x < 4)
                 {
-                    if (this[0x719 + _x] != 0) return;
-                    this[0x7E2] = (byte)y;
+                    if (_audio.Channel(4 + _x).Flags != 0) return;
+                    _audio.TargetLow = (byte)y;
                 }
-                else this[0x7E2] = (byte)(y & 0x0F);
-                if (this[0x7E1] != 0x8D || this[0x7E4] != 0x60)
+                else _audio.TargetLow = (byte)(y & 0x0F);
+                if (_audio.StoreOpcode != 0x8D || _audio.ReturnOpcode != 0x60)
                     throw new NotSupportedException("The $07E1 trampoline is not STA abs / RTS; the original would execute other code.");
-                int target = this[0x7E2] | this[0x7E3] << 8;
-                if (target < 0x2000) this[target] = this[0x7C1 + y];              // a corrupted high byte stores into RAM
-                else Apu(target, this[0x7C1 + y]);
+                int target = _audio.TargetLow | _audio.TargetHigh << 8;
+                if (target < 0x2000) _audio.IndirectByte(target) = _audio.Register(y); // a corrupted high byte stores into RAM
+                else Apu(target, _audio.Register(y));
             }
 
             // 88D9: vibrato for channels 0..2.
             private void Vibrato88D9()
             {
-                if (_x == 3 || (this[0x715 + _x] & 0x10) == 0) return;
-                if (--this[0x7B9 + _x] < 0x80) return;
-                this[0x7B9 + _x] = 0;
-                this[3] = (byte)(this[0x7BC + _x] >> 1);
-                this[2] = (byte)(this[3] + this[0x7B0 + _x]);
-                int step = this[0x7B3 + _x];
+                if (_x == 3 || (Channel.Flags & 0x10) == 0) return;
+                if (--Channel.VibratoTicks < 0x80) return;
+                Channel.VibratoTicks = 0;
+                _audio.WorkHigh = (byte)(Channel.VibratoRange >> 1);
+                _audio.WorkLow = (byte)(_audio.WorkHigh + Channel.VibratoOffset);
+                int step = Channel.VibratoStep;
                 int a;
                 if (step >= 0x80)
                 {
-                    int s = step + this[2];
+                    int s = step + _audio.WorkLow;
                     if (s >= 0x100) a = s & 0xFF;
-                    else { this[0x7B3 + _x] = (byte)(0 - this[0x7B3 + _x]); a = 0; }
+                    else { Channel.VibratoStep = (byte)(0 - Channel.VibratoStep); a = 0; }
                 }
                 else
                 {
-                    a = (step + this[2]) & 0xFF;
-                    if (a >= this[0x7BC + _x]) { this[0x7B3 + _x] = (byte)(0 - this[0x7B3 + _x]); a = this[0x7BC + _x]; }
+                    a = (step + _audio.WorkLow) & 0xFF;
+                    if (a >= Channel.VibratoRange) { Channel.VibratoStep = (byte)(0 - Channel.VibratoStep); a = Channel.VibratoRange; }
                 }
-                this[0x7B0 + _x] = (byte)(a - this[3]);
-                this[0x70C + _x] |= 0x20;
+                Channel.VibratoOffset = (byte)(a - _audio.WorkHigh);
+                Channel.PendingWrites |= 0x20;
             }
 
             // 8935
             private void Reset8935()
             {
-                this[0x7B9 + _x] = this[0x7B6 + _x];
-                this[0x7B0 + _x] = 0;
-                if (this[0x7B3 + _x] >= 0x80)
+                Channel.VibratoTicks = Channel.VibratoDelay;
+                Channel.VibratoOffset = 0;
+                if (Channel.VibratoStep >= 0x80)
                 {
-                    this[0x7B3 + _x] = (byte)((this[0x7B3 + _x] ^ 0xFF) + 1);
-                    this[0x70C + _x] |= 0x20;
+                    Channel.VibratoStep = (byte)((Channel.VibratoStep ^ 0xFF) + 1);
+                    Channel.PendingWrites |= 0x20;
                 }
             }
 
@@ -868,60 +871,60 @@ namespace Kunio.Game.Core
             private void Envelope86A3()
             {
                 if (_x >= 2) return;
-                int y = this[0x7AC + _x];
+                int y = Channel.EnvelopeStep;
                 if (y == 0) return;
-                this[0] = this[0x7A8 + _x];
-                this[1] = this[0x7AA + _x];
+                _audio.PointerLow = Channel.EnvelopeLow;
+                _audio.PointerHigh = Channel.EnvelopeHigh;
                 bool jumpTo871A = false;
                 if (y >= 0x80)                                                  // 86F4
                 {
                     y &= 0x7F;
                     int a = Indirect(0, y);
-                    int s = a + this[0x7A6 + _x];
+                    int s = a + Channel.EnvelopeLevel;
                     if (a >= 0x80)
                     {
-                        if (s >= 0x100) this[0x7A6 + _x] = (byte)s;             // 8715 with carry set -> 8738
-                        else { this[0x7A6 + _x] = 0; this[0x7AC + _x] = 0; }
+                        if (s >= 0x100) Channel.EnvelopeLevel = (byte)s;            // 8715 with carry set -> 8738
+                        else { Channel.EnvelopeLevel = 0; Channel.EnvelopeStep = 0; }
                     }
-                    else if (s < 0x100) { this[0x7A6 + _x] = (byte)s; jumpTo871A = true; }   // 8715, carry clear -> 871A
-                    else { this[0x7A6 + _x] = 0xFF; this[0x7AC + _x] = 0; }
+                    else if (s < 0x100) { Channel.EnvelopeLevel = (byte)s; jumpTo871A = true; }   // 8715, carry clear -> 871A
+                    else { Channel.EnvelopeLevel = 0xFF; Channel.EnvelopeStep = 0; }
                 }
                 else if (y == 2)                                                // 86D6
                 {
                     y--;
                     byte a = Indirect(0, y);
-                    if (a < this[0x7A6 + _x]) this[0x7A6 + _x] = a;
+                    if (a < Channel.EnvelopeLevel) Channel.EnvelopeLevel = a;
                     y++;
-                    this[0x7AC + _x] = (byte)(y | 0x80);
+                    Channel.EnvelopeStep = (byte)(y | 0x80);
                 }
                 else if (y == 1)                                                // 86EA
                 {
-                    this[0x7A6 + _x] = Indirect(0, 0);
+                    Channel.EnvelopeLevel = Indirect(0, 0);
                     y = 3;
                     jumpTo871A = true;
                 }
                 else                                                            // 86C4
                 {
-                    this[0x7A6 + _x] = (byte)(Indirect(0, y) + this[0x7A6 + _x]);
-                    if (--this[0x7AE + _x] == 0) { y += 2; jumpTo871A = true; }
+                    Channel.EnvelopeLevel = (byte)(Indirect(0, y) + Channel.EnvelopeLevel);
+                    if (--Channel.EnvelopeTicks == 0) { y += 2; jumpTo871A = true; }
                 }
                 if (jumpTo871A)                                                 // 871A
                 {
-                    this[0x7AC + _x] = (byte)y;
+                    Channel.EnvelopeStep = (byte)y;
                     y++;
-                    this[0x7AE + _x] = Indirect(0, y);
-                    if (this[0x7AE + _x] == 0)
+                    Channel.EnvelopeTicks = Indirect(0, y);
+                    if (Channel.EnvelopeTicks == 0)
                     {
                         y--;
-                        if (Indirect(0, y) != 0) this[0x7AC + _x] |= 0x80;
-                        else this[0x7AC + _x] = 0;
+                        if (Indirect(0, y) != 0) Channel.EnvelopeStep |= 0x80;
+                        else Channel.EnvelopeStep = 0;
                     }
                 }
-                int vol = (this[0x715 + _x] & 0x04) != 0 ? this[0x78E + _x] : 0;  // 8738
-                this[3] = (byte)(vol + this[0x74B + _x] + 1);
-                this[2] = this[0x7A6 + _x];
+                int vol = (Channel.Flags & 0x04) != 0 ? Channel.Accent : 0;  // 8738
+                _audio.WorkHigh = (byte)(vol + Channel.Volume + 1);
+                _audio.WorkLow = Channel.EnvelopeLevel;
                 Multiply8963();
-                Volume8806(this[2]);
+                Volume8806(_audio.WorkLow);
             }
         }
     }

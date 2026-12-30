@@ -48,6 +48,62 @@ public partial class FlowPilot : Node
     // E22.g: 0 menu reset to do, 1 waiting for the boot menu, 2 match reset to do, 3 waiting for the boot menu, 4 done.
     private int _reset;
     private long _matchFrames;
+    private readonly bool _checkReturn = System.Environment.GetEnvironmentVariable("KUNIO_SMOKE_RETURN") == "1";
+    private readonly bool _rematch = System.Environment.GetEnvironmentVariable("KUNIO_SMOKE_REMATCH") == "1";
+    private Game.Core.Flow.MatchConfig? _original;
+    private int _returns;
+    private readonly bool _endSeries = System.Environment.GetEnvironmentVariable("KUNIO_SMOKE_END_SERIES") == "1";
+    private (string Series, string Match)? _finished;
+    private bool _expectSelection;
+
+    // Run once during play and once with the match held in the half-time locker room.
+    private bool CheckReturn(Node scene)
+    {
+        if (_expectSelection)
+        {
+            if (_rematch)
+            {
+                if (scene is not Kunio.Client.Loop.MatchRunner || TeamSelectView.Series?.Games != 0 ||
+                    !ReferenceEquals(_original, KunioSession.Config) || KunioSession.HeldMatch != null || GetTree().Paused)
+                {
+                    GD.PrintErr($"KUNIO SMOKE FLOW FAILED restart {_returns}, scene {scene.Name}");
+                    GetTree().Quit(1);
+                }
+                else GD.Print($"KUNIO SMOKE MATCH RETURN restart {_returns} ok");
+                _expectSelection = false;
+                return true;
+            }
+            if (scene is not TeamSelectView { Screen: TeamSelectScreen { Autoban: false } } ||
+                TeamSelectView.Series is not { Games: 0 } series || series.Pick(0) >= 0 || series.Pick(1) >= 0 ||
+                KunioSession.HeldMatch != null || GetTree().Paused)
+            {
+                GD.PrintErr($"KUNIO SMOKE FLOW FAILED: return {_returns}, scene {scene.Name}");
+                GetTree().Quit(1);
+            }
+            else GD.Print($"KUNIO SMOKE MATCH RETURN {_returns} ok");
+            _expectSelection = false;
+            return true;
+        }
+        if (_returns == 0 && scene is Kunio.Client.Loop.MatchRunner { CanReturn: true, Ticks: > 32 } ||
+            _returns == 1 && scene is LockerRoomView && KunioSession.HeldMatch != null)
+        {
+            var overlay = SettingsOverlay.Instance!;
+            overlay.Open();
+            var view = overlay.View!;
+            view.Live = false;
+            _original ??= KunioSession.OpeningConfig;
+            if (!view.Menu.Rows.TryGetValue(_rematch ? "rematch" : "return", out var action) || !action.Activate() ||
+                !view.Menu.Rows["confirm"].Activate())
+            {
+                GD.PrintErr("KUNIO SMOKE FLOW FAILED: cannot cancel");
+                GetTree().Quit(1);
+            }
+            _expectSelection = true;
+            _returns++;
+            return true;
+        }
+        return false;
+    }
     private int _transitionFrames;
     private readonly List<string> _resets = new();
     private Game.Core.Flow.MatchConfig? _flowConfig;
@@ -73,6 +129,7 @@ public partial class FlowPilot : Node
     {
         if (ShotDir is { } dir) ReportDirectory = System.IO.Path.Combine(dir, "referee");
         _start = Time.GetTicksMsec();
+        if (_endSeries) MainMenuView.WinTarget = 5;
         _flowConfig = MainMenuView.Chosen;
         if (Shots) foreach (var item in new[] { LockerRoomScreen.Item.Kit, LockerRoomScreen.Item.Tactics, LockerRoomScreen.Item.Weather, LockerRoomScreen.Item.Info, LockerRoomScreen.Item.Music }) _tour.Enqueue(item);
     }
@@ -101,6 +158,7 @@ public partial class FlowPilot : Node
                 _reset++;
             }
         }
+        if ((_checkReturn || _rematch) && CheckReturn(scene)) return;
         if (Resets && ResetNow(scene)) return;
         if (Escapes && EscapeNow(scene)) return;
         if (GetTree().Paused) return;                                           // E22.f: the pilot runs while paused for the checks only
@@ -120,9 +178,61 @@ public partial class FlowPilot : Node
             GetTree().Quit(1);
             return;
         }
+        if (_endSeries && _finished != null && scene is Kunio.Client.Loop.MatchRunner { CanReturn: true, Ticks: > 32 })
+        {
+            var overlay = SettingsOverlay.Instance!;
+            overlay.Open();
+            var options = overlay.View!;
+            options.Live = false;
+            void Shot(string file)
+            {
+                if (ShotDir == null) return;
+                options.Redraw();
+                options.SavePng(System.IO.Path.Combine(ShotDir, file));
+            }
+            Shot("e47u-menu.png");
+            bool opened = options.Menu.Rows.TryGetValue("endSeries", out var action) && action.Activate() &&
+                options.Menu.Focused == options.Menu.Rows["keep"];
+            Shot("e47u-confirm.png");
+            if (!opened || !options.Menu.Rows["confirm"].Activate())
+            {
+                GD.PrintErr("KUNIO SMOKE FLOW FAILED: missing early finish confirmation");
+                GetTree().Quit(1);
+            }
+            return;
+        }
         if (scene is ResultsView results)
         {
             var screen = (ResultsScreen)results.Screen;
+            if (_endSeries && _finished == null)
+            {
+                _finished = ResultsView.Recording;
+                if (_finished == null || screen.Leaders != null)
+                {
+                    GD.PrintErr("KUNIO SMOKE FLOW FAILED: missing first result");
+                    GetTree().Quit(1);
+                }
+                else
+                {
+                    if (ShotDir != null)
+                    {
+                        results.Redraw();
+                        results.SavePng(System.IO.Path.Combine(ShotDir, "e47u-result.png"));
+                    }
+                    screen.Update([PadBits.B, 0, 0, 0]);
+                    var overlay = SettingsOverlay.Instance?.View;
+                    if (overlay != null) overlay.Live = false;
+                    var choice = overlay?.Menu;
+                    if (choice == null || choice.Rows.ContainsKey("rematch") || !choice.Rows["keep"].Activate() ||
+                        SettingsOverlay.IsOpen || ResultsView.EndedEarly)
+                    {
+                        GD.PrintErr("KUNIO SMOKE FLOW FAILED: cannot decline early finish");
+                        GetTree().Quit(1);
+                    }
+                    else screen.Update([PadBits.A, 0, 0, 0]);
+                }
+                return;
+            }
             (Game.Core.Flow.MatchConfig config, int[] goals, int winner) = ResultsView.Last!.Value;
             bool opening = KunioSession.Content?.IntroImage != null
                 ? _seen is ["Intro", "Boot", "MainMenu", ..] && _seen.LastIndexOf("Intro") == 0
@@ -133,6 +243,14 @@ public partial class FlowPilot : Node
             bool transitions = _transitionFrames > 0 && !Video.SceneTransition.Showing;
             GD.Print($"KUNIO SMOKE TRANSITIONS frames={_transitionFrames} cleared={!Video.SceneTransition.Showing}");
             bool ok = flow && transitions && (Duel ? lockers == 0 : lockers >= 2) && screen.Winner == winner && (!Resets || _reset == 4) && (!Escapes || _esc == 6);
+            if (_checkReturn || _rematch) ok &= _returns == 2 && TeamSelectView.Series?.Games == 1;
+            if (_endSeries)
+            {
+                ok &= screen.EndedEarly && TeamSelectView.Series?.Games == 1 && screen.Leaders is { Games: 1 } &&
+                    _finished is { } last && ResultsView.Recording == last && !GetTree().Paused && KunioSession.HeldMatch == null &&
+                    StatisticsView.Archive(last.Series) is [var entry] && entry.Report.MatchId == last.Match;
+                GD.Print($"KUNIO SMOKE END SERIES local games={screen.Leaders?.Games} ok={ok}");
+            }
             if (Duel)
             {
                 ok &= config.CpuDuel && config.BotSpeed == First && config.BotSpeed1 == Second;

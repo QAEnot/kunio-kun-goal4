@@ -95,9 +95,10 @@ internal sealed class MatchDisplay : IDisposable
         _screen.SetMeta(VideoApplier.FillMeta, new Rect2I(x, y, width, height));
     }
 
-    public bool Present(bool recovering = false, VersusArt? versus = null, long versusFrame = 0, MatchProfile? profile = null)
+    public bool Present(bool recovering = false, VersusArt? versus = null, long versusFrame = 0, MatchProfile? profile = null,
+        bool idleNetworkTick = false)
     {
-        if (!_source.PresentFrame(ref _indices, _colours, recovering)) return false;
+        if (!_source.PresentFrame(ref _indices, _colours, recovering, idleNetworkTick)) return false;
         var change = Buffer.Arrange(_source.TakenWidth, _source.TakenHeight, _source.TakenContent);
         var (x, y, width, height) = Buffer.Content;
         byte[] rgb = Buffer.Rgb;

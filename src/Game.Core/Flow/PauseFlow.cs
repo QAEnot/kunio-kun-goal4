@@ -35,9 +35,9 @@ namespace Kunio.Game.Core.Flow
             {
                 for (int pad = 0; pad < ClassicPadPoll.PadCount; pad++)
                 {
-                    if ((ram[0x08 + pad] & Start) == 0) continue;
+                    if ((ClassicPadWindow.Pressed(ram, pad) & Start) == 0) continue;
                     state.Pause = (byte)(pad + 1);
-                    if (flag) ram[0x5C] |= 0x80;
+                    if (flag) new ClassicFieldEditor(ram).SetPauseFlag(true);
                     return 1;
                 }
 
@@ -49,13 +49,13 @@ namespace Kunio.Game.Core.Flow
                 p--;
                 state.Pause = p == Released ? (byte)0 : p;
                 if (state.Pause != 0) return 0;
-                if (flag) ram[0x5C] &= 0x7F;
+                if (flag) new ClassicFieldEditor(ram).SetPauseFlag(false);
                 return 2;
             }
 
             bool resume = false;
             for (int pad = 0; pad < ClassicPadPoll.PadCount; pad++)
-                if ((ram[0x08 + pad] & Start) != 0 && (p == Released || p == pad + 1)) resume = true;
+                if ((ClassicPadWindow.Pressed(ram, pad) & Start) != 0 && (p == Released || p == pad + 1)) resume = true;
             if (resume) state.Pause = Last;
             return 0;
         }

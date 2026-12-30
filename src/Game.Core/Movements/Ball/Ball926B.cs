@@ -24,14 +24,15 @@ namespace Kunio.Game.Core
     {
         internal static void Run926B(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            byte movement = ram[0x459 + x];
+            byte movement = cpu.Slot(x).Movement;
             if (movement < 0x80)
             {
                 ClassicActionTransition.InitializeMovement(ram, x, movement);
                 ClassicBallMotion.ResetPower(ram);
-                ram[0x4A3 + x] ^= 0x80;
-                ram[0x4B0 + x] = (byte)((((ram[0x300] & 7) << 4) | ram[0x4A3 + x]) & 0xF0);
+                cpu.Slot(x).Facing ^= 0x80;
+                cpu.Slot(x).NewAngle = (byte)((((cpu.Frame & 7) << 4) | cpu.Slot(x).Facing) & 0xF0);
                 ClassicBallCarry.AngleVelocity(ram, x, 2, rom);
                 ClassicBallMotion.SetVerticalProfile(ram, x, 4, rom);
                 ClassicMotionIntegrator.Integrate(ram, x);
@@ -41,15 +42,16 @@ namespace Kunio.Game.Core
 
         internal static void Run929F(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            byte movement = ram[0x459 + x];
+            byte movement = cpu.Slot(x).Movement;
             if (movement < 0x80)
             {
                 ClassicActionTransition.InitializeMovement(ram, x, movement);
                 ClassicBallMotion.ResetPower(ram);
-                byte facing = ram[0x4A3 + ram[0x4D6]];
-                ram[0x4A3 + x] = facing;
-                ram[0x4B0 + x] = (byte)(facing | 0x40);
+                byte facing = cpu.Slot(cpu.LastOwner).Facing;
+                cpu.Slot(x).Facing = facing;
+                cpu.Slot(x).NewAngle = (byte)(facing | 0x40);
                 ClassicBallMotion.Stop(ram, x);
                 ClassicBallCarry.AngleVelocity(ram, x, 2, rom);
                 ClassicBallMotion.SetVerticalProfile(ram, x, 2, rom);
@@ -61,9 +63,10 @@ namespace Kunio.Game.Core
         // 06:92C8
         internal static void Tail(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicBallMotion.AnimateRoll(ram, x, rom);
             ClassicMotionIntegrator.Integrate(ram, x);
-            ram[0x459 + x] = 6;
+            cpu.Slot(x).Movement = 6;
         }
     }
 }

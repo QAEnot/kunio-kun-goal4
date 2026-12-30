@@ -81,8 +81,10 @@ public sealed class MatchReferee : IMatchObserver, IMatchResultSource, IMatchPla
     {
         if (_ended) return;
         _step++;
-        int half = ram[0x559] + 1;
-        bool shootout = _config.Mode == MatchMode.PenaltyTournament || (ram[0x57] & 0x20) != 0;
+        var state = new ClassicMatchState(ram);
+        var scoreboard = state.Scoreboard;
+        int half = scoreboard.Half;
+        bool shootout = _config.Mode == MatchMode.PenaltyTournament || state.Shootout;
         bool newPeriod = _half != half || _shootout != shootout;
         if (newPeriod)
         {
@@ -91,10 +93,10 @@ public sealed class MatchReferee : IMatchObserver, IMatchResultSource, IMatchPla
             ResetPlay();
             _owner = null;
         }
-        _seconds = ram[0x5C1] * 60 + ram[0x5C0] * 10 + ram[0x5BF];
+        _seconds = scoreboard.Regulation.Seconds;
         if (_step == 0) Log("start");
-        if (newPeriod && (shootout || ram[0x59] != 9)) Log(shootout ? "penaltyMode" : "half");
-        Lineup(ram, humans);
+        if (newPeriod && (shootout || state.Subscreen != 9)) Log(shootout ? "penaltyMode" : "half");
+        Lineup(state, humans);
 
         for (int i = 0; i < facts.Count; i++)
         {
@@ -105,18 +107,19 @@ public sealed class MatchReferee : IMatchObserver, IMatchResultSource, IMatchPla
             Process(fact, _at[fact.Player]);
         }
 
-        bool paused = (ram[0x5C] & 0x80) != 0;
+        bool paused = state.PauseFlag;
         if (paused != _paused) Log(paused ? "pause" : "resume");
         _paused = paused;
-        if (_penaltyKicker != null && (!shootout || (ram[0x5C] & 0x40) != 0)) PenaltyMiss();
-        bool live = ram[0x58] == 0 && ram[0x59] == 2 && ram[0x5C] == 0;
+        if (_penaltyKicker != null && (!shootout || (state.Flags & 0x40) != 0)) PenaltyMiss();
+        bool live = state.OnField && state.Flags == 0;
         if (!paused)
         {
-            int movement = ram[0x465] & 0x7F;
-            if (live && _shot != null && movement is 1 or 7 && (ram[0x3F4] | ram[0x402] | ram[0x410] | ram[0x41E]) == 0)
+            var field = state.Fields;
+            int movement = state.Movement(ClassicFieldState.BallIndex) & 0x7F;
+            if (live && _shot != null && movement is 1 or 7 && (field.Ball.VelocityX | field.Ball.VelocityY) == 0)
                 Miss();
-            Entry? owner = live && !_shootout && (ram[0x492] & 0x40) != 0 && movement != 0x10 && ram[0x4D6] < 12
-                ? _at[ram[0x4D6]] : null;
+            int carrier = field.Carrier;
+            Entry? owner = live && !_shootout && movement != 0x10 && carrier >= 0 ? _at[carrier] : null;
             if (owner != _owner)
             {
                 Log("possession", owner, _owner);
@@ -125,33 +128,33 @@ public sealed class MatchReferee : IMatchObserver, IMatchResultSource, IMatchPla
             if (owner != null)
             {
                 Receive(owner);
-                int frames = Math.Max(1, (int)ram[0x5E6]);
+                int frames = Math.Max(1, (int)state.FramesPerStep);
                 owner.Stats.PossessionFrames += frames;
                 _sides[owner.Who.Side].Stats.PossessionFrames += frames;
             }
-            if (!live && ram[0x59] != 1 && ram[0x59] != 6) ResetPlay();
+            if (!live && state.Subscreen != 1 && state.Subscreen != 6) ResetPlay();
         }
 
         // Publish immediately on events and periodically while the clock or possession advances.
         if (_events.Count > 0 || _step % 10 == 0) Publish("live");
     }
 
-    private void Lineup(ReadOnlySpan<byte> ram, HumanControl? humans)
+    private void Lineup(ClassicMatchState state, HumanControl? humans)
     {
         for (int side = 0; side < 2; side++)
         {
-            int bcd = ram[0x52E + side], score = (bcd >> 4) * 10 + (bcd & 15);
+            int score = state.Scoreboard.Goals(side);
             var team = _sides[side];
-            int formation = ram[0x530 + side] & 3; // 03:B12D. High bits change with the AI's orders.
+            int formation = (int)state.Team(side).Formation & 3; // 03:B12D. High bits change with the AI's orders.
             if (team.Score != score || team.Formation != formation)
                 _sides[side] = team with { Score = score, Formation = formation };
         }
         for (int obj = 0; obj < 12; obj++)
         {
             int side = obj & 1, position = obj >> 1;
-            int character = ram[0x532 + obj] % (side == 0 && _bench != null ? 12 : TeamLineup.Positions);
-            int human = humans?.HumanOf(obj) ?? ClassicHuman(ram, obj);
-            if (_shootout && humans != null && side != (ram[0x5CC] & 1))
+            int character = state.RosterIndex(obj) % (side == 0 && _bench != null ? 12 : TeamLineup.Positions);
+            int human = humans?.HumanOf(obj) ?? ClassicHuman(state, obj);
+            if (_shootout && humans != null && side != (state.ShootoutCounter & 1))
             {
                 int keeper = Penalties.KeeperHuman(humans, side);
                 if (position == TeamLineup.Goalkeeper) human = keeper;
@@ -178,22 +181,22 @@ public sealed class MatchReferee : IMatchObserver, IMatchResultSource, IMatchPla
         }
     }
 
-    private int ClassicHuman(ReadOnlySpan<byte> ram, int obj)
+    private int ClassicHuman(ClassicMatchState state, int obj)
     {
         // ClassicCareer sets the pad count directly. ClassicKickoffSetup assigns consecutive
         // slots starting at $0568, including both teammates in the two-player career.
         if (_bench != null)
         {
             for (int pad = 0; pad < _config.Humans(0); pad++)
-                if (ram[0x568 + pad] == obj) return pad + 1;
+                if (state.AssignedObject(pad) == obj) return pad + 1;
             return 0;
         }
         int team = (obj & 1) ^ _config.HostTeam;
         // The classic four-pad order alternates sides. The assignment bytes follow SELECT.
-        if (ram[0x58] != 0 || ram[0x59] == 0)
+        if (state.Screen != 0 || state.Subscreen == 0)
             return _config.Lineup(team).Controllers[obj >> 1];
         for (int i = 0; i < _config.Humans(team); i++)
-            if (ram[0x568 + (obj & 1) + 2 * i] == obj) return TeamLineup.HumanNumber(team, i);
+            if (state.AssignedObject((obj & 1) + 2 * i) == obj) return TeamLineup.HumanNumber(team, i);
         return 0;
     }
 

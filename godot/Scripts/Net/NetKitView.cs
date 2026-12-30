@@ -31,8 +31,8 @@ public partial class NetKitView : UiScreenView
         LobbyState lobby = client.Lobby!;
         MatchConfig config = lobby.Config;
         int side = NetSession.SideOf(client.HumanNumber), team = config.Team(side);
-        Func<byte, bool>? clashes = KunioSession.SpriteImage is { } image
-            ? field => client.Lobby is { } now && KitPick.Clashes(image, field, now.Pick(side ^ 1).Field)
+        Func<KitPick, bool>? clashes = KunioSession.SpriteImage is { } image
+            ? own => client.Lobby is { } now && KitPick.Clashes(image, own, now.Pick(side ^ 1))
             : null;
         TeamLineup lineup = config.Lineup(side);
         TeamChoice.SetNet(config, lobby.ModTeams);                                // E7.x: a mod team's own art

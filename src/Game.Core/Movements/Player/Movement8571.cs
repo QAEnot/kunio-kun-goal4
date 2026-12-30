@@ -19,33 +19,34 @@ namespace Kunio.Game.Core
         /// </summary>
         internal static void Run8571(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            byte raw = ram[0x459 + x];
+            byte raw = cpu.Slot(x).Movement;
             if (raw < 0x80)
             {
                 if (ClassicAirMovement.Skill(ram, x, raw, 0, rom)) return;   // A03F: PLA PLA
-                ClassicActionTransition.InitializeMovement(ram, x, ram[0x1C]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Scratch[0x1C]);
                 ClassicPlanarMotion.UpdateAngle(ram, x);
                 byte y = TableAngle(ram, x, rom);
                 ClassicPlayerAnimation.SelectSubtype(ram, x, 1, y, rom);
                 ClassicPlanarMotion.SetProfileVelocity(ram, x, 4, rom);
-                int vy = (-(ram[0x404 + x] | ram[0x412 + x] << 8)) & 0xFFFF;
-                ram[0x404 + x] = (byte)vy; ram[0x412 + x] = (byte)(vy >> 8);
+                int vy = (-(cpu.Slot(x).VelocityY)) & 0xFFFF;
+                cpu.Slot(x).VelocityYLow = (byte)vy; cpu.Slot(x).VelocityYHigh = (byte)(vy >> 8);
             }
-            else if (ram[0x87 + x] == 1)
+            else if (cpu.Slot(x).AnimationTimer == 1)
             {
-                if (ram[0x94 + x] == 2)
+                if (cpu.Slot(x).AnimationFrame == 2)
                 {
                     ClassicBallMotion.Stop(ram, x);
                     ClassicSoundEffects.Request(ram, 0x3B, rom);
                 }
-                else if (ram[0x94 + x] == 3)
+                else if (cpu.Slot(x).AnimationFrame == 3)
                 {
                     ClassicPlanarMotion.SetProfileVelocity(ram, x, 4, rom);
                     for (int i = 0; i < 2; i++)
                     {
-                        Shift(ram, 0x404 + x, 0x412 + x);
-                        Shift(ram, 0x3E8 + x, 0x3F6 + x);
+                        cpu.Slot(x).VelocityYWord.Write(cpu.Slot(x).VelocityY << 1);
+                        cpu.Slot(x).VelocityXWord.Write(cpu.Slot(x).VelocityX << 1);
                     }
                 }
             }
@@ -56,8 +57,9 @@ namespace Kunio.Game.Core
         /// an arithmetic halving of the Y velocity; every step 8521.</summary>
         internal static void Run85DE(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            byte raw = ram[0x459 + x];
+            byte raw = cpu.Slot(x).Movement;
             if (raw < 0x80)
             {
                 ClassicActionTransition.InitializeMovement(ram, x, raw);
@@ -66,9 +68,9 @@ namespace Kunio.Game.Core
                 byte y = TableAngle(ram, x, rom);
                 ClassicPlayerAnimation.SelectSubtype(ram, x, 1, y, rom);
                 ClassicPlanarMotion.SetProfileVelocity(ram, x, 3, rom);
-                int hi = ram[0x412 + x], lo = ram[0x404 + x];             // ASL A / ROR hi / ROR lo
-                ram[0x412 + x] = (byte)((hi >> 1) | (hi & 0x80));
-                ram[0x404 + x] = (byte)((lo >> 1) | ((hi & 1) << 7));
+                int hi = cpu.Slot(x).VelocityYHigh, lo = cpu.Slot(x).VelocityYLow;             // ASL A / ROR hi / ROR lo
+                cpu.Slot(x).VelocityYHigh = (byte)((hi >> 1) | (hi & 0x80));
+                cpu.Slot(x).VelocityYLow = (byte)((lo >> 1) | ((hi & 1) << 7));
             }
             ClassicAirMovement.Tail8521(ram, x, rom);
         }
@@ -76,16 +78,12 @@ namespace Kunio.Game.Core
         /// <summary>06:8608: $0496 := 06:861B[((($0496 >> 1) | $04A3) >> 4)]; returns that index (TAY).</summary>
         private static byte TableAngle(Span<byte> ram, int x, ClassicPrgRom rom)
         {
-            int y = ((ram[0x496 + x] >> 1) | ram[0x4A3 + x]) >> 4;
-            ram[0x496 + x] = ClassicCpuSpace.Bank06(rom, 0x861B + y);
+            var cpu = ClassicImage.From(ram);
+            int y = ((cpu.Slot(x).MovementAngle >> 1) | cpu.Slot(x).Facing) >> 4;
+            cpu.Slot(x).MovementAngle = ClassicCpuSpace.Bank06(rom, 0x861B + y);
             return (byte)y;
         }
 
         // ASL lo / ROL hi
-        private static void Shift(Span<byte> ram, int lo, int hi)
-        {
-            int v = ((ram[lo] | ram[hi] << 8) << 1) & 0xFFFF;
-            ram[lo] = (byte)v; ram[hi] = (byte)(v >> 8);
-        }
     }
 }

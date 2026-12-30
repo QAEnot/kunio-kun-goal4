@@ -129,6 +129,21 @@ public sealed class ReviewEntry
         }
     }
 
+    public static IEnumerable<(int Game, byte[] Bytes)> EarlierReports(string root, Guid series, int games)
+    {
+        string id = series.ToString("N");
+        var entries = Archive(Path.Combine(root, id), id)
+            .Where(e => e.Report.Mode == "minibattle" && e.Report.Game > 0 && e.Report.Game <= games)
+            .GroupBy(e => e.Report.Game).OrderBy(g => g.Key);
+        foreach (var game in entries)
+        {
+            // Do not guess which report is correct in a damaged archive.
+            if (game.Count() != 1) continue;
+            var bytes = game.Single().Read().Encode();
+            if (bytes.Length != 0) yield return (game.Key, bytes);
+        }
+    }
+
     public static ReviewEntry[] Archive(string root, string? series = null)
     {
         if (!Directory.Exists(root)) return [];

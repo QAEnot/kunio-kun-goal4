@@ -8,6 +8,25 @@ public class ClassicSpriteVisibilityTests(ITestOutputHelper output)
 {
     private const int Cases = 24000;
 
+    [Fact]
+    public void ExtendedVisibilityEntryChangesProjectionForTheNextObject()
+    {
+        var image = new byte[ClassicMatch.StateSize];
+        var cpu = new ClassicImage(image);
+        cpu.SpriteCount = 2;
+        cpu.SpriteList(0) = 23;
+        cpu.SpriteList(1) = 0;
+        cpu.Slot(23).XLow = 16;
+        cpu.Slot(0).XLow = 8;
+
+        ClassicSpriteVisibility.Update(image);
+
+        Assert.Equal(1, cpu.Camera.ProjectionX);
+        Assert.Equal(7, cpu.Slot(0).ScreenX);
+        Assert.Equal(1, cpu.SpriteCount);
+        Assert.Equal(23, cpu.SpriteList(0));
+    }
+
     [SkippableFact]
     public void VisibilityMatchesRomInBank04()
     {

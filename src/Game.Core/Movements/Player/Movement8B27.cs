@@ -21,10 +21,11 @@ namespace Kunio.Game.Core
         /// <summary>06:8B59: on entry 9927, 9B60 launch 4; every step A133 and 8750.</summary>
         internal static void Run8B59(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            if (ram[0x459 + x] < 0x80)
+            if (cpu.Slot(x).Movement < 0x80)
             {
-                ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
                 ClassicVerticalMotion.Launch(ram, x, 4, rom);
             }
             ClassicAirMovement.AngleBoost(ram, x, rom);
@@ -34,12 +35,13 @@ namespace Kunio.Game.Core
         // 8B44 after the launch: angle $0496 = facing | $40, 99EB profile 5, sound $38.
         private static void Launch(Span<byte> ram, int x, byte profile, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            if (ram[0x459 + x] < 0x80)
+            if (cpu.Slot(x).Movement < 0x80)
             {
-                ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                ClassicActionTransition.InitializeMovement(ram, x, cpu.Slot(x).Movement);
                 ClassicVerticalMotion.Launch(ram, x, profile, rom);
-                ram[0x496 + x] = (byte)(ram[0x4A3 + x] | 0x40);
+                cpu.Slot(x).MovementAngle = (byte)(cpu.Slot(x).Facing | 0x40);
                 ClassicPlanarMotion.SetProfileVelocity(ram, x, 5, rom);
                 ClassicSoundEffects.Request(ram, 0x38, rom);
             }

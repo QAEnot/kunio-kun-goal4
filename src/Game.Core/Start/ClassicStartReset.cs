@@ -14,17 +14,18 @@ namespace Kunio.Game.Core
         {
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
-            ram[0x5F1] = 0;
-            ram[0x52E] = 0;
-            ram[0x52F] = 0;
-            ram[0x559] = 0;
-            ram[0x52A] = 0;
-            ram[0x52B] = 0;
-            int mode = ram[0x57] & 0xF0;
+            var cpu = ClassicImage.From(ram);
+            cpu.Puddles = 0;
+            cpu.Team(0).Score = 0;
+            cpu.Team(1).Score = 0;
+            cpu.HalfIndex = 0;
+            cpu.Team(0).SideFlags = 0;
+            cpu.Team(1).SideFlags = 0;
+            int mode = cpu.Mode & 0xF0;
             if (mode == 0 || mode >= 0x80) ClassicStartEnvironment.Initialize(ram, rom);
-            int index = (ram[0x494] & 15) << 1;
+            int index = (cpu.WeatherOptions & 15) << 1;
             if (NesRandom.Next(ram) >= 0x80) index++;
-            ram[0x603] = rom.ReadByte(ClassicRomAddress.Source(5, (ushort)(0xBB7A + index)));
+            cpu.WeatherBias = rom.ReadByte(ClassicRomAddress.Source(5, (ushort)(0xBB7A + index)));
         }
     }
 }

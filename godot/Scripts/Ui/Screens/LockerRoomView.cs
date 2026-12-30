@@ -1,6 +1,8 @@
+using Kunio.Game.Core;
 using System.Collections.Generic;
 using Godot;
 using Kunio.Client.Boot;
+using Kunio.Client.Input;
 using Kunio.Client.Settings;
 using Kunio.Game.Content.Text;
 using Kunio.Game.Core.Flow;
@@ -9,7 +11,7 @@ namespace Kunio.Client.Ui.Screens;
 
 /// <summary>
 /// Shows <see cref="LockerRoomScreen"/> (E14.h.1) to each human team's captain in turn, as T358 passes its 02/84 menu from team 0 to team 1
-/// (<c>$05CC</c>): the left (host) team's captain on pad 0, then the right team's on pad 1; a computer team is skipped. When the last one
+/// (<c>$05CC</c>): the left (host) team's captain first, then the right team's; a computer team is skipped. When the last one
 /// chooses В игру the match scene opens (it then starts the match: the versus screen is over).
 /// </summary>
 public partial class LockerRoomView : UiScreenView
@@ -48,14 +50,16 @@ public partial class LockerRoomView : UiScreenView
     /// <summary>Index into <see cref="Captains"/> of the captain at the menu.</summary>
     public static int Turn { get; internal set; }
 
-    /// <summary>(config team, pad) of the captains in menu order: the left (host) team on pad 0, then the right one on pad 1, humans only
-    /// (pads 0 and 1 play the two teams: <see cref="MatchStarter"/>).</summary>
+    /// <summary>The left captain goes first. Minibattle pads follow human numbers, independent of the field side.</summary>
     public static IReadOnlyList<(int Team, int Pad)> Captains(MatchConfig config)
     {
         var list = new List<(int, int)>();
-        int left = config.HostTeam, right = left ^ 1;
-        if (config.Humans(left) > 0) list.Add((left, 0));
-        if (config.Humans(right) > 0) list.Add((right, 1));
+        for (int side = 0; side < 2; side++)
+        {
+            int team = side ^ config.HostTeam;
+            if (config.Humans(team) == 0) continue;
+            list.Add((team, config.Mode == MatchMode.Minibattle ? LocalHumans.CaptainPad(config, team) : side));
+        }
         return list;
     }
 
@@ -128,7 +132,7 @@ public partial class LockerRoomView : UiScreenView
             else
             {
                 Turn = 0;
-                GD.Print($"Locker room: both captains ready (half {Half}, held match {(KunioSession.HeldMatch is { } h ? $"yes, $0559 = {h.Ram[0x559]}, steps {h.Steps}" : "no: the match starts again")})");
+                GD.Print($"Locker room: both captains ready (half {Half}, held match {(KunioSession.HeldMatch is { } h ? $"yes, $0559 = {h.ReadState().HalfIndex}, steps {h.Steps}" : "no: the match starts again")})");
                 if (KunioSession.HeldMatch is { } held) EndBreak(held, config);
                 else Restart();
                 GetTree().ChangeSceneToFile(WeatherView.MatchScene);
@@ -142,12 +146,15 @@ public partial class LockerRoomView : UiScreenView
     {
         held.EndBreak(ram =>
         {
-            if (Music != 0) ram[0x55A] = Music;                                 // E14.h.5: the second half's kickoff plays it
-            foreach ((int t, int side) in Captains(config)) ram[0x5D3 + side] = TacticsView.Plans[t];   // E14.r: 02/07's tactics byte
-            foreach ((int team, int pad) in Captains(config))
-                MatchRules.WriteLineup(ram, pad, config.Lineup(team), Teams.FirstCharacter(config.Team(team)));   // pad 0: the left side
+            if (Music != 0) new ClassicMatchEditor(ram).SetFieldTune(Music);                                 // E14.h.5: the second half's kickoff plays it
+            foreach (var (team, _) in Captains(config))
+            {
+                int side = team ^ config.HostTeam;
+                new ClassicTeamEditor(ram, side).SetTactics(TacticsView.Plans[team]);
+                MatchRules.WriteLineup(ram, side, config.Lineup(team), Teams.FirstCharacter(config.Team(team)));
+            }
             for (int t = 0; t < 2; t++)
-                if (config.IsPrime(t) && config.Humans(t) == 0)
+                if (config.Humans(t) == 0)
                     MatchRules.WriteLineup(ram, t ^ config.HostTeam, config.Lineup(t), Teams.FirstCharacter(config.Team(t)));
         });
     }
@@ -159,8 +166,9 @@ public partial class LockerRoomView : UiScreenView
         MatchStart? start = WeatherView.TryStart(config, out string? error);
         if (start == null) { GD.PrintErr($"Locker room: the match cannot start with these line-ups: {error}"); return; }
         WeatherView.Use(config, start);
-        if (Music != 0) KunioSession.StartState![0x55A] = Music;               // E14.h.5: the kickoff requests $055A
-        foreach ((int t, int side) in Captains(config)) KunioSession.StartState![0x5D3 + side] = TacticsView.Plans[t];   // E14.r
+        if (Music != 0) new ClassicMatchEditor(KunioSession.StartState!).SetFieldTune(Music);               // E14.h.5: the kickoff requests $055A
+        foreach (var (team, _) in Captains(config))
+            new ClassicTeamEditor(KunioSession.StartState!, team ^ config.HostTeam).SetTactics(TacticsView.Plans[team]);
         KunioSession.VersusState = null;                                        // the versus screen was shown already
     }
 

@@ -217,7 +217,11 @@ namespace Kunio.Game.Presentation.Modern
         }
 
         /// <summary>The team (new modes' numbering) of player object <paramref name="o"/>.</summary>
-        public static int TeamOf(ReadOnlySpan<byte> ram, int o) => Teams.FromEngine(ram[0x52C + (o & 1)], ram[0x532 + o] % 12).Team;
+        public static int TeamOf(ReadOnlySpan<byte> ram, int o)
+        {
+            var image = new ClassicImageReader(ram);
+            return Teams.FromEngine(image.Team(o & 1).Identity, image.Roster(o) % 12).Team;
+        }
 
         /// <summary>The colour index of sheet index <paramref name="value"/> (1-15) of player <paramref name="owner"/> (row slot = index).</summary>
         public static int SheetColour(int owner, int value) => FirstColour + owner * RowColours + value;

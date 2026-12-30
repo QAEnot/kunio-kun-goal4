@@ -17,28 +17,28 @@ public sealed class CpuDuelBotTests
         {
             var config = new MatchConfig(0, 0, hostTeam: host, botSpeed: first, botSpeed1: second);
             Assert.True(config.CpuDuel);
-            var rules = new MatchRules(config);
+            var rules = MatchRules.ForPlay(config);
             using var scope = ClassicStepState.Enter(new ClassicStepState { Rules = rules });
             var humans = new HumanControl();
             for (int phase = 0; phase < 2; phase++)
             {
                 ram[0x57] = phase == 0 ? MatchStarter.Mode : MatchStarter.TournamentMode;
-                using var controls = PrimeControls.ForStep(rules, ram, humans);
+                using var controls = BotControls.ForStep(rules, ram, humans);
                 for (int team = 0; team < 2; team++)
                 {
                     int side = team ^ host;
                     var level = team == 0 ? first : second;
                     Assert.Equal(level, rules.BotForSide(side));
-                    Assert.Equal(level == BotSpeed.Prime ? BotSpeed.Normal : level, T358Bots.ForSide(side));
-                    var coaching = level is BotSpeed.Medium or BotSpeed.Hard ? level : BotSpeed.Normal;
-                    Assert.Equal(coaching, BotTactics.Level(side));
-                    Assert.Equal(coaching, BotKeepers.Level(ram, 10 + side));
+                    Assert.Equal(BotSpeed.Normal, T358Bots.ForSide(side));
+                    Assert.False(rules.R5Team(side));
+                    Assert.Equal(BotSpeed.Normal, BotTactics.Level(side));
+                    Assert.Equal(BotSpeed.Normal, BotKeepers.Level(ram, 10 + side));
                     for (int i = 0; i < TeamLineup.Positions; i++)
                     {
                         byte pad = TeamLineup.HumanNumber(team, i);
-                        Assert.Equal(level == BotSpeed.Prime, humans.IsPrimePad(pad));
+                        Assert.True(humans.IsBotPad(pad));
                         int obj = side + 2 * (phase == 0 ? TeamLineup.PadPosition(i) : i);
-                        Assert.Equal(level == BotSpeed.Prime ? obj : HumanControl.None, humans.Object(pad));
+                        Assert.Equal(obj, humans.Object(pad));
                     }
                 }
             }

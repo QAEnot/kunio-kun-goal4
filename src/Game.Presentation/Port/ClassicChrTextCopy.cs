@@ -1,4 +1,5 @@
 using System;
+using Kunio.Game.Core;
 
 namespace Kunio.Game.Presentation.Port
 {
@@ -13,28 +14,30 @@ namespace Kunio.Game.Presentation.Port
         public static void Run(Span<byte> ram, PpuBus bus)
         {
             if (bus is null) throw new ArgumentNullException(nameof(bus));
+            var game = new ClassicImage(ram);
+            var scratch = game.Scratch;
             bus.Write(0x8000, 0); bus.Write(0x8001, 0x74);
             bus.Write(0x8000, 1); bus.Write(0x8001, 0x75);
             int x = 0;
             do
             {
                 bus.Read(0x2002);
-                bus.Write(0x2006, ram[0x2D]);
-                bus.Write(0x2006, ram[0x2C]);
+                bus.Write(0x2006, scratch[0x2D]);
+                bus.Write(0x2006, scratch[0x2C]);
                 bus.Read(0x2007);
                 int y = 0;
-                do { ram[0x696 + y] = bus.Read(0x2007); y = (y + 1) & 0xFF; } while (y < ram[0x30]);
+                do { game.Attribute(y) = bus.Read(0x2007); y = (y + 1) & 0xFF; } while (y < scratch[0x30]);
                 bus.Read(0x2002);
-                bus.Write(0x2006, ram[0x2F]);
-                bus.Write(0x2006, ram[0x2E]);
+                bus.Write(0x2006, scratch[0x2F]);
+                bus.Write(0x2006, scratch[0x2E]);
                 y = 0;
-                do { bus.Write(0x2007, ram[0x696 + y]); y = (y + 1) & 0xFF; } while (y < ram[0x30]);
-                int source = (ram[0x2C] | ram[0x2D] << 8) + ram[0x30];
-                ram[0x2C] = (byte)source; ram[0x2D] = (byte)(source >> 8);
-                int target = (ram[0x2E] | ram[0x2F] << 8) + 0x20;
-                ram[0x2E] = (byte)target; ram[0x2F] = (byte)(target >> 8);
+                do { bus.Write(0x2007, game.Attribute(y)); y = (y + 1) & 0xFF; } while (y < scratch[0x30]);
+                int source = (scratch[0x2C] | scratch[0x2D] << 8) + scratch[0x30];
+                scratch[0x2C] = (byte)source; scratch[0x2D] = (byte)(source >> 8);
+                int target = (scratch[0x2E] | scratch[0x2F] << 8) + 0x20;
+                scratch[0x2E] = (byte)target; scratch[0x2F] = (byte)(target >> 8);
                 x++;
-            } while (x < ram[0x31]);
+            } while (x < scratch[0x31]);
         }
     }
 }

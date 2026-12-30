@@ -7,8 +7,8 @@ using Kunio.Game.Net.Client;
 namespace Kunio.Client.Net;
 
 /// <summary>
-/// E5.s: the room's match settings over the lobby in the Room phase (<see cref="RoomSettingsScreen"/>), opened by Настройки матча. The host
-/// edits them: Start raises <see cref="Save"/> with the new config (the lobby sends MenuEdit Settings until the room has it) and closes; B on the first row closes without a change. The others see the room's settings read-only, following each LobbyState.
+/// The room owner sets the series rules in the draft. The home captain can also open this screen
+/// before picking a team to edit the next match's conditions. Others follow the lobby read-only.
 /// </summary>
 public partial class NetRoomSettingsView : UiScreenView
 {
@@ -20,25 +20,27 @@ public partial class NetRoomSettingsView : UiScreenView
 
     public event Action? Close;
 
-    /// <summary>The host's new settings (the room's config with the screen's rows).</summary>
-    public event Action<Kunio.Game.Core.Flow.MatchConfig>? Save;
+    /// <summary>The new settings (the room's config with the screen's rows).</summary>
+    public event Action<Kunio.Game.Core.Flow.MatchConfig, int>? Save;
 
     protected override byte Tune => 0;
 
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
-        _client = NetSession.Client!;
+        _client = NetSession.Acting!;
         var lobby = _client.Lobby!;
         _revision = lobby.Revision;
         var series = lobby.Series;
         int lead = lobby.Config.Mode == Kunio.Game.Core.Flow.MatchMode.Minibattle ? Math.Max(series.Wins(0), series.Wins(1)) : 0;
-        _screen = new RoomSettingsScreen(ClientText.For(settings), lobby.Config, readOnly: !_client.IsHost, lead: lead,
-            hasGames: series.Games != 0, career: lobby.Career != null);
+        bool conditions = lobby.Phase == Kunio.Game.Net.Messages.LobbyPhase.TeamSelect;
+        bool edit = conditions ? lobby.CanEditConditions(_client.PlayerId) : _client.IsHost;
+        _screen = new RoomSettingsScreen(ClientText.For(settings), lobby.Config, readOnly: !edit, lead: lead,
+            hasGames: series.Games != 0 || lobby.Reselecting, career: lobby.Career != null, hostInterval: lobby.HostInterval, conditions: conditions);
         _screen.Started += _ =>
         {
             if (_screen.ReadOnly) return;
             NetSession.AddLog($"settings: half {_screen.Minutes} min, mode {_screen.Mode}, view {RoomSettingsScreen.Views[_screen.View]}");
-            Save?.Invoke(_screen.ToConfig());
+            Save?.Invoke(_screen.ToConfig(), _screen.HostInterval);
             Close?.Invoke();
         };
         _screen.Leave += () => Close?.Invoke();
@@ -50,7 +52,7 @@ public partial class NetRoomSettingsView : UiScreenView
         if (_screen != null && _screen.ReadOnly && _client.Lobby is { } lobby && _revision != lobby.Revision)
         {
             _revision = lobby.Revision;
-            _screen.Show(lobby.Config);
+            _screen.Show(lobby.Config, lobby.HostInterval);
         }
         base._Process(delta);
     }

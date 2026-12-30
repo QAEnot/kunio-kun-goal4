@@ -29,6 +29,32 @@ public static class LocalHumans
         return map;
     }
 
+    /// <summary>Local pads stay with the same human when the field sides change.</summary>
+    internal static int CaptainPad(MatchConfig config, int team)
+    {
+        int captain = config.Lineup(team).Captain;
+        if (captain == 0) return 0;
+        var map = Map(config);
+        if (map == null) return team;
+        return Math.Max(0, Array.IndexOf(map, (byte)captain));
+    }
+
+    internal static int SettingsPad(MatchConfig config) =>
+        config.Mode == MatchMode.Minibattle && config.Humans(config.HostTeam) > 0
+            ? CaptainPad(config, config.HostTeam) : 0;
+
+    // The classic engine takes pad bytes in field order. MatchStarter lists
+    // the human occupying each engine slot, while the keyboard stays in human order.
+    internal static void ClassicPads(ReadOnlySpan<byte> local, ReadOnlySpan<byte> map,
+        ReadOnlySpan<byte> padHumans, Span<byte> result)
+    {
+        for (int i = 0; i < result.Length; i++)
+        {
+            int pad = padHumans[i] == 0 ? -1 : map.IndexOf(padHumans[i]);
+            result[i] = pad < 0 ? (byte)0 : local[pad];
+        }
+    }
+
     /// <summary>Null when every human of <paramref name="config"/> has a local pad, else the reason.</summary>
     public static string? Check(MatchConfig config) =>
         Map(config) == null ? $"more than {PadBindings.Pads} humans: local play has {PadBindings.Pads} pads (more over the network)" : null;

@@ -49,7 +49,7 @@ internal sealed class ZoneAudit
     // Measure the first contact with a pass from the defensive half. Link
     // only the last cut before a goal, within one continuous passage of play.
     // The referee can see all positions. None of this is exposed to CoachTeam.
-    private void ReadExit(ReadOnlySpan<byte> ram, MatchFact fact, int step, int frame)
+    private void ReadExit(ClassicFieldState field, MatchFact fact, int step, int frame)
     {
         int o = fact.Player;
         if (fact.Action == MatchAction.Goal && _turnover is { } lost && (lost.Player & 1) != fact.Detail &&
@@ -62,12 +62,14 @@ internal sealed class ZoneAudit
         }
         _outlet = null;
         if (fact.Action != MatchAction.Pass || o is < 6 or >= 12) return;
-        int x = X(ram, o), y = Y(ram, o);
+        var passer = field.Player(o);
+        int x = passer.X, y = passer.Y;
         if (((o & 1) == 0 ? x : 1024 - x) > 512) return;
         int pressure = int.MaxValue;
         for (int i = 1 - (o & 1); i < 12; i += 2)
         {
-            int dx = Math.Abs(x - X(ram, i)), dy = Math.Abs(y - Y(ram, i));
+            var opponent = field.Player(i);
+            int dx = Math.Abs(x - opponent.X), dy = Math.Abs(y - opponent.Y);
             pressure = Math.Min(pressure, Math.Max(dx, dy) + Math.Min(dx, dy) / 2);
         }
         _outlet = new Exit(o, step, frame, pressure);
@@ -76,8 +78,6 @@ internal sealed class ZoneAudit
     public Dictionary<(int Side, string Name), int> Frames { get; } = [];
     private readonly int[] _movement = new int[12], _pending = new int[12];
 
-    private static int X(ReadOnlySpan<byte> ram, int o) => ram[0x314 + o] | ram[0x327 + o] << 8;
-    private static int Y(ReadOnlySpan<byte> ram, int o) => ram[0x34D + o] | ram[0x360 + o] << 8;
     private readonly int[] _steered = [-1, -1];
     private readonly ShotAudit.Attempt?[] _opening = new ShotAudit.Attempt?[2];
     private int _restart = -1000;
@@ -87,7 +87,9 @@ internal sealed class ZoneAudit
     public void Observe(ReadOnlySpan<byte> ram, CoachTeam[] coaches, ShotAudit audit, List<MatchFact> facts, int frame,
         HumanControl humans, byte[] pads)
     {
-        if (ram[0x58] == 0 && (ram[0x59] == 6 || (ram[0x5C] & 0x61) != 0)) _restart = audit.Step;
+        var state = new ClassicMatchState(ram);
+        var field = state.Fields;
+        if (state.Screen == 0 && (state.Subscreen == 6 || (state.Flags & 0x61) != 0)) _restart = audit.Step;
         for (int s = 0; s < 2; s++)
         {
             if (_opening[s] is { } shot && shot.Outcome != "pending")
@@ -112,7 +114,7 @@ internal sealed class ZoneAudit
         }
         foreach (var fact in facts)
         {
-            ReadExit(ram, fact, audit.Step, frame);
+            ReadExit(field, fact, audit.Step, frame);
             if (fact.Action == MatchAction.Corner)
             {
                 Corners.Add(new Corner(fact.Player & 1, audit.Step, frame));
@@ -138,9 +140,8 @@ internal sealed class ZoneAudit
                 _lowerTaker = -1;
             }
         }
-        if (_turnover is { } lost && (ram[0x492] & 0x40) != 0 && ram[0x4D6] < 12 &&
-            (ram[0x4D6] & 1) == (lost.Player & 1)) _turnover = null;
-        if (ram[0x58] != 0 || ram[0x59] != 2 || ram[0x5C] != 0)
+        if (_turnover is { } lost && field.Carrier >= 0 && (field.Carrier & 1) == (lost.Player & 1)) _turnover = null;
+        if (!state.OnField || state.Flags != 0)
         {
             _outlet = _turnover = null;
             Array.Clear(_pending);
@@ -156,17 +157,21 @@ internal sealed class ZoneAudit
             {
                 if (o < 10)
                 {
-                    if (s == 0 ? X(ram, o) > 512 : X(ram, o) < 512) ahead++;
+                    var player = field.Player(o);
+                    if (s == 0 ? player.X > 512 : player.X < 512) ahead++;
                     int count = 0;
                     for (int k = s; k < 10; k += 2)
-                        if (o != k && Math.Abs(X(ram, o) - X(ram, k)) < 24 && Math.Abs(Y(ram, o) - Y(ram, k)) < 16)
-                            count++;
+                    {
+                        if (o == k) continue;
+                        var teammate = field.Player(k);
+                        if (Math.Abs(player.X - teammate.X) < 24 && Math.Abs(player.Y - teammate.Y) < 16) count++;
+                    }
                     near = Math.Max(near, count);
                 }
                 var intent = coaches[s].Intent(o / 2);
                 if (intent == CoachIntent.KeeperChallenge) { t.Challenges++; _pending[o] = 8; }
                 if (intent == CoachIntent.CrowdChallenge) { t.Crowds++; _pending[o] = 8; }
-                int move = ram[0x459 + o] & 127;
+                int move = state.Movement(o) & 127;
                 if (_pending[o] > 0 && move != _movement[o] && move is 0x22 or 0x23 or 0x31)
                 {
                     if (o < 10) t.CrowdActions++;
@@ -185,7 +190,7 @@ internal sealed class ZoneAudit
             }
             if (ahead is 0 or 5) t.SameHalf++;
             if (ahead == 0) t.AllBehind++;
-            if (s == 0 ? X(ram, 8) > 352 : X(ram, 9) < 672) t.Vacant++;
+            if (s == 0 ? field.Player(8).X > 352 : field.Player(9).X < 672) t.Vacant++;
         }
     }
 }

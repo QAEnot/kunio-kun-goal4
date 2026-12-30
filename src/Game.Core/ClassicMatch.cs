@@ -88,7 +88,7 @@ namespace Kunio.Game.Core
                 return;
             }
 
-            using var prime = Flow.PrimeControls.ForStep(Rules, _ram, humans);
+            using var bots = Flow.BotControls.ForStep(Rules, _ram, humans);
             if (humans == null) pads.CopyTo(_host.Pads);
             else
             {
@@ -194,19 +194,26 @@ namespace Kunio.Game.Core
         /// <see cref="Humans"/>), followed by <see cref="Flow.CustomSkillState.Size"/> bytes only while a custom move plays.</summary>
         public byte[] SaveState()
         {
-            int size = _state.Humans != null ? ExtendedSnapshotSize : SnapshotSize;
-            byte[] snapshot = new byte[size + (_state.Moves.Active ? Flow.CustomSkillState.Size : 0)];
+            byte[] snapshot = new byte[StateSize + ExtensionSize];
             _ram.CopyTo(snapshot, 0);
-            snapshot[StateSize] = Flags;
-            snapshot[StateSize + 1] = _state.Pause;
-            snapshot[StateSize + 2] = _state.Kick;
-            _state.Passes.Save(snapshot.AsSpan(StateSize + 3));
-            _state.Supers.Save(snapshot.AsSpan(SupersAt));
-            _state.Replay.Save(snapshot.AsSpan(ReplayAt));
-            _state.Skills.Save(snapshot.AsSpan(SkillsAt));
-            _state.Humans?.Save(snapshot.AsSpan(SnapshotSize));
-            if (snapshot.Length > size) _state.Moves.Save(snapshot.AsSpan(size));
+            SaveExtension(snapshot.AsSpan(StateSize));
             return snapshot;
+        }
+
+        private int BaseExtensionSize => (_state.Humans != null ? ExtendedSnapshotSize : SnapshotSize) - StateSize;
+        private int ExtensionSize => BaseExtensionSize + (_state.Moves.Active ? Flow.CustomSkillState.Size : 0);
+
+        private void SaveExtension(Span<byte> bytes)
+        {
+            bytes[0] = Flags;
+            bytes[1] = _state.Pause;
+            bytes[2] = _state.Kick;
+            _state.Passes.Save(bytes.Slice(3));
+            _state.Supers.Save(bytes.Slice(SupersAt - StateSize));
+            _state.Replay.Save(bytes.Slice(ReplayAt - StateSize));
+            _state.Skills.Save(bytes.Slice(SkillsAt - StateSize));
+            _state.Humans?.Save(bytes.Slice(SnapshotSize - StateSize));
+            if (bytes.Length > BaseExtensionSize) _state.Moves.Save(bytes.Slice(BaseExtensionSize));
         }
 
         /// <summary>A snapshot from <see cref="SaveState"/>, or a bare RAM image (<see cref="StateSize"/> bytes, not frozen).</summary>
@@ -287,16 +294,25 @@ namespace Kunio.Game.Core
         /// set, the kick number while it is set; the pass state while it differs from a new match's (E17.c), the super shot state too while it does (E23.b; a match that never
         /// used it hashes as before), the skill state too while it does (E32.c); the whole
         /// <see cref="ExtendedSnapshotSize"/>-byte snapshot while <see cref="Humans"/> is set (E6.b).</summary>
-        public ulong Hash() => _state.Humans != null || _state.Replay.Active || _state.Skills.Active || _state.Moves.Active ? Hash(SaveState())
-            : _state.Supers.Active ? Hash(SaveState().AsSpan(0, ReplayAt))
-            : _state.Passes.Active ? Hash(SaveState().AsSpan(0, SupersAt))
-            : _state.Kick != 0 ? Hash(SaveState().AsSpan(0, StateSize + 3))
-            : _state.Pause != 0 ? Hash(SaveState().AsSpan(0, StateSize + 2))
-            : Flags != 0 ? Hash(SaveState().AsSpan(0, StateSize + 1)) : Hash(_ram);
-
-        public static ulong Hash(ReadOnlySpan<byte> state)
+        public ulong Hash()
         {
-            ulong h = 0xCBF29CE484222325UL;
+            ulong hash = Hash(_ram);
+            int size = ExtensionSize;
+            int length = _state.Humans != null || _state.Replay.Active || _state.Skills.Active || size > BaseExtensionSize ? size
+                : _state.Supers.Active ? ReplayAt - StateSize
+                : _state.Passes.Active ? SupersAt - StateSize
+                : _state.Kick != 0 ? 3 : _state.Pause != 0 ? 2 : Flags != 0 ? 1 : 0;
+            if (length == 0) return hash;
+            // Continue over the same serialized prefix without copying the RAM into a new snapshot each step.
+            Span<byte> extension = stackalloc byte[size];
+            SaveExtension(extension);
+            return AppendHash(hash, extension.Slice(0, length));
+        }
+
+        public static ulong Hash(ReadOnlySpan<byte> state) => AppendHash(0xCBF29CE484222325UL, state);
+
+        private static ulong AppendHash(ulong h, ReadOnlySpan<byte> state)
+        {
             foreach (byte b in state) { h ^= b; h *= 0x100000001B3UL; }
             return h;
         }

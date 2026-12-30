@@ -15,8 +15,9 @@ namespace Kunio.Game.Core
         /// 99EB profile 3; every step only 8409.</summary>
         internal static void Run862B(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            byte raw = ram[0x459 + x];
+            byte raw = cpu.Slot(x).Movement;
             if (raw < 0x80)
             {
                 ClassicActionTransition.InitializeMovement(ram, x, raw);
@@ -32,15 +33,16 @@ namespace Kunio.Game.Core
         /// when $0094,X = 0, else 99EB profile 4; then 8409.</summary>
         internal static void Run8651(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, x);
-            byte raw = ram[0x459 + x];
+            byte raw = cpu.Slot(x).Movement;
             if (raw < 0x80)
             {
                 ClassicActionTransition.InitializeMovement(ram, x, raw);
                 ClassicPlanarMotion.UpdateAngle(ram, x);
                 ClearVertical(ram, x);
             }
-            if (ram[0x94 + x] == 0) ClassicPlanarMotion.ApplyFriction(ram, x, 1, rom);
+            if (cpu.Slot(x).AnimationFrame == 0) ClassicPlanarMotion.ApplyFriction(ram, x, 1, rom);
             else ClassicPlanarMotion.SetProfileVelocity(ram, x, 4, rom);
             ClassicGroundMovement.Tail(ram, x, rom);
         }
@@ -48,7 +50,8 @@ namespace Kunio.Game.Core
         // $042E, $0420, $044A, $043C := 0 (in this order in the ROM; no reads in between).
         internal static void ClearVertical(Span<byte> ram, int x)
         {
-            ram[0x42E + x] = ram[0x420 + x] = ram[0x44A + x] = ram[0x43C + x] = 0;
+            var cpu = ClassicImage.From(ram);
+            cpu.Slot(x).VelocityZHigh = cpu.Slot(x).VelocityZLow = cpu.Slot(x).GravityHigh = cpu.Slot(x).GravityLow = 0;
         }
     }
 }

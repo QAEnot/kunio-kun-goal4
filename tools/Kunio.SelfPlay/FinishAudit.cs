@@ -15,13 +15,7 @@ internal sealed class FinishAudit(int side)
 
     public void Reset() => _age = _held = _failed = 0;
 
-    static int Depth(ReadOnlySpan<byte> ram, int o, int team)
-    {
-        int x = ram[0x314 + o] | ram[0x327 + o] << 8;
-        return team == 0 ? x - 112 : 912 - x;
-    }
-
-    static int Y(ReadOnlySpan<byte> ram, int o) => ram[0x34D + o] | ram[0x360 + o] << 8;
+    private int Depth(int x) => side == 0 ? x - 112 : 912 - x;
 
     public void Observe(ReadOnlySpan<byte> ram, int owner, List<MatchFact> facts, TeamLog team, bool changed, int frame, bool trailing)
     {
@@ -38,8 +32,9 @@ internal sealed class FinishAudit(int side)
             Reset();
             return;
         }
-        bool live = ram[0x59] == 2 && ram[0x58] == 0 && ram[0x5C] == 0;
-        if (!live) { _age = _held = 0; return; }
+        var state = new ClassicMatchState(ram);
+        if (!state.OnField || state.Flags != 0) { _age = _held = 0; return; }
+        var field = state.Fields;
         bool ours = owner >= 0 && (owner & 1) == side;
         if (_age > 0)
         {
@@ -57,11 +52,12 @@ internal sealed class FinishAudit(int side)
                 if (_changed && ChangedLoss < 0) ChangedLoss = _start;
                 _age = 0;
             }
-            else if (++_age > 120 || Depth(ram, 12, side) < 400) _age = 0;
+            else if (++_age > 120 || Depth(field.Ball.X) < 400) _age = 0;
             return;
         }
         if (!ours || owner >= 10) return;
-        int depth = Depth(ram, owner, side);
+        var carrier = field.Player(owner);
+        int depth = Depth(carrier.X);
         if (depth < 445 || depth >= 800) return;
         _age = 1;
         _held = 0;
@@ -70,11 +66,12 @@ internal sealed class FinishAudit(int side)
         _changed = changed;
         _trailing = trailing;
         _tight = false;
-        int y = Y(ram, owner);
+        int y = carrier.Y;
         for (int o = 1 - side; o < 10; o += 2)
         {
-            int dx = Depth(ram, o, side) - depth;
-            if (dx >= -8 && dx <= 96 && Math.Abs(Y(ram, o) - y) <= 42) _tight = true;
+            var opponent = field.Player(o);
+            int dx = Depth(opponent.X) - depth;
+            if (dx >= -8 && dx <= 96 && Math.Abs(opponent.Y - y) <= 42) _tight = true;
         }
         Visit(team.Attacks);
         if (_trailing) Visit(team.Trailing);

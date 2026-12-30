@@ -369,6 +369,11 @@ namespace Kunio.Game.Net.Client
                     if (Lobby?.Phase != lobby.Phase) ClearPreview();
                     Lobby = lobby;
                     if (Match != null && lobby.Phase != LobbyPhase.Match) EndMatch();
+                    else if (Match?.Session.Human == 0 && HumanNumber > 0)
+                    {
+                        Match.Session.JoinFromStands(HumanNumber);
+                        _role = HelloRole.Play;
+                    }
                     LobbyChanged?.Invoke();
                     break;
                 case Players players:

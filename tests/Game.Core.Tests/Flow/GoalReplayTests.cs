@@ -129,9 +129,9 @@ public class GoalReplayTests
         var ram = new byte[ClassicMatch.StateSize];
         ram[0x59] = 2;
         ram[0x4D6] = 4;
-        using var prime = PrimeControls.ForStep(state.Rules, ram, state.Humans);
+        using var bots = BotControls.ForStep(state.Rules, ram, state.Humans);
         int pad = state.Humans.HumanOf(4);
-        Assert.True(state.Humans.IsPrimePad(pad));
+        Assert.True(state.Humans.IsBotPad(pad));
         state.Replay.BeginStep(ram, state);
         state.Replay.Goal(ram, state.Humans);
         Assert.Equal(0, state.Replay.Owner);
@@ -179,7 +179,7 @@ public class GoalReplayTests
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
         var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
         var config = new MatchConfig(0, 0, halfSeconds: 600, simulationFps: fps, replaySeconds: GoalReplay.LastShot, replaySlowdown: 2);
-        var match = MatchStarter.Start(config, rom, seed).Match(rom, MatchRules.ForNetplay(config));
+        var match = MatchStarter.Start(config, rom, seed).Match(rom, MatchRules.ForCpuReplay(config));
         var pads = new byte[12];
         int kick = -1, scorer = -1, goal = -1, fade = -1;
         match.Facts = new();
@@ -309,7 +309,7 @@ public class GoalReplayTests
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
         var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
         var config = new MatchConfig(0, 0, halfSeconds: 600, simulationFps: fps, replaySeconds: seconds, replaySlowdown: slowdown);
-        var match = MatchStarter.Start(config, rom, seed).Match(rom, MatchRules.ForNetplay(config));
+        var match = MatchStarter.Start(config, rom, seed).Match(rom, MatchRules.ForCpuReplay(config));
         var pads = new byte[12];
         int goals = 0, board = 0, goalMusic = 0;
         match.Facts = new();

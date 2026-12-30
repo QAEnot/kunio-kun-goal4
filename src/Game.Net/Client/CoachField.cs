@@ -42,24 +42,23 @@ namespace Kunio.Game.Net.Client
         public int Facing(int obj) => _facing[obj];
         public int Picture(int obj) => _picture[obj];
 
-        public static int Score(ReadOnlySpan<byte> ram, int side)
-        {
-            int b = ram[0x52E + side];
-            return (b >> 4) * 10 + (b & 15);
-        }
+        public static int Score(ReadOnlySpan<byte> ram, int side) => new ClassicScoreboard(ram).Goals(side);
 
         public void Observe(ReadOnlySpan<byte> ram)
         {
-            Lead = Score(ram, _side) - Score(ram, _side ^ 1);
-            Seconds = ram[0x5C1] * 60 + ram[0x5C0] * 10 + ram[0x5BF];
-            FinalHalf = ram[0x559] != 0;
-            Kickoff = ram[0x58] == 0 && (ram[0x5C] & 1) != 0;
-            Live = ram[0x58] == 0 && ram[0x59] == 2 && (ram[0x5C] & 0x80) == 0;
-            Restart = (ram[0x5C] & 0x40) != 0;
-            int cx = ram[0xF0] | ram[0xF1] << 8, cy = ram[0xF2] | ram[0xF3] << 8;
+            var image = new ClassicMatchState(ram);
+            var board = image.Scoreboard;
+            var field = image.Fields;
+            Lead = board.Goals(_side) - board.Goals(_side ^ 1);
+            Seconds = board.Regulation.Seconds;
+            FinalHalf = board.HalfIndex != 0;
+            Kickoff = image.Screen == 0 && (image.Flags & 1) != 0;
+            Live = field.OnField && !field.PauseFlag;
+            Restart = (image.Flags & 0x40) != 0;
+            int cx = image.SpriteCameraX, cy = image.SpriteCameraY;
             SeeBall = false;
             BallPicture = -1;
-            Wind = ram[0x5FD] != 0; // the HUD's non-empty wind meter
+            Wind = image.WindStrength != 0; // the HUD's non-empty wind meter
             for (int o = 0; o <= Ball; o++)
             {
                 if (o < Ball)
@@ -67,10 +66,11 @@ namespace Kunio.Game.Net.Client
                     _facing[o] = 0;
                     _picture[o] = -1;
                 }
-                if ((ram[0x74 + o] & 0x7F) == 0x7F) continue; // retain last sighting
-                int x = ram[0x314 + o] | ram[0x327 + o] << 8, y = ram[0x34D + o] | ram[0x360 + o] << 8;
-                int z = Math.Max(0, (int)(short)(ram[0x386 + o] | ram[0x399 + o] << 8));
-                int line = y + ram[0xF5] - z;
+                var obj = field.Object(o);
+                if (!obj.Active) continue; // retain last sighting
+                int x = obj.X, y = obj.Y;
+                int z = Math.Max(0, (int)(short)obj.Z);
+                int line = y + image.SpriteOffsetY - z;
                 bool visible = _view switch
                 {
                     ClassicViewRule.Classic => (uint)(x - cx) < 256 && (uint)(line - cy) < WideView.FieldLines,
@@ -85,16 +85,16 @@ namespace Kunio.Game.Net.Client
                 if (o == Ball)
                 {
                     SeeBall = visible;
-                    if (visible) BallPicture = ram[0x74 + Ball] & 0x7F;
+                    if (visible) BallPicture = image.Animation(Ball) & 0x7F;
                 }
                 else if (visible)
                 {
-                    _facing[o] = (ram[0x74 + o] & 0x80) != 0 ? -1 : 1;
-                    _picture[o] = ram[0x74 + o] & 0x7F;
+                    _facing[o] = (image.Animation(o) & 0x80) != 0 ? -1 : 1;
+                    _picture[o] = image.Animation(o) & 0x7F;
                 }
                 _positions[o] = new PitchPoint(_side == 0 ? x - 112 : 912 - x, y, z);
             }
-            Owner = (SeeBall || Kickoff) && (ram[0x492] & 0x40) != 0 && ram[0x4D6] < 12 ? ram[0x4D6] : -1;
+            Owner = SeeBall || Kickoff ? field.Carrier : -1;
         }
 
         // Quantize off-screen objects to the same marker cells as HudMap.PitchMap.Position.

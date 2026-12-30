@@ -4,7 +4,13 @@ using Xunit.Abstractions;
 
 namespace Kunio.Game.Core.Tests;
 
+// The other test collections include allocation-heavy trace readers. Keep their GC
+// activity and process-wide ROM observers out of both strict Step measurements.
+[CollectionDefinition(nameof(StepAllocationMeasurements), DisableParallelization = true)]
+public sealed class StepAllocationMeasurements { }
+
 /// <summary>Deterministic seeded prefixes and opt-in Release measurements, never a claim of full-match acceptance.</summary>
+[Collection(nameof(StepAllocationMeasurements))]
 public class HeadlessPerformanceTests(ITestOutputHelper output)
 {
     private sealed record Prefix(byte[][] Pads, ulong[] Hashes, string? Frontier, bool Results);

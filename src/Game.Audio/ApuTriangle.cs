@@ -79,5 +79,18 @@ namespace Kunio.Game.Audio
 
         /// <summary>The sequencer value; a halted triangle keeps outputting its last step (no muting).</summary>
         public int Output => Sequence[Step];
+
+        internal void CopyFrom(ApuTriangle source)
+        {
+            Enabled = source.Enabled;
+            Length = source.Length;
+            Control = source.Control;
+            LinearReload = source.LinearReload;
+            Linear = source.Linear;
+            LinearReloadFlag = source.LinearReloadFlag;
+            Period = source.Period;
+            Timer = source.Timer;
+            Step = source.Step;
+        }
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace Kunio.Game.Core
 {
@@ -42,6 +43,9 @@ namespace Kunio.Game.Core
         /// 16 KiB source banks 00..06 at $8000-$BFFF and the fixed source bank
         /// (printed as 07 or FF) at $C000-$FFFF. Example: <c>Source(6, 0x9B7B)</c>.
         /// </summary>
+        // Most table lookups use a constant source bank. Inlining lets the
+        // JIT fold the bank selection while retaining the window checks.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static ClassicRomAddress Source(int sourceBank, ushort cpuAddress)
         {
             if (sourceBank == 0xFF) sourceBank = 7;
@@ -65,6 +69,7 @@ namespace Kunio.Game.Core
         /// Throws when the result would fall into another window, because the
         /// bank mapped there is not known from this address alone.
         /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ClassicRomAddress Offset(int delta)
         {
             int windowStart = CpuAddress & ~(BankSize - 1);
@@ -230,6 +235,7 @@ namespace Kunio.Game.Core
             }
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public byte ReadByte(ClassicRomAddress address)
         {
             int offset = address.PrgOffset;

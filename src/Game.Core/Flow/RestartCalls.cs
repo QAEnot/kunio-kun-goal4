@@ -11,24 +11,26 @@ namespace Kunio.Game.Core.Flow
 
         internal static void Poll(Span<byte> ram, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             var state = ClassicStepState.Current;
             if (state == null || (state.Rules == null && !state.PlayableCareer) ||
-                state.Pause != 0 || (ram[0x57] & 0x20) != 0 || ram[0x55B] == ClassicKickoffSetup.PenaltyRestart) return;
+                state.Pause != 0 || new ClassicFieldState(ram).Shootout || cpu.Restart == ClassicKickoffSetup.PenaltyRestart) return;
             var passes = state.Passes;
             if (passes.RestartCall != 0 && passes.RestartCall != Waiting) return;
             passes.RestartCall = Waiting;
             // The previous owner can still be in $04D6 on the first frame of the formation.
-            int taker = ram[0x59] == 1 ? ram[0x52A] & 1 : ram[0x4D6];
+            int taker = cpu.Subscreen == 1 ? cpu.Team(0).SideFlags & 1 : new ClassicFieldState(ram).LastOwner;
             var humans = state.Humans;
+            var window = new ClassicPadWindow(ram);
             int count = humans == null ? ClassicPadPoll.PadCount : HumanControl.Humans;
             for (int i = 0; i < count; i++)
             {
-                int press = humans == null ? ram[0x08 + i] : humans.Record(i + 1)[1];
+                int press = humans == null ? window.Presses[i] : humans.Record(i + 1)[1];
                 if ((press & Select) == 0) continue;
-                int obj = humans == null ? ram[0x568 + i] : humans.Object(i + 1);
+                int obj = humans == null ? window.Assignments[i] : humans.Object(i + 1);
                 // The caller can still run into view before the kick. Only the release
                 // determines visibility, and a later call never replaces the first.
-                if (!Teammate(taker, obj) || ram[0x650 + obj] >= 0x80) continue;
+                if (!Teammate(taker, obj) || window.IsCpu(obj)) continue;
                 passes.RestartCall = (byte)(obj + 1);
                 ClassicSoundEffects.Request(ram, Beep, rom);
                 return;
@@ -39,19 +41,21 @@ namespace Kunio.Game.Core.Flow
         // queues ball $04, whose next handler computes the actual direction.
         internal static void AfterStep(Span<byte> ram, ClassicStepState state)
         {
-            if (ram[0x59] == 6 && ram[0x5A] != 6) state.Passes.RestartCall = 0;
-            if (ram[0x59] == 1 || ram[0x59] == 6 || state.FieldPaused(ram)) return;
-            int owner = ram[0x4D6];
-            if (ram[0x59] == 2 && owner <= HumanControl.LastObject)
+            var cpu = ClassicImage.From(ram);
+            if (cpu.Subscreen == 6 && cpu.PreviousSubscreen != 6) state.Passes.RestartCall = 0;
+            if (cpu.Subscreen == 1 || cpu.Subscreen == 6 || state.FieldPaused(ram)) return;
+            var field = new ClassicFieldState(ram);
+            int owner = field.LastOwner;
+            if (cpu.Subscreen == 2 && owner <= HumanControl.LastObject)
             {
-                int action = ram[0x459 + owner] & 0x7F;
-                if (ram[0x465] == 4 || action == 8 || action == 0x0A) return;
+                int action = cpu.Slot(owner).Movement & 0x7F;
+                if (cpu.Ball.Movement == 4 || action == 8 || action == 0x0A) return;
                 // A free kick returns to play on pickup. Queue the normal pass on
                 // that touch only, never on a later possession or a timed-out restart.
-                if (ram[0x5A] == 1 && (ram[0x492] & 0x40) != 0 &&
+                if (cpu.PreviousSubscreen == 1 && field.Held &&
                     Teammate(owner, state.Passes.RestartCall - 1))
                 {
-                    ram[0x479 + owner] = 0x0A;
+                    cpu.Slot(owner).QueuedAction = 0x0A;
                     return;
                 }
             }
@@ -77,11 +81,13 @@ namespace Kunio.Game.Core.Flow
         // have moved before the ball handler. Exclude the area covered by the HUD.
         private static bool Eligible(ReadOnlySpan<byte> ram, ClassicViewRule rule, int owner, int obj)
         {
-            if (!Teammate(owner, obj) || ram[0xD9 + obj] == 0 || (ram[0x74 + obj] & 0x7F) == 0x7F) return false;
-            int cx = ram[0xF0] | ram[0xF1] << 8, cy = ram[0xF2] | ram[0xF3] << 8;
-            int x = ram[0x314 + obj] | ram[0x327 + obj] << 8;
-            int y = (ram[0x34D + obj] | ram[0x360 + obj] << 8) + ram[0xF5] -
-                (short)(ram[0x386 + obj] | ram[0x399 + obj] << 8);
+            var cpu = ClassicImage.From(ram);
+            if (!Teammate(owner, obj) || cpu.Slot(obj).Visibility == 0) return false;
+            var player = new ClassicFieldState(ram).Player(obj);
+            if (!player.Active) return false;
+            int cx = cpu.Camera.ProjectionX, cy = cpu.Camera.ProjectionY;
+            int x = player.X;
+            int y = player.Y + cpu.SpriteOffsetY - (short)player.Z;
             // Fill crops its 640x256 area to the client window. The minimum
             // 416x184 field (ModernView.Layout) is visible on every peer.
             return (uint)(y - cy) < WideView.FieldLines && (rule == ClassicViewRule.Classic

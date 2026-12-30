@@ -57,10 +57,11 @@ namespace Kunio.Game.Core
 
         internal static void Contact(ReadOnlySpan<byte> ram, int player, int movement)
         {
+            var cpu = ClassicImage.From(ram);
             // AEAA has already set the catch flag (and ended a shootout kick) before AD8B.
             var state = ClassicStepState.Current;
-            if (state == null || (ram[0x5C] != 0 && movement != 0x0F)) return;
-            int incoming = ram[0x465] & 0x7F;
+            if (state == null || (cpu.MatchFlags != 0 && movement != 0x0F)) return;
+            int incoming = cpu.Ball.Movement & 0x7F;
             bool free = incoming == 1 || (incoming >= 4 && incoming <= 8);
             state.Facts?.Add(new MatchFact(MatchAction.Contact, player, movement, free && Threat(ram, player & 1)));
         }
@@ -69,23 +70,25 @@ namespace Kunio.Game.Core
         // 06:BB89..BB96 goal mouth, BotKeepers.Rolling horizon. Integrate mutates wind, so work on a copy.
         private static bool Threat(ReadOnlySpan<byte> ram, int side)
         {
-            int vx = (short)(ram[0x3F4] | ram[0x402] << 8);
+            var cpu = ClassicImage.From(ram);
+            int vx = (short)(cpu.Ball.VelocityX);
             if (side == 0 ? vx >= 0 : vx <= 0) return false;
             Span<byte> copy = stackalloc byte[ClassicMatch.StateSize];
+            var ballImage = ClassicImage.From(copy);
             ram.CopyTo(copy);
             for (int step = 0; step <= 64; step++)
             {
-                int x = copy[0x320] | copy[0x333] << 8;
+                int x = ballImage.Ball.X;
                 if (side == 0 ? x <= 0x70 : x > 0x390)
                 {
-                    int y = copy[0x359] | copy[0x36C] << 8;
-                    int z = copy[0x392] | copy[0x3A5] << 8;
+                    int y = ballImage.Ball.Y;
+                    int z = ballImage.Ball.Z;
                     return y > 0xA4 && y <= 0xE4 && z <= 0x2F;
                 }
                 ClassicMotionIntegrator.Integrate(copy, 12);
-                if (copy[0x3A5] >= 0x80)
+                if (ballImage.Ball.ZHigh >= 0x80)
                 {
-                    copy[0x392] = copy[0x3A5] = copy[0x42C] = copy[0x43A] = 0;
+                    ballImage.Ball.ZLow = ballImage.Ball.ZHigh = ballImage.Ball.VelocityZLow = ballImage.Ball.VelocityZHigh = 0;
                 }
             }
             return false;

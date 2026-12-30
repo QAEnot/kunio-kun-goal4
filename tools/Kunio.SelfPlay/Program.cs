@@ -7,10 +7,11 @@ using Kunio.SelfPlay;
 
 if (args.Length != 2 && !(args.Length == 4 && args[0] == "--review") &&
     !(args.Length == 3 && args[0] is "--control" or "--control-train" or "--finish" or "--finish-train") &&
-    !(args.Length == 3 && args[0] is "--compare" or "--hard" or "--skills" or "--combinations" or "--teamwork" or "--recovery" or "--zones" or "--defence" or "--penalties" or "--variety" or "--practice" or "--adaptive" or "--returns" or "--returns-train" or "--field" or "--field-train"))
+    !(args.Length == 3 && args[0] is "--levels" or "--compare" or "--hard" or "--skills" or "--combinations" or "--teamwork" or "--recovery" or "--zones" or "--defence" or "--penalties" or "--variety" or "--practice" or "--adaptive" or "--returns" or "--returns-train" or "--field" or "--field-train"))
 {
     Console.Error.WriteLine("Usage: Kunio.SelfPlay <classic pack> <new report directory>");
     Console.Error.WriteLine("       Kunio.SelfPlay --review <classic pack> <challenge.json> <new report directory>");
+    Console.Error.WriteLine("       Kunio.SelfPlay --levels <classic pack> <new report directory>");
     Console.Error.WriteLine("       Kunio.SelfPlay --compare <classic pack> <new comparison.json>");
     Console.Error.WriteLine("       Kunio.SelfPlay --hard <classic pack> <new report directory>");
     Console.Error.WriteLine("       Kunio.SelfPlay --skills <classic pack> <new report directory>");
@@ -37,6 +38,8 @@ catch (Exception error)
 
 static int Run(string[] args)
 {
+    if (args.Length == 3 && args[0] == "--levels")
+        return LevelTrial.Run(ContentPack.LoadSet(args[1]), args[2]);
     if (args.Length == 3 && args[0] is "--finish" or "--finish-train")
         return ReturnTrial.Run(ContentPack.LoadSet(args[1]), args[2], args[0] == "--finish-train", control: true, finish: true);
     if (args.Length == 3 && args[0] is "--control" or "--control-train")

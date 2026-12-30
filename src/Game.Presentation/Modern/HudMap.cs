@@ -1,3 +1,4 @@
+using Kunio.Game.Core;
 using System;
 using Kunio.Game.Core.Flow;
 using Kunio.Game.Presentation.Ppu;
@@ -49,8 +50,8 @@ namespace Kunio.Game.Presentation.Modern
 
             public (int X, int Y) Position(ReadOnlySpan<byte> ram, int o)
             {
-                int x = ram[0x314 + o] | ram[0x327 + o] << 8;
-                int y = ram[0x34D + o] | ram[0x360 + o] << 8;
+                var slot = new ClassicImageReader(ram).Slot(o);
+                int x = slot.X, y = slot.Y;
                 int halfWidth = Centre - FarLeft + (Clamp(y - Far, 0, Near - Far) >> 3);
                 int dx = (x - Centre) * (MidX - Left);
                 int px = MidX + (dx + (dx < 0 ? -halfWidth : halfWidth) / 2) / halfWidth;

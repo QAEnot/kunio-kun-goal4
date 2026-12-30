@@ -64,14 +64,15 @@ namespace Kunio.Game.Net.Simulation
 
         public void Play(ReadOnlySpan<byte> ram, HumanControl humans, HumanControl bots, Span<byte> inputs, bool series)
         {
-            if (ram[0x58] != 0 || (ram[0x59] != 1 && ram[0x59] != 2))
+            var image = new ClassicMatchState(ram);
+            if (image.Screen != 0 || (image.Subscreen != 1 && image.Subscreen != 2))
             {
                 End(ram);
                 return;
             }
-            if (series || ram[0x55B] == ClassicKickoffSetup.PenaltyRestart)
+            if (series || image.Restart == ClassicKickoffSetup.PenaltyRestart)
             {
-                int obj = series ? ram[0x5CC] & 15 : ClassicKickoffSetup.PenaltyKicker(ram, humans);
+                int obj = series ? image.ShootoutCounter & 15 : ClassicKickoffSetup.PenaltyKicker(ram, humans);
                 if (obj > HumanControl.LastObject) return;
                 if (_kicker != obj)
                 {
@@ -89,7 +90,7 @@ namespace Kunio.Game.Net.Simulation
             var ball = _field[CoachField.Ball];
             _track.Watch(ball, _field.SeeBall);
             _ticks++;
-            if (ram[0x59] == 2 || !series) _inPlay++;
+            if (image.Subscreen == 2 || !series) _inPlay++;
             if (_adaptive && _field.SeeBall && _field.Owner < 0 && _direction * _track.Vx > 2 &&
                 _direction * (_field[keeper].X - ball.X) >= 0)
                 _lane = Math.Abs(ball.Y - Centre) < 6 ? 0 : Math.Sign(ball.Y - Centre);

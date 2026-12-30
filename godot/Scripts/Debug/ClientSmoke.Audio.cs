@@ -1,3 +1,4 @@
+using Kunio.Game.Core;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -131,7 +132,7 @@ internal sealed partial class ClientSmoke
         var state = start.Ram.ToArray();
         foreach (byte tune in T358Music.List.Skip(1))
         {
-            state[0x55A] = tune;
+            new ClassicMatchEditor(state).SetFieldTune(tune);
             CheckFieldTune(config, state, tune);
         }
         GD.Print("KUNIO SMOKE NET MUSIC all field tunes ok");

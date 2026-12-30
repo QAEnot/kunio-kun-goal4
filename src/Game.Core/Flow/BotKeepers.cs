@@ -26,8 +26,9 @@ namespace Kunio.Game.Core.Flow
         /// <summary>The level of keeper <paramref name="x"/>: Normal for a field player, a keeper a human plays, or a match without rules.</summary>
         internal static BotSpeed Level(ReadOnlySpan<byte> ram, int x)
         {
-            if (x < 0x0A || x > 0x0B || ram[0x650 + x] < 0x80) return BotSpeed.Normal;
-            return t_sides is { } sides ? sides[x & 1] : T358Bots.Coaching(x & 1);
+            var cpu = ClassicImage.From(ram);
+            if (x < 0x0A || x > 0x0B || cpu.Slot(x).Control < 0x80) return BotSpeed.Normal;
+            return t_sides is { } sides ? sides[x & 1] : T358Bots.Coaching(x);
         }
 
         private const int Ball = 0x0C;
@@ -36,15 +37,16 @@ namespace Kunio.Game.Core.Flow
         /// the ball's Y then, the X velocity's sign.</summary>
         internal static (int Steps, int Y, bool Leftward)? Incoming(ReadOnlySpan<byte> ram, int x)
         {
-            if ((ram[0x459 + Ball] & 0x7F) != 5 || (ram[0x4F0] | ram[0x4C9]) == 0) return null;
-            int vx = (short)(ram[0x3E8 + Ball] | ram[0x3F6 + Ball] << 8);
-            int dx = (ram[0x314 + x] | ram[0x327 + x] << 8) - (ram[0x314 + Ball] | ram[0x327 + Ball] << 8);
+            var cpu = ClassicImage.From(ram);
+            if ((cpu.Slot(Ball).Movement & 0x7F) != 5 || (cpu.Ball.Health | cpu.Ball.ActionTimer) == 0) return null;
+            int vx = (short)(cpu.Slot(Ball).VelocityX);
+            int dx = (cpu.Slot(x).X) - (cpu.Slot(Ball).X);
             if (vx == 0 || (dx < 0) != (vx < 0)) return null;
             int adx = dx < 0 ? -dx : dx, avx = vx < 0 ? -vx : vx;
             int steps = (adx << 8) / avx;
             if (steps > 64) return null;
-            int vy = (short)(ram[0x404 + Ball] | ram[0x412 + Ball] << 8);
-            int y = (ram[0x34D + Ball] | ram[0x360 + Ball] << 8) + ((vy * steps) >> 8);
+            int vy = (short)(cpu.Slot(Ball).VelocityY);
+            int y = (cpu.Slot(Ball).Y) + ((vy * steps) >> 8);
             return (steps, y, vx < 0);
         }
 
@@ -55,13 +57,14 @@ namespace Kunio.Game.Core.Flow
         /// </summary>
         internal static (int Steps, int Y, bool Leftward)? Rolling(ReadOnlySpan<byte> ram, int x)
         {
-            if ((ram[0x492] & 0x40) != 0) return null;
-            if ((ram[0x459 + Ball] & 0x7F) == 5 && (ram[0x4F0] | ram[0x4C9]) != 0) return null;
-            int vx = (short)(ram[0x3E8 + Ball] | ram[0x3F6 + Ball] << 8);
+            var cpu = ClassicImage.From(ram);
+            if ((cpu.Ball.StateFlags & 0x40) != 0) return null;
+            if ((cpu.Slot(Ball).Movement & 0x7F) == 5 && (cpu.Ball.Health | cpu.Ball.ActionTimer) != 0) return null;
+            int vx = (short)(cpu.Slot(Ball).VelocityX);
             bool left = (x & 1) == 0;                                            // side 0 defends low X
             if (vx == 0 || (vx < 0) != left) return null;
-            int bx = ram[0x314 + Ball] | ram[0x327 + Ball] << 8, by = ram[0x34D + Ball] | ram[0x360 + Ball] << 8;
-            int vy = (short)(ram[0x404 + Ball] | ram[0x412 + Ball] << 8);
+            int bx = cpu.Slot(Ball).X, by = cpu.Slot(Ball).Y;
+            int vy = (short)(cpu.Slot(Ball).VelocityY);
             int avx = vx < 0 ? -vx : vx;
             int line = left ? 0x70 : 0x390;
             int toLine = left ? bx - line : line - bx;
@@ -70,7 +73,7 @@ namespace Kunio.Game.Core.Flow
             if (steps > 64) return null;
             int y = by + ((vy * steps) >> 8);
             if (y < 0x95 || y > 0xF3) return null;
-            int kx = ram[0x314 + x] | ram[0x327 + x] << 8;
+            int kx = cpu.Slot(x).X;
             int toKeeper = left ? bx - kx : kx - bx;
             if (toKeeper < 0) return null;
             int k = (toKeeper << 8) / avx;
@@ -80,11 +83,12 @@ namespace Kunio.Game.Core.Flow
         /// <summary>After the order handlers of 03:8015: the shot reading of the Medium and Hard keepers.</summary>
         internal static void ReadShots(Span<byte> ram, ClassicPrgRom rom)
         {
-            if (ram[0x59] != 2) return;
+            var cpu = ClassicImage.From(ram);
+            if (cpu.Subscreen != 2) return;
             for (int x = 0x0A; x <= 0x0B; x++)
             {
                 BotSpeed level = Level(ram, x);
-                if (level == BotSpeed.Normal || ram[0x67C + x] >= 0x80) continue;     // the keeper's own play (06:AD41 category by $067C+X)
+                if (level == BotSpeed.Normal || cpu.Team(x).Direction >= 0x80) continue;     // the keeper's own play (06:AD41 category by $067C+X)
                 if (Incoming(ram, x) is { } a) { ReadShot(ram, x, a, level, rom); continue; }
                 int roll = t_roll != 0 ? t_roll : Roll;
                 if (level != BotSpeed.Hard || roll < 0 || !(Rolling(ram, x) is { } b)) continue;
@@ -127,30 +131,32 @@ namespace Kunio.Game.Core.Flow
         /// <summary>The keeper keeps the original's catch of this ball (<see cref="CatchMargin"/>).</summary>
         internal static bool Catches(ReadOnlySpan<byte> ram, int x, ClassicPrgRom rom, BotSpeed level)
         {
+            var cpu = ClassicImage.From(ram);
             int margin = t_margin != 0 ? t_margin : CatchMargin(level);
-            int duel = ClassicCpuSpace.Bank06(rom, 0xB03C + (ram[0x4FD + x] & 3)) + ram[0x4E4 + x] - ram[0x4F0];
+            int duel = ClassicCpuSpace.Bank06(rom, 0xB03C + (cpu.Slot(x).Behavior & 3)) + cpu.Slot(x).Health - cpu.Ball.Health;
             return duel >= margin;
         }
 
         private static void ReadShot(Span<byte> ram, int x, (int Steps, int Y, bool Leftward) a, BotSpeed level, ClassicPrgRom rom)
         {
-            int movement = ram[0x459 + x] & 0x7F;
+            var cpu = ClassicImage.From(ram);
+            int movement = cpu.Slot(x).Movement & 0x7F;
             if (Deflecting(movement)) return;
             if (Catches(ram, x, rom, level)) return;
-            int ky = ram[0x34D + x] | ram[0x360 + x] << 8;
+            int ky = cpu.Slot(x).Y;
             int aim = t_aim != 0 ? (t_aim < 0 ? 0 : t_aim) : Aim;
             int target = a.Y < MouthMiddle ? a.Y + aim : a.Y - aim;
             int dy = target - ky;
             byte face = a.Leftward ? (byte)0x40 : (byte)0xC0;                      // 04:B727: right $40, left $C0
             int lead = t_lead != 0 ? t_lead : Lead;
             int reach = t_reach != 0 ? (t_reach < 0 ? 0 : t_reach) : Reach;
-            int gap = (ram[0x314 + x] | ram[0x327 + x] << 8) - (ram[0x314 + Ball] | ram[0x327 + Ball] << 8);
+            int gap = (cpu.Slot(x).X) - (cpu.Slot(Ball).X);
             if (a.Steps <= lead || (gap < 0 ? -gap : gap) <= reach)
             {
                 int near = t_near != 0 ? t_near : Near;
                 int action = t_action != 0 ? t_action : (dy < near && dy > -near ? 0x54 : 0x3E);
-                ram[0x479 + x] = (byte)action;
-                ram[0x4B0 + x] = action == 0x28 || action == 0x3E ? (dy < 0 ? (byte)0x00 : (byte)0x80) : face;
+                cpu.Slot(x).QueuedAction = (byte)action;
+                cpu.Slot(x).NewAngle = action == 0x28 || action == 0x3E ? (dy < 0 ? (byte)0x00 : (byte)0x80) : face;
                 return;
             }
             WalkTo(ram, x, target, rom);
@@ -159,8 +165,9 @@ namespace Kunio.Game.Core.Flow
         /// <summary>The keeper walks along its X to <paramref name="y"/> (the slot $0620.. and 03:AE37 / 03:985F).</summary>
         private static void WalkTo(Span<byte> ram, int x, int y, ClassicPrgRom rom)
         {
-            ram[0x620 + x] = ram[0x314 + x]; ram[0x62C + x] = ram[0x327 + x];
-            ram[0x638 + x] = (byte)y; ram[0x644 + x] = (byte)(y >> 8);
+            var cpu = ClassicImage.From(ram);
+            cpu.Slot(x).TargetXLow = cpu.Slot(x).XLow; cpu.Slot(x).TargetXHigh = cpu.Slot(x).XHigh;
+            cpu.Slot(x).TargetYLow = (byte)y; cpu.Slot(x).TargetYHigh = (byte)(y >> 8);
             ClassicAiTeam.SlotOffset(ram, x);
             ClassicAiTeam.ChaseAction(ram, x, rom);
         }

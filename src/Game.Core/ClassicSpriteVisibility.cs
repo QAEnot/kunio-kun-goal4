@@ -22,7 +22,6 @@ namespace Kunio.Game.Core
     /// </summary>
     public static class ClassicSpriteVisibility
     {
-        private const int List = 0xA1, Count = 0xF4, Key = 0xC1, Visible = 0xD9;
 
         /// <summary>Far $14. The far-call wrapper's RAM effects are applied by the caller.</summary>
         public static void Update(Span<byte> ram) => Update(ram, ClassicViewRule.Classic);
@@ -42,20 +41,23 @@ namespace Kunio.Game.Core
         // B26E
         private static void Cull(Span<byte> ram, ClassicViewRule rule)
         {
-            for (int i = 0x12; i >= 0; i--) ram[Visible + i] = 0;
-            ram[0xF5] = ram[0xF3] != 0 ? (byte)0x10 : (byte)0;
-            if (ram[Count] == 0) return;
-            int cameraX = ram[0xF0] | ram[0xF1] << 8;
-            int up = rule == ClassicViewRule.Fill ? FillView.Up(ram[0xF2] | ram[0xF3] << 8) : 0;
+            var cpu = ClassicImage.From(ram);
+            cpu.VisibilityFlags.Clear();
+            cpu.SpriteOffsetY = cpu.Camera.ProjectionYHigh != 0 ? (byte)0x10 : (byte)0;
+            if (cpu.SpriteCount == 0) return;
+            int cameraX = cpu.Camera.ProjectionX;
+            int up = rule == ClassicViewRule.Fill ? FillView.Up(cpu.Camera.ProjectionY) : 0;
             int x = 0;
             while (true)
             {
-                int entry = ram[List + x];
-                int y = entry & 0x1F;
+                int entry = cpu.SpriteList(x);
+                var item = cpu.Slot(entry & 0x1F);
                 bool remove;
-                int screenX = ((ram[0x314 + y] | ram[0x327 + y] << 8) - (ram[0xF0] | ram[0xF1] << 8)) & 0xFFFF;
-                ram[0x3AF + y] = (byte)screenX;
-                int objectX = ram[0x314 + y] | ram[0x327 + y] << 8;
+                int objectX = item.X;
+                // Visibility of slot 23 aliases projection X low. The ROM
+                // reads the live projection again after every earlier entry.
+                int screenX = (objectX - cpu.Camera.ProjectionX) & 0xFFFF;
+                item.ScreenX = (byte)screenX;
                 bool outside = rule switch
                 {
                     ClassicViewRule.Wide => !WideView.Contains(cameraX, objectX),
@@ -65,28 +67,28 @@ namespace Kunio.Game.Core
                 if (outside) remove = true;
                 else
                 {
-                    int s = ((ram[0x34D + y] | ram[0x360 + y] << 8) + ram[0xF5]) & 0xFFFF;
-                    s = (s - (ram[0xF2] | ram[0xF3] << 8)) & 0xFFFF;
-                    ram[0x2C] = (byte)s;
-                    ram[0x3D5 + y] = (byte)s;
-                    ram[0x2D] = (byte)(s >> 8);
-                    int raised = (s - (ram[0x386 + y] | ram[0x399 + y] << 8)) & 0xFFFF;
-                    ram[0x3C2 + y] = (byte)raised;
+                    int s = (item.Y + cpu.SpriteOffsetY) & 0xFFFF;
+                    s = (s - cpu.Camera.ProjectionY) & 0xFFFF;
+                    cpu.Scratch[0x2C] = (byte)s;
+                    item.ScreenY = (byte)s;
+                    cpu.Scratch[0x2D] = (byte)(s >> 8);
+                    int raised = (s - item.Z) & 0xFFFF;
+                    item.LiftedY = (byte)raised;
                     bool flagged;
                     // On the page: the high byte is 0 (16-bit 0..255); under Fill also up to `up` lines above it.
                     bool sOnPage = OnPage(s, up);
                     if (OnPage(raised, up))
                     {
-                        if (ram[0x2D] != 0) ram[0x3D5 + y] = 0xFF;                      // renderer byte, as the ROM
-                        ram[Visible + y] = 1;                                   // B2DF
-                        flagged = (ram[List + x] & 0x20) != 0;
+                        if (cpu.Scratch[0x2D] != 0) item.ScreenY = 0xFF;                      // renderer byte, as the ROM
+                        item.Visibility = 1;                                   // B2DF
+                        flagged = (cpu.SpriteList(x) & 0x20) != 0;
                         if (!flagged) { remove = false; goto Next; }
                     }
                     // B2EB
-                    flagged = (ram[List + x] & 0x20) != 0;
+                    flagged = (cpu.SpriteList(x) & 0x20) != 0;
                     if (!flagged) remove = true;
                     else if (sOnPage) remove = false;
-                    else { ram[0x3D5 + y] = 0xFF; remove = true; }
+                    else { item.ScreenY = 0xFF; remove = true; }
                 }
             Next:
                 if (remove)
@@ -94,15 +96,15 @@ namespace Kunio.Game.Core
                     // B2FB: drop entry x, shifting the rest down (the copy runs at least once).
                     int k = x;
                     x = (x - 1) & 0xFF;
-                    ram[Count]--;
+                    cpu.SpriteCount--;
                     do
                     {
-                        ram[List + k] = ram[List + k + 1];
+                        cpu.SpriteList(k) = cpu.SpriteList(k + 1);
                         k = (k + 1) & 0xFF;
-                    } while (k < ram[Count]);
+                    } while (k < cpu.SpriteCount);
                 }
                 x = (x + 1) & 0xFF;                                              // B30D
-                if (x >= ram[Count]) return;
+                if (x >= cpu.SpriteCount) return;
             }
         }
 
@@ -115,32 +117,33 @@ namespace Kunio.Game.Core
         // B20D
         private static void Sort(Span<byte> ram)
         {
+            var cpu = ClassicImage.From(ram);
             int x = 0;
             do
             {
-                int y = ram[List + x] & 0x1F;
-                ram[Key + x] = (byte)(ram[0x34D + y] - ram[0xEE]);
+                int y = cpu.SpriteList(x) & 0x1F;
+                cpu.SpriteKey(x) = (byte)(cpu.Slot(y).YLow - cpu.Camera.ScrollYLow);
                 x++;
-            } while (x < ram[Count]);
-            ram[0x2B] = ram[Count];
-            if (ram[0x2B] == 0) return;
-            ram[0x2B]--;
-            while (ram[0x2B] != 0)
+            } while (x < cpu.SpriteCount);
+            cpu.Scratch[0x2B] = cpu.SpriteCount;
+            if (cpu.Scratch[0x2B] == 0) return;
+            cpu.Scratch[0x2B]--;
+            while (cpu.Scratch[0x2B] != 0)
             {
-                ram[0x1C] = 0;
-                for (x = 0; x < ram[0x2B]; x++)
+                cpu.Scratch[0x1C] = 0;
+                for (x = 0; x < cpu.Scratch[0x2B]; x++)
                 {
-                    if (ram[Key + x] >= ram[Key + x + 1]) continue;
-                    ram[0x1F] = ram[List + x + 1];
-                    ram[List + x + 1] = ram[List + x];
-                    ram[List + x] = ram[0x1F];
-                    ram[0x1F] = ram[Key + x + 1];
-                    ram[Key + x + 1] = ram[Key + x];
-                    ram[Key + x] = ram[0x1F];
-                    ram[0x1C]++;
+                    if (cpu.SpriteKey(x) >= cpu.SpriteKey(x + 1)) continue;
+                    cpu.Scratch[0x1F] = cpu.SpriteList(x + 1);
+                    cpu.SpriteList(x + 1) = cpu.SpriteList(x);
+                    cpu.SpriteList(x) = cpu.Scratch[0x1F];
+                    cpu.Scratch[0x1F] = cpu.SpriteKey(x + 1);
+                    cpu.SpriteKey(x + 1) = cpu.SpriteKey(x);
+                    cpu.SpriteKey(x) = cpu.Scratch[0x1F];
+                    cpu.Scratch[0x1C]++;
                 }
-                if (ram[0x1C] == 0) return;
-                ram[0x2B]--;
+                if (cpu.Scratch[0x1C] == 0) return;
+                cpu.Scratch[0x2B]--;
             }
         }
     }

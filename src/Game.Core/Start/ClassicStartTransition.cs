@@ -14,10 +14,12 @@ namespace Kunio.Game.Core
         {
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
+            var cpu = ClassicImage.From(ram);
+            var menu = new ClassicMenuState(ram);
             ClassicHalfTimeCondition.Run(ram, rom);
-            ram[0x5CC] = 0;
-            ram[0x58] = 0;
-            ram[0x59] = 0;
+            menu.Team = 0;
+            cpu.Screen = 0;
+            cpu.Subscreen = 0;
             ClassicSecondHalfSetup.Run(ram, rom);
             ClassicCpuSpace.FarCallEffects(ram, rom, 0x1F);
             ClassicTeamStats.Run(ram, rom, japanCareer);

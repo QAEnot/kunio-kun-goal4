@@ -92,6 +92,7 @@ public sealed class UiOptionRow : UiElement
 
     /// <summary>E18.g: every value white, as on T358's main menu (the marker alone shows the choice); else the chosen one only.</summary>
     public bool Bright { get; set; }
+    public bool MarkerAbove { get; set; }
 
     /// <summary>Gap between the label and the first value, pixels.</summary>
     public int LabelGap { get; set; } = 16;
@@ -137,7 +138,11 @@ public sealed class UiOptionRow : UiElement
         {
             int w = UiCanvas.Measure(Values[i]);
             canvas.Choice(x, Y, Values[i], i == _selected, Picked, Bright);
-            if (focused && i == _selected) canvas.Marker(x - 8, Y);
+            if (focused && i == _selected)
+            {
+                if (MarkerAbove) canvas.Marker(x + (w - 8) / 2, Y - 12);
+                else canvas.Marker(x - 8, Y);
+            }
             x += w + 8;
         }
     }

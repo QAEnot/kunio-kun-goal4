@@ -29,14 +29,14 @@ public partial class KitView : UiScreenView
         MatchConfig config = KunioSession.Config ?? new MatchConfig();
         T358SpriteImage? image = KunioSession.SpriteImage;
         KitPick pick = KitPick.Default(Team == config.HostTeam ? 0 : 1);
-        System.Func<byte, bool>? clashes = null;
+        System.Func<KitPick, bool>? clashes = null;
         if (image != null)
         {
             // The match's picks (team select's, else the saved or default kit and a random one for a computer side).
             if (MatchKitChoice.Picks[0]?.Team != config.Team(0) || MatchKitChoice.Picks[1]?.Team != config.Team(1))
                 MatchKitChoice.PicksFor(config, image, unchecked((uint)System.Environment.TickCount));
             pick = MatchKitChoice.Picks[Team]!.Value.Pick;
-            clashes = field => KitPick.Clashes(image, field, MatchKitChoice.Picks[Team ^ 1]!.Value.Pick.Field);
+            clashes = own => KitPick.Clashes(image, own, MatchKitChoice.Picks[Team ^ 1]!.Value.Pick);
         }
         TeamLineup lineup = config.Lineup(Team);
         int team = Kunio.Client.Boot.TeamChoice.ImageTeam(config, Team);   // E7.u: a mod team's own art

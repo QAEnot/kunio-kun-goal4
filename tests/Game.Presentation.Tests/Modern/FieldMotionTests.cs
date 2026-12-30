@@ -11,6 +11,31 @@ namespace Kunio.Game.Presentation.Tests;
 public sealed class FieldMotionTests(ITestOutputHelper output)
 {
     [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void StadiumRunnerAndStandShareTheRoundedScroll(int direction)
+    {
+        var ram = new byte[ClassicMatch.StateSize];
+        var image = new ClassicImage(ram);
+        image.FramesPerStep = 3;
+        var editor = new ClassicMatchEditor(ram);
+        editor.SetSpritePosition(0, 412, 100, 0);
+        image.Camera.ProjectionXWord.Write(264);
+        var motion = new FieldMotion();
+        motion.Begin(ram);
+        editor.SetSpritePosition(0, 412 + direction * 5, 100, 0);
+        image.Camera.ProjectionXWord.Write(264 + direction * 4);
+        motion.End(ram);
+        var picture = new byte[ram.Length];
+        foreach (int offset in new[] { 0, direction, direction })
+        {
+            Assert.True(motion.Draw(picture, ram, ClassicViewRule.Classic, pan: true));
+            var state = new ClassicMatchState(picture);
+            Assert.Equal(148 + offset, state.Object(0).X - state.SpriteCameraX);
+        }
+    }
+
+    [Theory]
     [InlineData(3)]
     [InlineData(2)]
     [InlineData(1)]

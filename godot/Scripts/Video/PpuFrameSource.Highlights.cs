@@ -42,7 +42,7 @@ public sealed partial class PpuFrameSource
         _facts.Clear();
         state.Facts = _facts;
         if (_pendingGoal is { } goal && goal.Step >= _stepId) _pendingGoal = null;
-        bool kickoff = _ram[0x58] == 0 && _ram[0x59] == 0 && !state.Replay.Playing;
+        bool kickoff = LiveState.Screen == 0 && LiveState.Subscreen == 0 && !state.Replay.Playing;
         while (_play.Count > 0 && (kickoff || _play[^1].Step >= _stepId))
         {
             _discarded.Push(_play[^1]);
@@ -51,8 +51,8 @@ public sealed partial class PpuFrameSource
         if (kickoff) _pendingGoal = null;
         // The montage always ends at the goal, even when instant playback
         // includes the celebration after the scoring kick.
-        _recordPlay = (!state.ReplayEnabled || state.Replay.IsLastShot) && !_pendingGoal.HasValue && _ram[0x58] == 0
-            && _ram[0x59] is 1 or 2 or 6 && !state.FieldPaused(_ram);
+        _recordPlay = (!state.ReplayEnabled || state.Replay.IsLastShot) && !_pendingGoal.HasValue && LiveState.Screen == 0
+            && LiveState.Subscreen is 1 or 2 or 6 && !state.FieldPaused(_ram);
     }
 
     private QueuedFrame? HistoryFrame(GoalReplay replay)
@@ -77,7 +77,7 @@ public sealed partial class PpuFrameSource
     {
         if (_presentation.StepState.Rules?.Netplay != true) _shot?.Confirm(long.MaxValue);
         if (_series == null || _play.Count == 0 || !_facts.Exists(f => f.Action == MatchAction.Goal)) return;
-        _pendingGoal = new(_game, _stepId, (_ram[0x57] & 0x20) != 0, Math.Min(_play.Count, GoalReplay.Capacity));
+        _pendingGoal = new(_game, _stepId, LiveState.Shootout, Math.Min(_play.Count, GoalReplay.Capacity));
         if (!_online) ConfirmGoals(long.MaxValue);
     }
 

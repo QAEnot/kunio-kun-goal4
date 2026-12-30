@@ -86,7 +86,7 @@ internal sealed class CoachMatch
         {
             var picks = MatchKitChoice.PicksFor(config, image, seed);
             if (MatchKitChoice.Clash(config))
-                MatchKitChoice.Picks[1] = (config.Team(1), KitPick.RandomAgainst(image, picks[0].Field, seed));
+                MatchKitChoice.Picks[1] = (config.Team(1), KitPick.RandomAgainst(image, picks[0], seed));
         }
         WeatherView.Use(config, start);
         KunioSession.VersusState = null;
@@ -152,7 +152,9 @@ internal sealed class CoachMatch
                 });
             check.Step(pads.Slice(i, HumanControl.Humans));
         }
-        if (!check.Over || !check.Ram.Slice(0x52E, 2).SequenceEqual(match.Ram.Slice(0x52E, 2)))
+        var replay = new ClassicScoreboard(check.Ram);
+        var live = match.ReadState();
+        if (!check.Over || replay.LeftBcd != live.LeftBcd || replay.RightBcd != live.RightBcd)
             throw new InvalidDataException("Recorded challenge failed the final score check.");
         string hash = check.Hash().ToString("X16");
         var payload = new Recording.Payload(first.ToBytes(), capture.Seed, second.ToBytes(), pads.ToArray(), hash, true, Autoplay);
@@ -168,7 +170,8 @@ internal sealed class CoachMatch
         TeamLineup away = Replay?.Second.Lineup(1) ?? _away!.Break(snapshot);
         _home?.UpdateOpposition(away);
         _away?.UpdateOpposition(home);
-        GD.Print($"KUNIO COACH half-time {snapshot[0x52E]:X}-{snapshot[0x52F]:X} formations={home.Formation}/{away.Formation}");
+        var score = new ClassicMatchState(snapshot);
+        GD.Print($"KUNIO COACH half-time {score.LeftBcd:X}-{score.RightBcd:X} formations={home.Formation}/{away.Formation}");
         match.EndBreak(ram =>
         {
             if (config.Humans(0) != 0) MatchRules.WriteLineup(ram, 0, home, Teams.FirstCharacter(config.Team(0)));

@@ -1,3 +1,4 @@
+using Kunio.Game.Core;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -44,7 +45,7 @@ internal sealed partial class ClientSmoke
         var config = new MatchConfig(1, 0);
         var start = MatchStarter.Start(config, KunioSession.Prg!, 0x2468);
         var state = start.Ram.ToArray();
-        state[0x55A] = 4;
+        new ClassicMatchEditor(state).SetFieldTune(4);
         using var field = new Video.PpuFrameSource(KunioSession.Prg!, KunioSession.Chr!, state)
             { Rules = MatchRules.ForNetplay(config) };
         field.ObserveAudio();
@@ -237,7 +238,8 @@ internal sealed partial class ClientSmoke
         var skill = team.CustomSkills[0];
         var state = new Kunio.Game.Core.ClassicStepState { Teams = teams };
         var ram = new byte[Kunio.Game.Core.ClassicMatch.StateSize];
-        byte forward = match.Ram[0x4A3] >= 128 ? (byte)2 : (byte)1;
+        var sample = new ClassicMatchState(ram);
+        byte forward = new ClassicMatchState(match.Ram).Facing(0) >= 128 ? (byte)2 : (byte)1;
         var holding = match.SaveState();
         for (int step = 0; step <= skill.Duration; step++)
         {
@@ -245,9 +247,9 @@ internal sealed partial class ClientSmoke
             match.Step(pads);
             Kunio.Game.Core.ClassicMatch.LoadSnapshot(match.SaveState(), ram, state);
             if (state.Moves.Frame(teams, 0) != skill.At(step))
-                throw new InvalidOperationException($"Custom skill step {step}, owner {ram[0x4D6]}, character {ram[0x532]}, action {ram[0x459]:X2}");
+                throw new InvalidOperationException($"Custom skill step {step}, owner {sample.LastOwner}, character {sample.RosterIndex(0)}, action {sample.Movement(0):X2}");
         }
-        if ((ram[0x459] & 127) != 0x21 || ram[0x4D6] != 0) throw new InvalidOperationException("Run after custom skill");
+        if ((sample.Movement(0) & 127) != 0x21 || sample.LastOwner != 0) throw new InvalidOperationException("Run after custom skill");
         GD.Print($"KUNIO SMOKE CUSTOM SKILLS ok, {skill.Duration} steps, PNG={!skill.Phases[1].Pixels.IsEmpty}, run with ball");
         match.LoadState(holding);
         for (int step = 0; step < 13; step++)
@@ -256,13 +258,11 @@ internal sealed partial class ClientSmoke
             match.Step(pads);
             Kunio.Game.Core.ClassicMatch.LoadSnapshot(match.SaveState(), ram, state);
             var expected = step < 6 ? team.CustomSkills[1].At(step) : team.CustomSkills[2].At(step - 6);
-            if (state.Moves.Frame(teams, 0) != expected || (step >= 3 && ram[0x386] == 0))
-                throw new InvalidOperationException($"Jump and air skill at step {step}, action {ram[0x459]:X2}, height {ram[0x386]}");
+            if (state.Moves.Frame(teams, 0) != expected || (step >= 3 && sample.HeightLow(0) == 0))
+                throw new InvalidOperationException($"Jump and air skill at step {step}, action {sample.Movement(0):X2}, height {sample.HeightLow(0)}");
         }
         GD.Print("KUNIO SMOKE AIR SKILLS ok, run-up, jump, midair redirect and free flight");
-        holding[0x4D6] = 2;
-        holding[0x486] &= 0xBF;
-        holding[0x488] |= 0x40;
+        new ClassicMatchEditor(holding).TransferPossession(0, 2);
         foreach (var attack in team.CustomSkills.Skip(3))
         {
             match.LoadState(holding);
@@ -272,7 +272,7 @@ internal sealed partial class ClientSmoke
                 match.Step(pads);
             }
             Kunio.Game.Core.ClassicMatch.LoadSnapshot(match.SaveState(), ram, state);
-            if (state.Moves.Frame(teams, 0) != attack.Phases[1] || attack.Jumps != (ram[0x386] > 0))
+            if (state.Moves.Frame(teams, 0) != attack.Phases[1] || attack.Jumps != (sample.HeightLow(0) > 0))
                 throw new InvalidOperationException($"Attack {attack.Name} did not reach its active phase");
         }
         GD.Print("KUNIO SMOKE ATTACK SKILLS ok, power, slide and jumping strike");

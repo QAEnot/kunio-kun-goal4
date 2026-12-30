@@ -26,6 +26,7 @@ public sealed class NetWishes
 
     public TeamLineup? Lineup { get; set; }
     public KitPick? Kit { get; set; }
+    public byte[]? Bots { get; set; }
     public bool? Ready { get; set; }
 
     /// <summary>E25.s: the captain's tune for the match (MenuEdit 7), in Tactics and in a break.</summary>
@@ -49,6 +50,17 @@ public sealed class NetWishes
         {
             if (!slot.Ready && !inBreak) Send(lobby, () => Client.Request(LobbyAction.Ready));
             return;
+        }
+        if (!inBreak && Bots is { } levels)
+        {
+            if (slot.Ready) { Send(lobby, () => Client.Request(LobbyAction.NotReady)); return; }
+            for (int p = 0; p < levels.Length; p++)
+                if (lobby.Config.BotLevels.Code(side, p) != levels[p])
+                {
+                    Send(lobby, () => Client.Edit(MenuEditKind.BotLevels, [(byte)side, .. levels]));
+                    return;
+                }
+            Bots = null;
         }
         if (Lineup is { } lineup)
         {

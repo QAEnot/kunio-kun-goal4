@@ -24,16 +24,16 @@ public sealed class KitScreen : UiScreen
 
     private static readonly string[] Keys = { "kit.shirt", "kit.shorts", "kit.keeper_shirt", "kit.keeper_shorts", "common.back" };
 
-    private readonly Func<byte, bool>? _clashes;
+    private readonly Func<KitPick, bool>? _clashes;
     private readonly int _team, _fieldCharacter, _keeperCharacter;
 
     // NES rows are 8 lines; the UI canvas starts at NES line 8.
     private static int Y(int row) => row * 8 - 8;
 
     /// <param name="pick">The team's kit so far.</param>
-    /// <param name="clashes">Whether a field kit byte clashes with the opponent's (null: no opponent kit known).</param>
+    /// <param name="clashes">Whether either shirt clashes with the opponent's (null: no opponent kit known).</param>
     /// <param name="team">The team (0-13) of the figures, with the characters of its field player and keeper.</param>
-    public KitScreen(Strings text, int pad, KitPick pick, Func<byte, bool>? clashes = null, int team = 0, int fieldCharacter = 0,
+    public KitScreen(Strings text, int pad, KitPick pick, Func<KitPick, bool>? clashes = null, int team = 0, int fieldCharacter = 0,
         int keeperCharacter = TeamLineup.Goalkeeper) : base(text)
     {
         if (pad < 0 || pad >= PadBindings.Pads) throw new ArgumentOutOfRangeException(nameof(pad));
@@ -59,8 +59,8 @@ public sealed class KitScreen : UiScreen
         Pick = pick;
     }
 
-    /// <summary>Whether the field kit clashes with the opponent's.</summary>
-    public bool Clash => _clashes != null && _clashes(Pick.Field);
+    /// <summary>Whether either shirt clashes with the opponent's.</summary>
+    public bool Clash => _clashes != null && _clashes(Pick);
 
     /// <summary>Left or Right: the new kit.</summary>
     public event Action<KitPick>? Changed;

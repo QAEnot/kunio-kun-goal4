@@ -24,22 +24,20 @@ namespace Kunio.Game.Core
     /// </summary>
     public static class ClassicStorm
     {
-        private const int Effect = 0x466;
-        private const int Timer = 0x13F;
         private const int W = 13;
-        private const int WxLo = 0x314 + W, WxHi = 0x327 + W, WyLo = 0x34D + W, WyHi = 0x360 + W;
 
         public static void Update(Span<byte> ram, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
-            int effect = ram[Effect];
+            int effect = cpu.WeatherEffect;
             if (effect == 0) return;
             int table = (effect & 0x80) == 0 ? 0xB9E8 : 0xB9F6;
             int y = ((effect & 0x7F) << 1) & 0xFF;
-            ram[0x2C] = Bank01(rom, table + y);
-            ram[0x2D] = Bank01(rom, table + y + 1);
-            int target = ram[0x2C] | ram[0x2D] << 8;
+            cpu.Scratch[0x2C] = Bank01(rom, table + y);
+            cpu.Scratch[0x2D] = Bank01(rom, table + y + 1);
+            int target = cpu.Scratch[0x2C] | cpu.Scratch[0x2D] << 8;
             switch (target)
             {
                 case 0xBA8A: case 0xBB3D: case 0xBBCA: case 0xBA04: case 0xBA2D: return;
@@ -54,143 +52,142 @@ namespace Kunio.Game.Core
         /// <summary>Far $1A = 05:BDB0: sprite palettes $05AE = 1 and from the two team numbers ($052C/$052D) via 05:BDD6.</summary>
         public static void TeamPalettes(Span<byte> ram, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicRam.Validate(ram);
-            ram[0x5AE] = 1;
+            cpu.SpritePalette(0) = 1;
             TeamRecord? left = TeamRecord.Current(0), right = TeamRecord.Current(1);   // E7.n
-            int y = ((ram[0x52C] & 0x0F) << 1) & 0xFF;
-            ram[0x5AF] = left?.Palette0 ?? Bank05(rom, 0xBDD6 + y);
-            y = ((ram[0x52D] & 0x0F) << 1) & 0xFF;
-            ram[0x5B0] = right?.Palette0 ?? Bank05(rom, 0xBDD6 + y);
-            ram[0x5B1] = right?.Palette1 ?? Bank05(rom, 0xBDD7 + y);
+            int y = ((cpu.Team(0).Identity & 0x0F) << 1) & 0xFF;
+            cpu.SpritePalette(1) = left?.Palette0 ?? Bank05(rom, 0xBDD6 + y);
+            y = ((cpu.Team(1).Identity & 0x0F) << 1) & 0xFF;
+            cpu.SpritePalette(2) = right?.Palette0 ?? Bank05(rom, 0xBDD6 + y);
+            cpu.SpritePalette(3) = right?.Palette1 ?? Bank05(rom, 0xBDD7 + y);
         }
 
         // BA05
         private static void StartLightning(Span<byte> ram, ClassicPrgRom rom)
         {
-            ram[0x5FD] = 0;
-            ram[Timer] = 0;
+            var cpu = ClassicImage.From(ram);
+            cpu.WindStrength = 0;
+            cpu.WeatherTimer = 0;
             ClassicSoundEffects.Request(ram, 0x45, rom);
-            ram[0x5E4] = (byte)(ram[0x45] & 0x07);
+            cpu.StormIndex = (byte)(cpu.RandomLow & 0x07);
             Lightning(ram, rom);
         }
 
         // BA8B
         private static void Lightning(Span<byte> ram, ClassicPrgRom rom)
         {
-            int y = ram[0x5E4];
-            ram[0x1C] = Bank01(rom, 0xBA1D + y);
-            ram[0x1D] = Bank01(rom, 0xBA25 + y);
-            AddCamera(ram, WxLo, WxHi, 0xEC, 0xED, ram[0x1C]);
-            AddCamera(ram, WyLo, WyHi, 0xEE, 0xEF, ram[0x1D]);
+            var cpu = ClassicImage.From(ram);
+            int y = cpu.StormIndex;
+            cpu.Scratch[0x1C] = Bank01(rom, 0xBA1D + y);
+            cpu.Scratch[0x1D] = Bank01(rom, 0xBA25 + y);
+            cpu.Slot(W).XWord.Write(cpu.Camera.ScrollX + cpu.Scratch[0x1C]);
+            cpu.Slot(W).YWord.Write(cpu.Camera.ScrollY + cpu.Scratch[0x1D]);
             OnScreen(ram);
-            ram[0xE6] = 1;
-            ram[Timer]++;
-            if (ram[Timer] >= 0x14)
+            cpu.Slot(13).Visibility = 1;
+            cpu.WeatherTimer++;
+            if (cpu.WeatherTimer >= 0x14)
             {
                 CallTeamPalettes(ram, rom);
-                ram[0x5AC] = ram[0x5F4];
-                ram[Effect] = 0;
-                ram[0x3AC] = 0x0C;
-                ram[0xE6] = 0;
+                cpu.BackgroundPalette(0) = cpu.FieldColor;
+                cpu.WeatherEffect = 0;
+                cpu.Rain = 0x0C;
+                cpu.Slot(13).Visibility = 0;
             }
             else
             {
-                y = ram[Timer] & 0x07;
+                y = cpu.WeatherTimer & 0x07;
                 if (Bank01(rom, 0xBB2D + y) != 0) CallTeamPalettes(ram, rom);
-                else ram[0x5AE] = ram[0x5AF] = ram[0x5B0] = ram[0x5B1] = 0;
+                else cpu.SpritePalette(0) = cpu.SpritePalette(1) = cpu.SpritePalette(2) = cpu.SpritePalette(3) = 0;
                 byte background = Bank01(rom, 0xBB35 + y);
-                ram[0x5AC] = background != 0 ? background : ram[0x5F4];
+                cpu.BackgroundPalette(0) = background != 0 ? background : cpu.FieldColor;
             }
 
             // BB17
             ClassicSpritePalette.BuildBuffer(ram, rom, sourceBank: 1);
-            ram[0x6DB] = 0x20;
-            ram[0x692] = 0;
-            ram[0x6DA] = 0;
-            ram[0x6D9] = 0x3F;
+            cpu.PaletteCount = 0x20;
+            cpu.PaletteControl = 0;
+            cpu.PaletteAddressLow = 0;
+            cpu.PaletteAddressHigh = 0x3F;
         }
 
         // BA2E
         private static void StartTornado(Span<byte> ram, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicSoundEffects.Request(ram, 0x41, rom);
-            ram[0x5FD] = 0;
-            AddCamera(ram, WxLo, WxHi, 0xEC, 0xED, ram[0x45] & 0xBF);
-            AddCamera(ram, WyLo, WyHi, 0xEE, 0xEF, ram[0x45]);
-            ram[Timer] = 0;
-            ram[0x3E8 + W] = 0;
-            ram[0x404 + W] = 0;
-            ram[0x3F6 + W] = (NesRandom.Next(ram) & 0x80) != 0 ? (byte)0x01 : (byte)0xFF;
-            ram[0x412 + W] = (NesRandom.Next(ram) & 0x80) != 0 ? (byte)0x02 : (byte)0xFE;
+            cpu.WindStrength = 0;
+            cpu.Slot(W).XWord.Write(cpu.Camera.ScrollX + (cpu.RandomLow & 0xBF));
+            cpu.Slot(W).YWord.Write(cpu.Camera.ScrollY + cpu.RandomLow);
+            cpu.WeatherTimer = 0;
+            cpu.Slot(W).VelocityXLow = 0;
+            cpu.Slot(W).VelocityYLow = 0;
+            cpu.Slot(W).VelocityXHigh = (NesRandom.Next(ram) & 0x80) != 0 ? (byte)0x01 : (byte)0xFF;
+            cpu.Slot(W).VelocityYHigh = (NesRandom.Next(ram) & 0x80) != 0 ? (byte)0x02 : (byte)0xFE;
             Tornado(ram, rom);
         }
 
         // BB3E
         private static void Tornado(Span<byte> ram, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicCpuSpace.FarCallEffects(ram, rom, 0x06);
             ClassicMotionIntegrator.Integrate(ram, W);
             bool bounce = false;
-            if (ram[WyHi] == 0x01)
+            if (cpu.Slot(13).YHigh == 0x01)
             {
-                if (ram[WyLo] >= 0x68) { ram[WyHi] = 0x01; ram[WyLo] = 0x65; bounce = true; }
+                if (cpu.Slot(13).YLow >= 0x68) { cpu.Slot(13).YHigh = 0x01; cpu.Slot(13).YLow = 0x65; bounce = true; }
             }
-            else if (ram[WyLo] < 0x30)
+            else if (cpu.Slot(13).YLow < 0x30)
             {
-                ram[WyLo] = 0x32; ram[WyHi] = 0x00; bounce = true;
+                cpu.Slot(13).YLow = 0x32; cpu.Slot(13).YHigh = 0x00; bounce = true;
             }
 
             if (bounce)
             {
-                int v = (-(ram[0x404 + W] | ram[0x412 + W] << 8)) & 0xFFFF;
-                ram[0x404 + W] = (byte)v;
-                ram[0x412 + W] = (byte)(v >> 8);
+                int v = (-(cpu.Slot(W).VelocityY)) & 0xFFFF;
+                cpu.Slot(W).VelocityYLow = (byte)v;
+                cpu.Slot(W).VelocityYHigh = (byte)(v >> 8);
             }
 
             // BB8A
-            ram[Timer]++;
-            if (ram[Timer] == 0xFF || ram[WxHi] >= 0x04)                     // BMI or >= 4
+            cpu.WeatherTimer++;
+            if (cpu.WeatherTimer == 0xFF || cpu.Slot(13).XHigh >= 0x04)                     // BMI or >= 4
             {
-                ram[Effect] = 0;
-                ram[0x3AC] = 0x0C;
-                ram[0xE6] = 0;
+                cpu.WeatherEffect = 0;
+                cpu.Rain = 0x0C;
+                cpu.Slot(13).Visibility = 0;
                 return;
             }
 
             OnScreen(ram);
-            bool visible = ram[0x1C] != 0;
-            ram[0x3AC] = visible ? (byte)0x0C : (byte)0x00;
-            ram[0xE6] = visible ? (byte)0x01 : (byte)0x00;
+            bool visible = cpu.Scratch[0x1C] != 0;
+            cpu.Rain = visible ? (byte)0x0C : (byte)0x00;
+            cpu.Slot(13).Visibility = visible ? (byte)0x01 : (byte)0x00;
         }
 
         // BBCB: $1C = 1 when object 13 is within the camera's 256x240 window; $013D/$013E = screen offsets.
         private static void OnScreen(Span<byte> ram)
         {
+            var cpu = ClassicImage.From(ram);
             bool visible = false;
-            int dx = (ram[WxLo] | ram[WxHi] << 8) - (ram[0xEC] | ram[0xED] << 8);
+            int dx = (cpu.Slot(13).X) - (cpu.Camera.ScrollX);
             if ((dx & 0xFF00) == 0)
             {
-                int dy = (ram[WyLo] | ram[WyHi] << 8) - (ram[0xEE] | ram[0xEF] << 8);
-                ram[0x1D] = (byte)dy;
+                int dy = (cpu.Slot(13).Y) - (cpu.Camera.ScrollY);
+                cpu.Scratch[0x1D] = (byte)dy;
                 visible = (dy & 0xFF00) == 0 && (dy & 0xFF) < 0xF0;
             }
 
-            ram[0x1C] = visible ? (byte)1 : (byte)0;
-            ram[0x13D] = (byte)(ram[WxLo] - ram[0xEC]);
-            ram[0x13E] = (byte)(ram[WyLo] - ram[0xEE] - 0x08);
+            cpu.Scratch[0x1C] = visible ? (byte)1 : (byte)0;
+            cpu.WeatherScreenX = (byte)(cpu.Slot(13).XLow - cpu.Camera.ScrollXLow);
+            cpu.WeatherScreenY = (byte)(cpu.Slot(13).YLow - cpu.Camera.ScrollYLow - 0x08);
         }
 
         private static void CallTeamPalettes(Span<byte> ram, ClassicPrgRom rom)
         {
             ClassicCpuSpace.FarCallEffects(ram, rom, 0x1A);
             TeamPalettes(ram, rom);
-        }
-
-        private static void AddCamera(Span<byte> ram, int lo, int hi, int cameraLo, int cameraHi, int offset)
-        {
-            int sum = ram[cameraLo] + offset;
-            ram[lo] = (byte)sum;
-            ram[hi] = (byte)(ram[cameraHi] + (sum >> 8));
         }
 
         private static byte Bank01(ClassicPrgRom rom, int address) => rom.ReadByte(ClassicRomAddress.Source(1, (ushort)address));

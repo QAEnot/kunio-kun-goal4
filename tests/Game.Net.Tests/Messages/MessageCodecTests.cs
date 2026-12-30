@@ -15,6 +15,24 @@ public sealed class MessageCodecTests
 
     public MessageCodecTests(ITestOutputHelper output) => _output = output;
 
+    [Fact]
+    public void RestartDataMustDescribeTheSameFixture()
+    {
+        var live = new MatchConfig();
+        LobbyState RoundTrip(MatchOpening opening)
+        {
+            var lobby = new LobbyState(0, new LobbySlot[12], 0, new byte[32], live, new Series(1), LobbyPhase.Match, "")
+                { Opening = opening };
+            return (LobbyState)MessageCodec.Read(MessageCodec.ToBytes(lobby));
+        }
+        Assert.Equal(live.ToBytes(), RoundTrip(new MatchOpening(live)).Opening!.Config.ToBytes());
+        Assert.Throws<FormatException>(() => RoundTrip(new MatchOpening(new MatchConfig(2, 1))));
+        Assert.Throws<FormatException>(() => RoundTrip(new MatchOpening(new MatchConfig(hostTeam: 1))));
+        Assert.Throws<FormatException>(() => RoundTrip(new MatchOpening(new MatchConfig(team1: 2))));
+        Assert.Throws<FormatException>(() => RoundTrip(new MatchOpening(live, 4, "invalid")));
+        Assert.Throws<FormatException>(() => RoundTrip(new MatchOpening(live, 128)));
+    }
+
     private static byte[] Bytes(Random random, int length)
     {
         var bytes = new byte[length];
@@ -290,9 +308,9 @@ public sealed class MessageCodecTests
         string longName = new('k', MatchKits.MaxNameLength);
         var longestKits = new MatchKits(Kit.Original, Kit.Original, Kit.Original, Kit.Original, longName, longName);
         Assert.Equal(162, longestKits.ByteCount);
-        Assert.Equal(171 + 162 + 21 + 3 + 2, Size(new LobbyState(0, new LobbySlot[12], 0, new byte[32], new MatchConfig(), new Series(1), LobbyPhase.Room, longest, longestKits)));
+        Assert.Equal(171 + 162 + 21 + 3 + 2 + 1, Size(new LobbyState(0, new LobbySlot[12], 0, new byte[32], new MatchConfig(), new Series(1), LobbyPhase.Room, longest, longestKits)));
         Assert.Equal(223 + 32, Size(new Start(new MatchConfig(), new Series(1), 0, 0, 0, longestKits)));
-        _output.WriteLine($"Start 223..255, LobbyState ≤ 389 (draft 21..53, E7.m mod teams 3; MatchConfig {MatchConfig.Size}, Series {Series.Size}, kits 130..162)");
+        _output.WriteLine($"Start 223..255, LobbyState ≤ 390 (draft 21..53, E7.m mod teams 3; MatchConfig {MatchConfig.Size}, Series {Series.Size}, kits 130..162)");
 
         Assert.Equal(Generators.Count, Enum.GetValues<MessageType>().Length);
         var unreliable = new[] { MessageType.Input, MessageType.Confirmed, MessageType.Ping, MessageType.PlayerPings };
@@ -385,7 +403,8 @@ public sealed class MessageCodecTests
         Assert.Throws<FormatException>(() => MessageCodec.Read(Patched(lobby, kitsAt, 3)));                 // colour kind 3
         Assert.Throws<FormatException>(() => MessageCodec.Read(Patched(lobby, kitsAt + 2, 1)));             // default padding
         Assert.Throws<FormatException>(() => MessageCodec.Read(Patched(lobby, kitsAt + MatchKits.ColourBytes, 17)));   // name length
-        Assert.Throws<FormatException>(() => MessageCodec.Read(Patched(lobby, lobby.Length - 3 - draft, 2)));      // E20.k: kit flags
+        Assert.Throws<FormatException>(() => MessageCodec.Read(Patched(lobby, lobby.Length - 3 - draft, 2)));      // restart outside Match
+        Assert.Throws<FormatException>(() => MessageCodec.Read(Patched(lobby, lobby.Length - 3 - draft, 8)));      // unknown lobby flag
         Assert.Throws<FormatException>(() => MessageCodec.Read(Patched(lobby, lobby.Length - 11, 2)));      // E24: turn 2
         Assert.Throws<FormatException>(() => MessageCodec.Read(Patched(lobby, lobby.Length - 6, 3 << 2)));  // E24: reset by side 2
         Assert.Throws<FormatException>(() => MessageCodec.Read(Patched(lobby, lobby.Length - draft, 33)));  // E24: list too long

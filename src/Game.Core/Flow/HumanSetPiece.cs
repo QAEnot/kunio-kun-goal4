@@ -18,27 +18,52 @@ namespace Kunio.Game.Core.Flow
     {
         private const int Keeper = 0x0A;
 
+        /// <summary>T358 03:BC20 after the quadrant lookup. Keep AI takers and goal kicks.
+        /// BC70 starts the forward search at position 3 for position 1, otherwise at 4.
+        /// With $5F set the search can also run backwards. The port protects the
+        /// resident captain even when every outfield position has a controller.</summary>
+        internal static byte SelectTaker(ReadOnlySpan<byte> ram, byte primary, int captain)
+        {
+            var cpu = ClassicImage.From(ram);
+            if (primary >= Keeper || (primary != captain && ClassicPadWindow.IsCpu(ram, primary))) return primary;
+            int side = primary & 1;
+            int start = (primary < 4 ? 6 : 8) + side;
+            for (int obj = start; obj < Keeper; obj += 2)
+                if (obj != captain && ClassicPadWindow.IsCpu(ram, obj)) return (byte)obj;
+            if (cpu.CaptainControl != 0 || primary == captain)
+            {
+                for (int obj = 8 + side; obj >= (cpu.CaptainControl != 0 ? 0 : 2); obj -= 2)
+                    if (obj != captain && ClassicPadWindow.IsCpu(ram, obj)) return (byte)obj;
+            }
+            // T358 keeps the primary if there was no free object. With a captain
+            // on that spot, lend the first other position in the same search to AI.
+            if (primary != captain) return primary;
+            return (byte)(start == captain ? start - 2 : start);
+        }
+
         public static void Take(Span<byte> ram, HumanControl humans)
         {
             if (humans is null) throw new ArgumentNullException(nameof(humans));
-            int taker = ram[0x4D6];
-            if (taker < Keeper && humans.HumanOf(taker) != 0) ram[0x650 + taker] |= 0x80;
+            int taker = new ClassicFieldState(ram).LastOwner;
+            if (taker < Keeper && humans.HumanOf(taker) != 0) new ClassicPadWindow(ram).SetCpu(taker, true);
         }
 
         /// <summary>E25.g (developer 2026-12-15, not the ROM; a match with rules): after 01:BE88 the keepers take back their control bit
         /// from `$068C/$068D` (as animation command $F2 does when the set piece ends), except the keeper who takes it (`$04D6`).</summary>
         public static void KeepersStay(Span<byte> ram)
         {
-            int taker = ram[0x4D6];
-            if (taker != Keeper) ram[0x650 + Keeper] = (byte)((ram[0x650 + Keeper] & 0x7F) | ram[0x68C]);
-            if (taker != Keeper + 1) ram[0x650 + Keeper + 1] = (byte)((ram[0x650 + Keeper + 1] & 0x7F) | ram[0x68D]);
+            int taker = new ClassicFieldState(ram).LastOwner;
+            var window = new ClassicPadWindow(ram);
+            if (taker != Keeper) window.RestoreKeeper(0);
+            if (taker != Keeper + 1) window.RestoreKeeper(1);
         }
 
         public static void GiveBack(Span<byte> ram, HumanControl humans)
         {
             if (humans is null) throw new ArgumentNullException(nameof(humans));
+            var window = new ClassicPadWindow(ram);
             for (int x = 0; x < Keeper; x++)
-                if (humans.HumanOf(x) != 0) ram[0x650 + x] &= 0x7F;
+                if (humans.HumanOf(x) != 0) window.SetCpu(x, false);
         }
     }
 }

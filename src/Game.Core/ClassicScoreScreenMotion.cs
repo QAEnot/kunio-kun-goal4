@@ -19,8 +19,6 @@ namespace Kunio.Game.Core
     {
         private static readonly ClassicAnimationScript.EndHandler AnimationEnd = Next;
 
-        private const int Movement = 0x459;
-
         /// <summary>
         /// far $10 = 02:B429: score-screen setup. Sprite banks $05B8..$05BB = $2C..$2F (the third from
         /// 02:B4FF by the team number), all 19 objects hidden (animation $7F), then objects X and X+2
@@ -31,32 +29,34 @@ namespace Kunio.Game.Core
         /// </summary>
         public static void Prepare(Span<byte> ram, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
-            for (int i = 0; i < 4; i++) ram[0x5B8 + i] = (byte)(0x2C + i);
-            for (int i = 0x12; i >= 0; i--) ram[0x74 + i] = 0x7F;
-            int x = (ram[0x52A] & 0x01) != 0 ? 0 : 1;
-            ram[0x5BA] = Bank02(rom, 0xB4FF + ((ram[0x52C + x] & 0x0F) != 0 ? 1 : 0));
+            for (int i = 0; i < 4; i++) cpu.SpriteBank(i) = (byte)(0x2C + i);
+            for (int i = 0x12; i >= 0; i--) cpu.Slot(i).Animation = 0x7F;
+            int x = (cpu.Team(0).SideFlags & 0x01) != 0 ? 0 : 1;
+            cpu.SpriteBank(2) = Bank02(rom, 0xB4FF + ((cpu.Team(x).Identity & 0x0F) != 0 ? 1 : 0));
             for (; x < 4; x += 2)
             {
-                ram[0x4B0 + x] = ram[0x479 + x] = 0xFF;
-                ram[0x61 + x] = Bank02(rom, 0xB525 + x);
-                ram[Movement + x] = Bank02(rom, 0xB529 + x);
-                if (ram[0x58] != 0x03 && ram[0x59] != 0x04) ram[Movement + x] = 0x0C;
-                ram[0x486 + x] = 0;
-                ram[0x3F6 + x] = ram[0x3E8 + x] = ram[0x412 + x] = ram[0x404 + x] = 0;
-                ram[0x42E + x] = ram[0x420 + x] = ram[0x44A + x] = ram[0x43C + x] = 0;
-                ram[0x301 + x] = ram[0x33A + x] = ram[0x373 + x] = ram[0x386 + x] = ram[0x399 + x] = 0;
-                int y = ram[0x52C + (x & 1)] & 0x0F;
-                if (y == 0) y = (0x10 + ram[0x532 + x]) & 0xFF;
-                ram[0x55C + x] = Bank02(rom, 0xB501 + y);
-                ram[0x4A3 + x] = (byte)(((x & 1) << 7) ^ 0x80);                    // TXA, ROR, ROR, AND, EOR
-                ram[0x496 + x] = (byte)(ram[0x4A3 + x] | 0x40);
+                var actor = cpu.Slot(x);
+                actor.NewAngle = actor.QueuedAction = 0xFF;
+                actor.SpriteSet = Bank02(rom, 0xB525 + x);
+                actor.Movement = Bank02(rom, 0xB529 + x);
+                if (cpu.Screen != 0x03 && cpu.Subscreen != 0x04) actor.Movement = 0x0C;
+                actor.StateFlags = 0;
+                actor.VelocityXHigh = actor.VelocityXLow = actor.VelocityYHigh = actor.VelocityYLow = 0;
+                actor.VelocityZHigh = actor.VelocityZLow = actor.GravityHigh = actor.GravityLow = 0;
+                actor.XFraction = actor.YFraction = actor.ZFraction = actor.ZLow = actor.ZHigh = 0;
+                int y = cpu.Team(x & 1).Identity & 0x0F;
+                if (y == 0) y = (0x10 + cpu.Roster(x)) & 0xFF;
+                actor.Face = Bank02(rom, 0xB501 + y);
+                actor.Facing = (byte)(((x & 1) << 7) ^ 0x80);                    // TXA, ROR, ROR, AND, EOR
+                actor.MovementAngle = (byte)(actor.Facing | 0x40);
                 y = (x << 2) & 0xFF;
-                ram[0x314 + x] = Bank02(rom, 0xB52D + y);
-                ram[0x327 + x] = Bank02(rom, 0xB52E + y);
-                ram[0x34D + x] = Bank02(rom, 0xB52F + y);
-                ram[0x360 + x] = Bank02(rom, 0xB530 + y);
+                actor.XLow = Bank02(rom, 0xB52D + y);
+                actor.XHigh = Bank02(rom, 0xB52E + y);
+                actor.YLow = Bank02(rom, 0xB52F + y);
+                actor.YHigh = Bank02(rom, 0xB530 + y);
             }
             ClassicNmi.SpriteBanks(ram);                                       // EE9A: last MMC3 register select (CHR $5B8..$5BB)
         }
@@ -72,14 +72,15 @@ namespace Kunio.Game.Core
         /// </summary>
         public static void Step(Span<byte> ram, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             for (int x = 1; x >= 0; x--)
             {
-                if ((ram[0x52A + (x & 1)] & 0x01) == 0) continue;
-                if (ram[0x59] != 0x05) ram[0x3AD] = 0x80;
-                else if (ram[0x5E2] < 0x40) { ram[0x3AD] = (byte)x; ram[0x4D6] = (byte)(x ^ 1); }
-                else ram[0x3AD] = (byte)(x | 0x40);
+                if ((cpu.Team(x & 1).SideFlags & 0x01) == 0) continue;
+                if (cpu.Subscreen != 0x05) cpu.CameraTarget = 0x80;
+                else if (cpu.SceneTimer < 0x40) { cpu.CameraTarget = (byte)x; cpu.LastOwner = (byte)(x ^ 1); }
+                else cpu.CameraTarget = (byte)(x | 0x40);
                 ClassicCpuSpace.FarCallEffects(ram, rom, 0x0F);
                 ClassicScoreScreenInput.Route(ram, x, rom);
                 ClassicActionTransition.ApplyPending(ram, x, rom, ballRules: true);   // AA14
@@ -87,20 +88,20 @@ namespace Kunio.Game.Core
                 Run(ram, x, rom);
                 ClassicActionTransition.UpdateState(ram, x, rom, ballRules: true);    // AAC3
                 ClassicSpriteOrder.Append(ram, x, rom);
-                int hi = ram[0x327 + x], lo = ram[0x314 + x];
+                int hi = cpu.Slot(x).XHigh, lo = cpu.Slot(x).XLow;
                 bool off = (hi == 0 && lo < 0x80) || (hi == 2 && lo >= 0x80);
-                if (off && ram[0x5B2] >= 0x80)
+                if (off && cpu.FadeFlags >= 0x80)
                 {
                     ClassicFade.StartOut(ram);                                        // D047
-                    ram[0x5E8] = 0;
+                    cpu.FootprintHigh(0) = 0;
                 }
             }
-            if (ram[0x5B2] < 0x80) return;
+            if (cpu.FadeFlags < 0x80) return;
             byte sound;
-            if ((ram[0x300] & 0x3F) == 0) sound = 0x3F;
+            if ((cpu.Frame & 0x3F) == 0) sound = 0x3F;
             else
             {
-                if ((ram[0x300] & 0x07) != 0) return;
+                if ((cpu.Frame & 0x07) != 0) return;
                 if (NesRandom.Next(ram) < 0x80) return;                                // EE35, BPL
                 sound = 0x40;
             }
@@ -110,13 +111,14 @@ namespace Kunio.Game.Core
         /// <summary>Far $0E with X = <paramref name="objectIndex"/>. The far-call wrapper's RAM effects are applied by the caller.</summary>
         public static void Run(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicActionTransition.Validate(ram, objectIndex);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
-            int x = objectIndex, raw = ram[Movement + x], movement = raw & 0x7F;
+            int x = objectIndex, raw = cpu.Slot(x).Movement, movement = raw & 0x7F;
             bool fresh = raw < 0x80;
             int y = (raw << 1) & 0xFF;
-            ram[0x2C] = Bank02(rom, 0xB09D + y);
-            ram[0x2D] = Bank02(rom, 0xB09E + y);
+            cpu.Scratch[0x2C] = Bank02(rom, 0xB09D + y);
+            cpu.Scratch[0x2D] = Bank02(rom, 0xB09E + y);
             switch (movement)
             {
                 case 0x00: return;
@@ -145,7 +147,7 @@ namespace Kunio.Game.Core
                     if (fresh)
                     {
                         Init(ram, x);
-                        ram[0x496 + x] = (byte)(ram[0x4A3 + x] | 0x40);
+                        cpu.Slot(x).MovementAngle = (byte)(cpu.Slot(x).Facing | 0x40);
                         Jump(ram, x, rom);
                     }
                     Air(ram, x, rom);
@@ -154,9 +156,9 @@ namespace Kunio.Game.Core
                     if (fresh)
                     {
                         Init(ram, x);
-                        int angle = ram[0x4A3 + x] | 0x40;
+                        int angle = cpu.Slot(x).Facing | 0x40;
                         if (movement == 0x0A) angle ^= 0x80;
-                        ram[0x496 + x] = (byte)angle;
+                        cpu.Slot(x).MovementAngle = (byte)angle;
                         WithParameter(ram, rom, 0x26, 3, x);                     // B1DE
                         Jump(ram, x, rom);
                     }
@@ -166,23 +168,23 @@ namespace Kunio.Game.Core
                     if (fresh)
                     {
                         Init(ram, x);
-                        int target = ram[0x4B0 + x];
-                        bool stop = target != 0xFF && ((target ^ ram[0x4A3 + x]) & 0x80) != 0;
+                        int target = cpu.Slot(x).NewAngle;
+                        bool stop = target != 0xFF && ((target ^ cpu.Slot(x).Facing) & 0x80) != 0;
                         if (!stop)
                         {
                             // B20F: Z velocity = -(Z velocity) - $0400
-                            int z = ram[0x420 + x] | ram[0x42E + x] << 8;
+                            int z = cpu.Slot(x).VelocityZ;
                             z = (-z) & 0xFFFF;
                             int result = z - 0x0400;
-                            ram[0x420 + x] = (byte)result;
-                            ram[0x42E + x] = (byte)(result >> 8);
+                            cpu.Slot(x).VelocityZLow = (byte)result;
+                            cpu.Slot(x).VelocityZHigh = (byte)(result >> 8);
                             stop = result < 0;
                         }
                         if (stop)
                         {
                             // B237
-                            ram[0x42E + x] = ram[0x420 + x] = 0;
-                            ram[Movement + x] = 0x02;
+                            cpu.Slot(x).VelocityZHigh = cpu.Slot(x).VelocityZLow = 0;
+                            cpu.Slot(x).Movement = 0x02;
                             Tail(ram, x, rom);
                             return;
                         }
@@ -205,17 +207,18 @@ namespace Kunio.Game.Core
         // B11C
         private static void Turn(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh)
         {
+            var cpu = ClassicImage.From(ram);
             if (fresh) { Init(ram, x); Far(ram, rom, 0x0A, x); }
             int angle;
-            int target = ram[0x4B0 + x];
-            if (target == 0xFF) angle = ram[0x4A3 + x] | 0x40;
+            int target = cpu.Slot(x).NewAngle;
+            if (target == 0xFF) angle = cpu.Slot(x).Facing | 0x40;
             else
             {
-                int a = ((ram[0x4A3 + x] & 0x80) | (target >> 1)) >> 4;           // ASL, ROR, 4 x LSR
+                int a = ((cpu.Slot(x).Facing & 0x80) | (target >> 1)) >> 4;           // ASL, ROR, 4 x LSR
                 angle = Bank02(rom, 0xB164 + a);
             }
-            ram[0x496 + x] = (byte)angle;
-            if (((angle ^ ram[0x4A3 + x]) & 0x80) != 0) { ram[Movement + x] = 0x03; return; }
+            cpu.Slot(x).MovementAngle = (byte)angle;
+            if (((angle ^ cpu.Slot(x).Facing) & 0x80) != 0) { cpu.Slot(x).Movement = 0x03; return; }
             WithParameter(ram, rom, 0x26, 4, x);                                 // B159
             Far(ram, rom, 0x0A, x);
             Tail(ram, x, rom);
@@ -231,9 +234,10 @@ namespace Kunio.Game.Core
         // B1A4: flight; on landing the height is cleared, sound $2C and B24A.
         private static void Air(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             Tail(ram, x, rom);
-            if (ram[0x399 + x] < 0x80 && (ram[0x399 + x] | ram[0x386 + x]) != 0) return;
-            ram[0x373 + x] = ram[0x386 + x] = ram[0x399 + x] = 0;
+            if (cpu.Slot(x).ZHigh < 0x80 && (cpu.Slot(x).ZHigh | cpu.Slot(x).ZLow) != 0) return;
+            cpu.Slot(x).ZFraction = cpu.Slot(x).ZLow = cpu.Slot(x).ZHigh = 0;
             ClassicSoundEffects.Request(ram, 0x2C, rom);
             Next(ram, x, rom);
         }
@@ -248,37 +252,43 @@ namespace Kunio.Game.Core
         }
 
         // B282
-        private static void Init(Span<byte> ram, int x) => ClassicActionTransition.InitializeMovement(ram, x, ram[Movement + x]);
+        private static void Init(Span<byte> ram, int x) => ClassicActionTransition.InitializeMovement(ram, x, ClassicImage.From(ram).Slot(x).Movement);
 
         // B2A8
-        private static bool NoPlanarVelocity(Span<byte> ram, int x) =>
-            (ram[0x3F6 + x] | ram[0x3E8 + x] | ram[0x412 + x] | ram[0x404 + x]) == 0;
+        private static bool NoPlanarVelocity(Span<byte> ram, int x)
+        {
+            var cpu = ClassicImage.From(ram);
+            return (cpu.Slot(x).VelocityX | cpu.Slot(x).VelocityY) == 0;
+        }
 
         // B33F
         private static void Animate(Span<byte> ram, int x, ClassicPrgRom rom)
         {
-            int y = ram[0x58] == 0x03 && ram[0x61F] == 0x02 ? 2 : 0;
-            ram[0x30] = Bank02(rom, 0xB36B + y);
-            ram[0x31] = Bank02(rom, 0xB36C + y);
-            ram[0x32] = Bank02(rom, 0xB36F);
-            ram[0x33] = Bank02(rom, 0xB370);
-            ClassicAnimationScript.Run(ram, x, ram[Movement + x], rom, 2, AnimationEnd);
+            var cpu = ClassicImage.From(ram);
+            int y = cpu.Screen == 0x03 && cpu.CareerResult == 0x02 ? 2 : 0;
+            cpu.Scratch[0x30] = Bank02(rom, 0xB36B + y);
+            cpu.Scratch[0x31] = Bank02(rom, 0xB36C + y);
+            cpu.Scratch[0x32] = Bank02(rom, 0xB36F);
+            cpu.Scratch[0x33] = Bank02(rom, 0xB370);
+            ClassicAnimationScript.Run(ram, x, cpu.Slot(x).Movement, rom, 2, AnimationEnd);
         }
 
         // B24A
         internal static void Next(Span<byte> ram, int x, ClassicPrgRom rom)
         {
-            int next = Bank02(rom, 0xB272 + (ram[Movement + x] & 0x7F));
-            if (next >= 0x80) next = (ram[0x486 + x] & 0x08) != 0 ? 0x21 : 0x20;
-            ram[Movement + x] = (byte)next;
-            ram[0x94 + x] = ram[0x87 + x] = ram[0x46C + x] = 0;
+            var cpu = ClassicImage.From(ram);
+            int next = Bank02(rom, 0xB272 + (cpu.Slot(x).Movement & 0x7F));
+            if (next >= 0x80) next = (cpu.Slot(x).StateFlags & 0x08) != 0 ? 0x21 : 0x20;
+            cpu.Slot(x).Movement = (byte)next;
+            cpu.Slot(x).AnimationFrame = cpu.Slot(x).AnimationTimer = cpu.Slot(x).AnimationDirection = 0;
         }
 
         // B2BC: keeps the object inside 02:B333 (Y) and 02:B337 (X; second pair on screen 3).
         private static void Limit(Span<byte> ram, int x, ClassicPrgRom rom)
         {
-            ram[0x1C] = ram[0x58] == 0x03 ? (byte)4 : (byte)0;
-            int py = ram[0x34D + x] | ram[0x360 + x] << 8;
+            var cpu = ClassicImage.From(ram);
+            cpu.Scratch[0x1C] = cpu.Screen == 0x03 ? (byte)4 : (byte)0;
+            int py = cpu.Slot(x).Y;
             int y = 0;
             bool clamp = ((py - Word(rom, 0xB333)) & 0x8000) != 0;
             if (!clamp)
@@ -286,31 +296,33 @@ namespace Kunio.Game.Core
                 y = 2;
                 clamp = ((py - Word(rom, 0xB335)) & 0x8000) == 0;
             }
-            if (clamp) { ram[0x34D + x] = Bank02(rom, 0xB333 + y); ram[0x360 + x] = Bank02(rom, 0xB334 + y); }
+            if (clamp) { cpu.Slot(x).YLow = Bank02(rom, 0xB333 + y); cpu.Slot(x).YHigh = Bank02(rom, 0xB334 + y); }
 
-            y = ram[0x1C];
-            int px = ram[0x314 + x] | ram[0x327 + x] << 8;
+            y = cpu.Scratch[0x1C];
+            int px = cpu.Slot(x).X;
             clamp = ((px - Word(rom, 0xB337 + y)) & 0x8000) != 0;
             if (!clamp)
             {
                 y += 2;
                 if (((px - Word(rom, 0xB337 + y)) & 0x8000) != 0) return;
             }
-            ram[0x314 + x] = Bank02(rom, 0xB337 + y);
-            ram[0x327 + x] = Bank02(rom, 0xB338 + y);
-            if (ram[0x58] == 0x03) ram[0x4A3 + x] = (byte)(ram[0x314 + x] & 0x80);
+            cpu.Slot(x).XLow = Bank02(rom, 0xB337 + y);
+            cpu.Slot(x).XHigh = Bank02(rom, 0xB338 + y);
+            if (cpu.Screen == 0x03) cpu.Slot(x).Facing = (byte)(cpu.Slot(x).XLow & 0x80);
         }
 
         /// <summary>STA $0493 / JSR far stub.</summary>
         internal static void WithParameter(Span<byte> ram, ClassicPrgRom rom, int id, byte parameter, int x)
         {
-            ram[0x493] = parameter;
+            var cpu = ClassicImage.From(ram);
+            cpu.Profile = parameter;
             Far(ram, rom, id, x);
         }
 
         /// <summary>02:AA34..AA5C: far call into bank 06.</summary>
         internal static void Far(Span<byte> ram, ClassicPrgRom rom, int id, int x)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicCpuSpace.FarCallEffects(ram, rom, id);
             switch (id)
             {
@@ -320,9 +332,9 @@ namespace Kunio.Game.Core
                 case 0x09: ClassicFieldMotion.FlipAnimation(ram, x); break;
                 case 0x0A: ClassicPlanarMotion.UpdateFacing(ram, x); break;
                 case 0x0B: ClassicPlanarMotion.UpdateAngle(ram, x); break;
-                case 0x26: ClassicPlanarMotion.SetProfileVelocity(ram, x, ram[0x493], rom); break;
-                case 0x27: ClassicPlanarMotion.ApplyFriction(ram, x, ram[0x493], rom); break;
-                case 0x28: ClassicVerticalMotion.Launch(ram, x, ram[0x493], rom); break;
+                case 0x26: ClassicPlanarMotion.SetProfileVelocity(ram, x, cpu.Profile, rom); break;
+                case 0x27: ClassicPlanarMotion.ApplyFriction(ram, x, cpu.Profile, rom); break;
+                case 0x28: ClassicVerticalMotion.Launch(ram, x, cpu.Profile, rom); break;
                 default: throw new NotSupportedException($"Far stub ${id:X2} is not used by far $0E/$2E.");
             }
         }

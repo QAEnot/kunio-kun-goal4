@@ -18,20 +18,21 @@ namespace Kunio.Game.Core
     {
         public static void SelectBallBank(Span<byte> ram, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
-            if (ram[0x58] != 0) return;
-            if ((ram[0x5C] & 0x40) != 0)
+            if (cpu.Screen != 0) return;
+            if ((cpu.MatchFlags & 0x40) != 0)
             {
-                int script = ram[0x5C] & 0x0F;
+                int script = cpu.MatchFlags & 0x0F;
                 bool fixedBank = script != 0 ? (script & 0x02) != 0 : !ClassicMatchFlow.HalfContinues(ram);
-                if (fixedBank) { ram[0x5BB] = 0x11; return; }
+                if (fixedBank) { cpu.SpriteBank(3) = 0x11; return; }
             }
 
             int y = 0;
-            if ((ram[0x466] & 0x7F) != 0x01)
+            if ((cpu.WeatherEffect & 0x7F) != 0x01)
             {
-                int animation = ram[0x80] & 0x7F;
+                int animation = cpu.Ball.Animation & 0x7F;
                 while (true)
                 {
                     y++;
@@ -43,7 +44,7 @@ namespace Kunio.Game.Core
 
             int bank = Bank03(rom, 0xBF1B + y);
             if ((bank & 0x80) != 0) return;
-            ram[0x5BB] = (byte)bank;
+            cpu.SpriteBank(3) = (byte)bank;
         }
 
         private static byte Bank03(ClassicPrgRom rom, int address) =>

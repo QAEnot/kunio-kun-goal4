@@ -94,23 +94,24 @@ namespace Kunio.Game.Presentation.Modern
         public void Advance(ReadOnlySpan<byte> ram, IReadOnlyList<MatchFact> facts, HumanControl? humans = null, int? shootoutKick = null,
             MatchRules? rules = null)
         {
-            bool shootout = (ram[0x57] & 0x20) != 0;
+            var image = new ClassicMatchState(ram);
+            var board = image.Scoreboard;
+            bool shootout = image.Shootout;
             var setup = Commentary.Restart.None;
-            if (ram[0x59] == 1)
+            if (image.Subscreen == 1)
             {
-                if (shootout || ram[0x55B] == ClassicKickoffSetup.PenaltyRestart) setup = Commentary.Restart.Penalty;
-                else if (ram[0x55B] != 0) setup = Commentary.Restart.FreeKick;
+                if (shootout || image.Restart == ClassicKickoffSetup.PenaltyRestart) setup = Commentary.Restart.Penalty;
+                else if (image.Restart != 0) setup = Commentary.Restart.FreeKick;
             }
-            int Goals(byte score) => 10 * (score >> 4) + (score & 15);
-            int margin = Goals(ram[0x52E]) - Goals(ram[0x52F]);
+            int margin = board.Goals(0) - board.Goals(1);
             if (margin < 0) margin = -margin;
-            int seconds = !shootout && (ram[0x59] == 2 || ram[0x59] == 3 || ram[0x59] == 6)
-                ? 60 * ram[0x5C1] + 10 * ram[0x5C0] + ram[0x5BF] : -1;
+            int seconds = !shootout && (image.Subscreen == 2 || image.Subscreen == 3 || image.Subscreen == 6)
+                ? board.Regulation.Seconds : -1;
             var whistle = Commentary.Whistle.None;
-            if (ram[0x58] == 0 && ram[0x59] == 3)
+            if (image.Screen == 0 && image.Subscreen == 3)
             {
                 // 07:D77E and 07:C89C. A shootout catch also writes $40.
-                if (!shootout && ram[0x5C] == 0x40)
+                if (!shootout && image.Flags == 0x40)
                     whistle = BannerFor(ram) switch
                     {
                         MatchBanner.GameSet => Commentary.Whistle.Final,
@@ -119,18 +120,18 @@ namespace Kunio.Game.Presentation.Modern
                     };
                 // Penalties.Setup compares completed pairs. Give the last kick its own call first.
                 else if (shootout && shootoutKick is int kick && kick >= Penalties.Kicks - 1 &&
-                    (kick & 1) != 0 && margin != 0 && ram[0x5E2] >= 14)
+                    (kick & 1) != 0 && margin != 0 && image.SceneTimer >= 14)
                     whistle = Commentary.Whistle.Final;
             }
-            int kicker = !shootout && setup == Commentary.Restart.Penalty ? ClassicKickoffSetup.PenaltyKicker(ram, humans) : ram[0x5CC];
+            int kicker = !shootout && setup == Commentary.Restart.Penalty ? ClassicKickoffSetup.PenaltyKicker(ram, humans) : image.ShootoutCounter;
             // Same live ownership test as MatchReferee.Record. $04D6 alone also retains the last touch.
-            int movement = ram[0x465] & 0x7F;
-            int carrier = !shootout && ram[0x58] == 0 && ram[0x59] == 2 && ram[0x5C] == 0 &&
-                (ram[0x492] & 0x40) != 0 && movement != 0x10 && ram[0x4D6] < 12 ? ram[0x4D6] : -1;
+            var field = image.Fields;
+            int movement = field.Ball.Movement & 0x7F;
+            int carrier = !shootout && field.OnField && image.Flags == 0 && movement != 0x10 ? field.Carrier : -1;
             // ClassicBallCarry (06:8D6A) and the planar velocity test in ClassicGroundMovement.
             bool dribbling = carrier >= 0 && movement == 3 &&
-                (ram[0x3E8 + carrier] | ram[0x3F6 + carrier] | ram[0x404 + carrier] | ram[0x412 + carrier]) != 0;
-            _commentary.Advance(ram[0x559], Loss(ram), facts, setup, kicker, seconds, margin, whistle, carrier, dribbling, shootout);
+                (field.Player(carrier).VelocityX | field.Player(carrier).VelocityY) != 0;
+            _commentary.Advance(board.HalfIndex, board.ShowLoss, facts, setup, kicker, seconds, margin, whistle, carrier, dribbling, shootout);
             if (_commentary.Speaking && _commentary.Age != 0) return;
             ActorName = null;
             int actor = _commentary.Actor;
@@ -139,7 +140,7 @@ namespace Kunio.Game.Presentation.Modern
             if (_commentary.CallingPossession && string.IsNullOrWhiteSpace(name))
             {
                 int side = actor & 1;
-                var (team, character) = Teams.FromEngine(ram[0x52C + side], ram[0x532 + actor] % 12);
+                var (team, character) = Teams.FromEngine(new ClassicImageReader(ram).Team(side).Identity, image.RosterIndex(actor) % 12);
                 string key = $"player.{team}.{character}";
                 name = CustomPlayerName?.Invoke(side, character) ?? _translate?.Invoke(key);
                 if (string.IsNullOrWhiteSpace(name) || name == key)
@@ -152,11 +153,12 @@ namespace Kunio.Game.Presentation.Modern
 
         private string? NetworkName(ReadOnlySpan<byte> ram, HumanControl? humans, bool shootout, int actor)
         {
-            if (PlayerName == null || (ram[0x650 + actor] & 0x80) != 0) return null;
+            var image = new ClassicMatchState(ram);
+            if (PlayerName == null || ClassicPadWindow.IsCpu(ram, actor)) return null;
             Span<int> owners = stackalloc int[12];
             HumanMarkers.Fill(ram, humans, PadHumans, owners);
             int human = owners[actor];
-            if (shootout && humans != null && (actor & 1) != (ram[0x5CC] & 1))
+            if (shootout && humans != null && (actor & 1) != (image.ShootoutCounter & 1))
                 human = actor >= 10 ? Penalties.KeeperHuman(humans, actor & 1) : 0;
             return human == 0 ? null : PlayerName(human);
         }

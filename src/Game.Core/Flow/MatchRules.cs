@@ -35,7 +35,6 @@ namespace Kunio.Game.Core.Flow
             if (botSpeed > BotSpeed.R5) throw new ArgumentOutOfRangeException(nameof(botSpeed));
             BotSpeed = botSpeed;
             _botSpeed1 = botSpeed;
-            PrimeTeams = mode == MatchMode.Minibattle && botSpeed == BotSpeed.Prime ? 3 : 0;
             if (skillRule != SkillRule.Original && skillRule != SkillRule.Hack) throw new ArgumentOutOfRangeException(nameof(skillRule));
             SkillRule = skillRule;
             SimulationFps = MatchRate.Validate(simulationFps);
@@ -47,7 +46,16 @@ namespace Kunio.Game.Core.Flow
         {
             HostTeam = config.HostTeam;
             _botSpeed1 = config.BotSpeed1;
-            PrimeTeams = config.PrimeTeams;
+            _levels = config.BotLevels;
+            // Shared R5 team orders apply if every field bot uses R5. Individual actions
+            // and keeper orders always use the actor's own level.
+            for (int team = 0; team < 2; team++)
+            {
+                bool allR5 = true;
+                for (int p = 0; p < TeamLineup.Positions - 1; p++)
+                    if (config.Lineup(team).Controllers[p] == 0 && config.BotAt(team, p) != BotSpeed.R5) allR5 = false;
+                if (allR5) _r5Teams |= 1 << team;
+            }
             GoalReplays = config.GoalReplays;
             ReplaySeconds = config.ReplaySeconds;
             ReplaySlowdown = config.ReplaySlowdown;
@@ -62,14 +70,24 @@ namespace Kunio.Game.Core.Flow
         private readonly bool _cpuOnly;
         public bool LocalCpuVsCpu => _cpuOnly && !Netplay;
 
+        // Raw constructors also serve the ROM comparison harness and the original CPU tests.
+        // Playable matches consume twelve ordinary inputs, including during resimulation.
+        public bool UsesBotPads { get; private set; }
+        public static MatchRules ForPlay(MatchConfig config, bool holdsBreaks = false) =>
+            new MatchRules(config, holdsBreaks) { UsesBotPads = true };
+
         /// <summary>Shared by the network simulation and the client's picture, including after a snapshot restore.</summary>
         public static MatchRules ForNetplay(MatchConfig config, bool japanCareer = false)
         {
             if (config is null) throw new ArgumentNullException(nameof(config));
             if (config.BotSpeed != config.BotSpeed1) throw new ArgumentException("Separate bot levels are local only.", nameof(config));
-            return new MatchRules(config, holdsBreaks: config.Humans(0) + config.Humans(1) > 0 || config.UsesPrime)
-                { Netplay = true, JapanCareer = japanCareer };
+            return new MatchRules(config, holdsBreaks: true)
+                { Netplay = true, JapanCareer = japanCareer, UsesBotPads = true };
         }
+
+        /// <summary>Seeded CPU captures that exercise the network replay clock without a live input producer.</summary>
+        public static MatchRules ForCpuReplay(MatchConfig config, bool japanCareer = false) =>
+            new MatchRules(config, holdsBreaks: config.Humans(0) + config.Humans(1) > 0) { Netplay = true, JapanCareer = japanCareer };
 
         public bool Netplay { get; private set; }
         public bool JapanCareer { get; private set; }
@@ -83,13 +101,17 @@ namespace Kunio.Game.Core.Flow
         /// <summary>E23: the super shots (<see cref="Flow.ShotRule"/>; <see cref="T358Supers"/> for Hack).</summary>
         public ShotRule ShotRule { get; }
 
-        /// <summary>E28.a: the bots' level (<see cref="T358Bots"/>); Normal is the original AI.</summary>
+        /// <summary>Selected strategy, including when a human gives up a position.</summary>
         public BotSpeed BotSpeed { get; }
         private readonly BotSpeed _botSpeed1;
         /// <summary>Side is the RAM object parity. The host can put either logical team on the left.</summary>
         public BotSpeed BotForSide(int side) => side == HostTeam ? BotSpeed : _botSpeed1;
-        internal int PrimeTeams { get; }
-        public bool UsesPrime => PrimeTeams != 0;
+        private readonly BotLevels _levels;
+        private readonly int _r5Teams;
+        internal bool R5Team(int side) => !UsesBotPads && (_levels.Empty
+            ? BotForSide(side) == BotSpeed.R5 : (_r5Teams & (1 << (side ^ HostTeam))) != 0);
+        public BotSpeed BotForPlayer(int obj) => (uint)obj >= 12 || _levels.Empty ? BotForSide(obj & 1)
+            : _levels.Resolve((obj & 1) ^ HostTeam, obj >> 1, BotForSide(obj & 1));
 
         /// <summary>E32.c: the character skills (<see cref="Flow.SkillRule"/>; <see cref="T358Skills"/> for Hack). The game setting: <see cref="MatchConfig.SkillRule"/> (E32.f).</summary>
         public SkillRule SkillRule { get; }
@@ -108,7 +130,7 @@ namespace Kunio.Game.Core.Flow
         public bool EndlessShootout => Mode == MatchMode.PenaltyTraining;
 
         /// <summary>Half $0559 is followed by another one (its end shows no result).</summary>
-        public bool HalfContinues(ReadOnlySpan<byte> ram) => ram[0x559] switch
+        public bool HalfContinues(ReadOnlySpan<byte> ram) => new ClassicScoreboard(ram).HalfIndex switch
         {
             0 => true,
             1 => Overtime && Level(ram),
@@ -117,30 +139,35 @@ namespace Kunio.Game.Core.Flow
         };
 
         /// <summary>The match is over: the original's main menu, which a match with rules never runs.</summary>
-        public static bool IsOver(ReadOnlySpan<byte> ram) => ram[0x58] == 2 && ram[0x59] == 1;
+        public static bool IsOver(ReadOnlySpan<byte> ram)
+        {
+            var cpu = ClassicImage.From(ram);
+            return cpu.Screen == 2 && cpu.Subscreen == 1;
+        }
 
-        internal static bool Level(ReadOnlySpan<byte> ram) => ram[0x52E] == ram[0x52F];
+        internal static bool Level(ReadOnlySpan<byte> ram) => new ClassicScoreboard(ram).Tied;
 
         /// <summary>After 07:C91A left sub-screen <paramref name="previous"/>: the screens the rules choose instead. Returns true at a break
         /// between halves.</summary>
         internal bool AfterScreen(Span<byte> ram, ClassicPrgRom rom, byte previous)
         {
-            if (previous == 0x03 && ram[0x58] == 0 && (ram[0x59] == 0x07 || ram[0x59] == 0x09 || ram[0x59] == 0x0B))
+            var cpu = ClassicImage.From(ram);
+            if (previous == 0x03 && cpu.Screen == 0 && (cpu.Subscreen == 0x07 || cpu.Subscreen == 0x09 || cpu.Subscreen == 0x0B))
             {
                 // 7: the half-time scoreboard, 9: the winner, $0B: the scoreboard with the team names, then penalties or the end.
-                ram[0x59] = HalfContinues(ram) ? (byte)0x07 : Level(ram) ? (byte)0x0B : (byte)0x09;
+                cpu.Subscreen = HalfContinues(ram) ? (byte)0x07 : Level(ram) ? (byte)0x0B : (byte)0x09;
                 return false;
             }
 
             if (previous == 0x0C && !Penalties)
             {
-                ram[0x57] &= 0xDF;                                              // a draw: over, as $0A leaves it
-                ram[0x58] = 2;
-                ram[0x59] = 1;
+                cpu.Mode &= 0xDF;                                              // a draw: over, as $0A leaves it
+                cpu.Screen = 2;
+                cpu.Subscreen = 1;
                 return false;
             }
 
-            if (previous != 0x08 || ram[0x58] != 2 || ram[0x59] != 4) return false;
+            if (previous != 0x08 || cpu.Screen != 2 || cpu.Subscreen != 4) return false;
             if (!HoldsBreaks) Resume(ram, rom);
             return true;
         }
@@ -168,23 +195,21 @@ namespace Kunio.Game.Core.Flow
         /// </summary>
         public static void WriteLineup(Span<byte> ram, int side, TeamLineup lineup, byte firstCharacter)
         {
-            ClassicRam.Validate(ram);
-            if (side != 0 && side != 1) throw new ArgumentOutOfRangeException(nameof(side));
-            if (lineup is null) throw new ArgumentNullException(nameof(lineup));
-            ram[0x530 + side] = (byte)lineup.Formation;
-            for (int i = 0; i < TeamLineup.Positions; i++) ram[0x532 + side + 2 * i] = (byte)(firstCharacter + lineup.Characters[i]);
+            new ClassicTeamEditor(ram, side).SetLineup(lineup, firstCharacter);
         }
 
         // 05:929B as the menu's exit, then what the rules set for the next half.
         private void Resume(Span<byte> ram, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicStartTransition.Run(ram, rom, JapanCareer);
             MatchStarter.MenuRemains(ram);
             // The kickoff alternates (T358): bit 0 marks the team that does not kick off.
-            bool left = (ram[0x559] & 1) == 0;
-            ram[0x52A] = left ? (byte)0 : (byte)1;
-            ram[0x52B] = left ? (byte)1 : (byte)0;
-            MatchStarter.SetClock(ram, ram[0x559] < 2 ? HalfSeconds : OvertimeSeconds);
+            int half = new ClassicScoreboard(ram).HalfIndex;
+            bool left = (half & 1) == 0;
+            cpu.Team(0).SideFlags = left ? (byte)0 : (byte)1;
+            cpu.Team(1).SideFlags = left ? (byte)1 : (byte)0;
+            MatchStarter.SetClock(ram, half < 2 ? HalfSeconds : OvertimeSeconds);
         }
     }
 }

@@ -229,7 +229,7 @@ public sealed class LockerRoomScreen : UiScreen
                         if (click) _s.Command(PadBits.A);
                     });
                 byte colour = _s.Enabled.Contains((Item)i) ? UiColors.Text : UiColors.Other;     // E18.j: T358's white and teal
-                canvas.Text(column * 8 + 8, LockerRoomScreen.Y(row), _s.Text[Ids[i]], colour);
+                canvas.Text(column * 8 + 8, LockerRoomScreen.Y(row), _s.Text[i == (int)Item.Players && _s.Enabled.Contains(Item.Players) ? "net.settings.bots" : Ids[i]], colour);
                 if (i == _s.Cursor) canvas.Marker(column * 8, LockerRoomScreen.Y(row));
             }
         }

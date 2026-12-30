@@ -1,5 +1,7 @@
 using System;
 using Godot;
+using System.Linq;
+using Kunio.Game.Content.Statistics;
 using Kunio.Client.Boot;
 using Kunio.Client.Settings;
 using Kunio.Game.Core.Flow;
@@ -20,14 +22,46 @@ public partial class TeamSelectView : UiScreenView
     /// <summary>The config of the next match: menu settings and both teams.</summary>
     public static MatchConfig? NextMatch { get; internal set; }
 
-    protected override UiScreen CreateScreen(ClientSettings settings)
+    // A retry is tied to one unfinished fixture. Returning from a settings screen
+    // must not reopen the initial ban draw, even when the draw banned zero teams.
+    internal static (Series Series, int Games)? Retry;
+    internal static bool Reselecting => Retry is { } retry && retry.Series == Series && retry.Games == Series.Games;
+
+    internal static void RetryGame(MatchConfig config)
     {
-        MatchConfig config = MainMenuView.Chosen ?? new MatchConfig();
+        if (Series == null) throw new InvalidOperationException("No series in progress");
+        Retry = (Series, Series.Games);
+        Series.ClearPick(0);
+        Series.ClearPick(1);
+        MainMenuView.Chosen = config;
+        NextMatch = MatchSettingsView.NextMatch = null;
+    }
+
+    internal static MatchConfig ForNextGame()
+    {
+        MatchConfig config = MainMenuView.Chosen ?? new MatchConfig(allowSameTeam: true);
+        if (config.Mode == MatchMode.Minibattle)
+        {
+            int host = Kunio.Game.Core.Flow.Series.HostForNextGame(Series?.Games ?? 0, MainMenuView.HostInterval);
+            if (host != config.HostTeam) config = MatchConfigs.With(config, hostTeam: host);
+        }
         if (config.CpuDuel && NextMatch is { CpuDuel: true } previous)
             config = MatchConfigs.With(config, botSpeed: previous.BotSpeed, botSpeed1: previous.BotSpeed1);
+        return config;
+    }
+
+    protected override UiScreen CreateScreen(ClientSettings settings)
+    {
+        var config = ForNextGame();
         Series ??= new Series(unchecked((uint)System.Environment.TickCount64) | 1, config.AllowSameTeam);
         var screen = new TeamSelectScreen(ClientText.For(settings), config, Series, Kits(settings), Rows(settings),
-            new[] { TeamChoice.Id(config, 0), TeamChoice.Id(config, 1) });
+            new[] { TeamChoice.Id(config, 0), TeamChoice.Id(config, 1) }, Reselecting);
+        if (config.Mode == MatchMode.Minibattle)
+        {
+            var last = Series.Games == 0 ? null : ResultsView.Recording;
+            screen.Summary = new MinibattleSummary(Series.Games, last?.Series, last?.Match,
+                last is { } id ? StatisticsView.Archive(id.Series).Select(e => e.Report) : []);
+        }
         screen.KitChosen += (side, team, pick) =>
         {
             GD.Print($"Team select: side {side} team {team} kit {pick}");
@@ -78,8 +112,8 @@ public partial class TeamSelectView : UiScreenView
         uint seed = unchecked((uint)System.Environment.TickCount);
         return new TeamSelectScreen.TeamKits(
             (side, team) => Kept(side) ?? ((uint)team < (uint)settings.Kits.Length && KitPick.TryParse(settings.Kits[team], out KitPick saved) ? saved : KitPick.Default(side)),
-            (side, team, other) => Kept(side) is { } kept && !KitPick.Clashes(image, kept.Field, other.Field) ? kept
-                : KitPick.RandomAgainst(image, other.Field, seed += 0x9E3779B9u),
+            (side, team, other) => Kept(side) is { } kept && !KitPick.Clashes(image, kept, other) ? kept
+                : KitPick.RandomAgainst(image, other, seed += 0x9E3779B9u),
             (a, b) => KitPick.Clashes(image, a, b));
     }
 
@@ -92,15 +126,19 @@ public partial class TeamSelectView : UiScreenView
 public sealed class MenuState : IDisposable
 {
     private readonly int _target = MainMenuView.WinTarget;
+    private readonly int _interval = MainMenuView.HostInterval;
     private readonly MatchConfig? _chosen = MainMenuView.Chosen;
     private readonly Series? _series = TeamSelectView.Series;
+    private readonly (Series, int)? _retry = TeamSelectView.Retry;
     private readonly MatchConfig? _teams = TeamSelectView.NextMatch, _settings = MatchSettingsView.NextMatch;
 
     public void Dispose()
     {
         MainMenuView.WinTarget = _target;
+        MainMenuView.HostInterval = _interval;
         MainMenuView.Chosen = _chosen;
         TeamSelectView.Series = _series;
+        TeamSelectView.Retry = _retry;
         TeamSelectView.NextMatch = _teams;
         MatchSettingsView.NextMatch = _settings;
     }

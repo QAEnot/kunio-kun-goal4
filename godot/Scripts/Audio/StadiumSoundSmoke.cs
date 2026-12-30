@@ -65,7 +65,7 @@ internal static class StadiumSoundSmoke
         using var remote = new PpuFrameSource(rom, KunioSession.Chr!, MatchStarter.Start(config, rom, 0x2468).Ram.ToArray())
             { Rules = MatchRules.ForNetplay(config) };
         remote.ObserveAudio(mix);
-        for (int i = 0; i < 160 && remote.Ram[0x59] != 2; i++)
+        for (int i = 0; i < 160 && new ClassicMatchState(remote.Ram).Subscreen != 2; i++)
         {
             pads[0] = (byte)(i % 2 == 0 ? 0x80 : 0);
             remote.StepQuietly(pads);

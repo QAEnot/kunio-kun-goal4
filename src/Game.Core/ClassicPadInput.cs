@@ -30,7 +30,7 @@ namespace Kunio.Game.Core
     /// </summary>
     public static class ClassicPadGestures
     {
-        public const int PadCount = 4;
+        public const int PadCount = ClassicPadPoll.PadCount;
 
         private static readonly ClassicRomAddress PairWindow = ClassicRomAddress.Source(7, 0xFBA9);
         private static readonly ClassicRomAddress RepeatWindow = ClassicRomAddress.Source(7, 0xFBAA);
@@ -41,11 +41,13 @@ namespace Kunio.Game.Core
         // edge or pending partner. Otherwise keeping A+B down triggers a jump on exit.
         internal static void Consume(Span<byte> ram, int pad, ClassicPrgRom rom)
         {
-            int held = ram[0x04 + pad];
-            ram[0x56C + pad] = (held & 0xC0) == 0 ? (byte)0 :
+            var cpu = ClassicImage.From(ram);
+            var pads = new Flow.ClassicPadWindow(ram);
+            int held = pads.Holds[pad];
+            pads.ActionHolds[pad] = (held & 0xC0) == 0 ? (byte)0 :
                 (byte)((held >> 1) | ((held & 0xC0) == 0xC0 ? 0x80 : 0));
-            ram[0x570 + pad] = ram[0x574 + pad] = ram[0x578 + pad] = 0;
-            Repeat(ram, pad, rom);
+            pads.ActionEdges[pad] = pads.PendingButtons[pad] = pads.PendingFrameCounts[pad] = 0;
+            Repeat(pads, pad, ref cpu.Scratch[0x1C], rom);
         }
 
         /// <summary>E32.g: <see cref="Update(Span{byte}, int, ClassicPrgRom)"/> with the A/B partner window
@@ -53,108 +55,105 @@ namespace Kunio.Game.Core
         /// <see cref="Flow.SkillRule.Hack"/> passes <see cref="Flow.T358Skills.PairWindow"/>.</summary>
         public static void Update(Span<byte> ram, int pad, ClassicPrgRom rom, int pairWindow)
         {
+            var cpu = ClassicImage.From(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
-            ClassicRam.Validate(ram);
+            var pads = new Flow.ClassicPadWindow(ram);
             if ((uint)pad >= PadCount) throw new ArgumentOutOfRangeException(nameof(pad));
-            int x = pad;
+            ref byte scratch = ref cpu.Scratch[0x1C];
 
             // FAEE: LDA hold,X / LSR / STA $1C / AND #$E0 / BNE FB19
-            int a = ram[0x04 + x] >> 1;
-            ram[0x1C] = (byte)a;
+            int a = pads.Holds[pad] >> 1;
+            scratch = (byte)a;
             a &= 0xE0;
             if (a != 0)
             {
                 // FB19: ASL / ASL / AND hold,X / BPL FB36
-                a = ((a << 2) & 0xFF) & ram[0x04 + x];
+                a = ((a << 2) & 0xFF) & pads.Holds[pad];
                 if ((a & 0x80) == 0)
+                    PartnerWait(pads, pad, ref scratch, pairWindow < 0 ? rom.ReadByte(PairWindow) : pairWindow);
+                else
                 {
-                    PartnerWait(ram, x, rom, pairWindow < 0 ? rom.ReadByte(PairWindow) : pairWindow);
-                    return;
+                    scratch |= 0x80;
+                    StoreCombined(pads, pad, scratch);
                 }
-
-                ram[0x1C] = (byte)(ram[0x1C] | 0x80);
-                StoreCombined(ram, x, ram[0x1C], rom);
-                return;
             }
-
-            // FAF8: LDA $0574,X / BEQ FB09
-            a = ram[0x574 + x];
-            if (a == 0)
+            else if (pads.PendingButtons[pad] == 0)
             {
                 // FB09: clear the four combination bytes.
-                ram[0x574 + x] = 0;
-                ram[0x578 + x] = 0;
-                ram[0x56C + x] = 0;
-                ram[0x570 + x] = 0;
-                Repeat(ram, x, rom);
-                return;
+                pads.PendingButtons[pad] = 0;
+                pads.PendingFrameCounts[pad] = 0;
+                pads.ActionHolds[pad] = 0;
+                pads.ActionEdges[pad] = 0;
+            }
+            else
+            {
+                // FAF8: release a pending button.
+                scratch = pads.PendingButtons[pad];
+                pads.PendingButtons[pad] = 0;
+                StoreCombined(pads, pad, scratch);
             }
 
-            ram[0x1C] = (byte)a;
-            ram[0x574 + x] = 0;
-            StoreCombined(ram, x, ram[0x1C], rom);
+            Repeat(pads, pad, ref scratch, rom); // FB15: JSR FB5F / RTS
         }
 
         // FB36: one of A/B is held; wait for the partner up to the ROM window.
-        private static void PartnerWait(Span<byte> ram, int x, ClassicPrgRom rom, int window)
+        private static void PartnerWait(Flow.ClassicPadWindow pads, int pad, ref byte scratch, int window)
         {
-            int a = ram[0x1C] & ram[0x574 + x];
-            if (a == 0)
+            ref byte pending = ref pads.PendingButtons[pad];
+            ref byte frames = ref pads.PendingFrameCounts[pad];
+            if ((scratch & pending) == 0)
             {
                 // FB52
-                ram[0x574 + x] = ram[0x1C];
-                ram[0x578 + x] = 0;
-                Repeat(ram, x, rom);
+                pending = scratch;
+                frames = 0;
                 return;
             }
 
-            ram[0x578 + x] = unchecked((byte)(ram[0x578 + x] + 1));
-            if (ram[0x578 + x] < window)
-            {
-                Repeat(ram, x, rom);
-                return;
-            }
+            frames = unchecked((byte)(frames + 1));
+            if (frames < window) return;
 
-            ram[0x1C] = (byte)(ram[0x574 + x] & ram[0x1C]);
-            StoreCombined(ram, x, ram[0x1C], rom);
+            scratch &= pending;
+            StoreCombined(pads, pad, scratch);
         }
 
         // FB26: EOR $056C,X / AND $1C / STA $0570,X / LDA $1C / STA $056C,X / JMP FB15
-        private static void StoreCombined(Span<byte> ram, int x, int a, ClassicPrgRom rom)
+        private static void StoreCombined(Flow.ClassicPadWindow pads, int pad, byte combined)
         {
-            ram[0x570 + x] = (byte)((a ^ ram[0x56C + x]) & ram[0x1C]);
-            ram[0x56C + x] = ram[0x1C];
-            Repeat(ram, x, rom); // FB15: JSR FB5F / RTS
+            pads.ActionEdges[pad] = (byte)((combined ^ pads.ActionHolds[pad]) & combined);
+            pads.ActionHolds[pad] = combined;
         }
 
         // FB5F..FBA8
-        private static void Repeat(Span<byte> ram, int x, ClassicPrgRom rom)
+        private static void Repeat(Flow.ClassicPadWindow pads, int pad, ref byte scratch, ClassicPrgRom rom)
         {
-            ram[0x57C + x] = 0;
-            int a = ram[0x08 + x] & 0x0F;
-            if (a == 0)
+            ref byte repeated = ref pads.RepeatedDirections[pad];
+            ref byte frames = ref pads.RepeatFrameCounts[pad];
+            repeated = 0;
+            int direction = pads.Presses[pad] & 0x0F;
+            if (direction == 0)
             {
                 // FB9B: INC $0584,X, saturate at $7F once bit 7 is set.
-                ram[0x584 + x] = unchecked((byte)(ram[0x584 + x] + 1));
-                if ((ram[0x584 + x] & 0x80) != 0) ram[0x584 + x] = 0x7F;
+                frames = unchecked((byte)(frames + 1));
+                if ((frames & 0x80) != 0) frames = 0x7F;
                 return;
             }
 
-            ram[0x1C] = (byte)a;
-            a &= ram[0x580 + x];
-            if (a != 0)
+            ref byte previous = ref pads.PreviousDirections[pad];
+            scratch = (byte)direction;
+            direction &= previous;
+            if (direction != 0)
             {
-                ram[0x1C] = (byte)a;
-                if (ram[0x584 + x] < rom.ReadByte(RepeatWindow))
+                scratch = (byte)direction;
+                if (frames < rom.ReadByte(RepeatWindow))
                 {
-                    ram[0x57C + x] = (byte)((ram[0x57C + x] & 0xF0) | ram[0x1C]);
+                    repeated = (byte)((repeated & 0xF0) | scratch);
                     return;
                 }
             }
 
             // FB89
-            ram[0x584 + x] = 0;
-            ram[0x580 + x] = (byte)((ram[0x580 + x] & 0xF0) | ram[0x1C]);
+            frames = 0;
+            previous = (byte)((previous & 0xF0) | scratch);
         }
     }
 

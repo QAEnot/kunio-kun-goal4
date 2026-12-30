@@ -102,11 +102,15 @@ namespace Kunio.Game.Core
         }
 
         /// <summary>The frames a logic step waits for at its end (07:C4C3).</summary>
-        internal static void StepFrames(Span<byte> ram, ClassicPrgRom rom, ClassicApu? apu, int frames, Flow.GoalReplay? capture = null)
+        internal static void StepFrames(Span<byte> ram, ClassicPrgRom rom, ClassicApu? apu, int frames,
+            Flow.GoalReplay? capture, bool headless, bool shortened)
         {
             for (int i = 0; i < frames; i++)
             {
                 s_sink?.Nmi(ram);
+                // 07:EFD4 and E38.b. A shortened field step completes the remaining uploads
+                // on its final frame. A drawing host already does this through the NMI sink.
+                if (headless) ClassicHeadlessHost.FieldUpload(ram, i, shortened && i == frames - 1);
                 capture?.Recorded();
                 Weather(ram, rom);
                 ClassicSoundDriver.Update(ram, rom, apu);
@@ -126,8 +130,9 @@ namespace Kunio.Game.Core
         /// (<c>PpuRoutine(ram, 7, 0xEE9A)</c>), then the only RAM effect, the bank-select shadow <c>$4E</c> = 5.</summary>
         internal static void SpriteBanks(Span<byte> ram)
         {
+            var cpu = ClassicImage.From(ram);
             s_sink?.PpuRoutine(ram, 7, 0xEE9A);
-            ram[0x4E] = 5;
+            cpu.BankSelect = 5;
         }
 
         /// <summary>A direct 07:EFAD call: the sink only (the caller applies the RAM effects).</summary>
@@ -140,7 +145,8 @@ namespace Kunio.Game.Core
         /// </summary>
         internal static void Weather(Span<byte> ram, ClassicPrgRom rom)
         {
-            if ((ram[0x4F] & 0xC0) != 0xC0) return;                            // FBBB-FBC8: FBDF has no weather
+            var cpu = ClassicImage.From(ram);
+            if ((cpu.InterruptFlags & 0xC0) != 0xC0) return;                            // FBBB-FBC8: FBDF has no weather
             ClassicWeatherA.D993(ram, rom);
             ClassicWeatherA.D891(ram, rom);
             ClassicWeatherB.DB78(ram, rom);

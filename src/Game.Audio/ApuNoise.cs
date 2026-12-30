@@ -70,5 +70,17 @@ namespace Kunio.Game.Audio
         }
 
         public int Output => (Shift & 1) != 0 || Length == 0 ? 0 : Envelope.Output;
+
+        internal void CopyFrom(ApuNoise source)
+        {
+            Enabled = source.Enabled;
+            Length = source.Length;
+            Halt = source.Halt;
+            Mode = source.Mode;
+            Period = source.Period;
+            Timer = source.Timer;
+            Shift = source.Shift;
+            Envelope.CopyFrom(source.Envelope);
+        }
     }
 }

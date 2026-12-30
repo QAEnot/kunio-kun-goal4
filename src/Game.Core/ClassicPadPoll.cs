@@ -54,13 +54,13 @@ namespace Kunio.Game.Core
         /// Off by default so reference traces keep their original trajectory. Fixed for a match, outside snapshots.</summary>
         public bool ClassicCareerGroundPass { get; set; }
 
-        /// <summary>Enable restart calls and the pause picture in a playable career, outside ROM comparisons.</summary>
+        /// <summary>Enable solo Select switching, restart calls and the pause picture in a playable career, outside ROM comparisons.</summary>
         public bool PlayableCareer { get; set; }
         public bool CareerGoalReplays { get; set; }
         public Flow.GoalReplay Replay { get; } = new Flow.GoalReplay();
         public bool ReplayEnabled => Rules?.GoalReplays ?? (PlayableCareer && CareerGoalReplays);
 
-        public bool FieldPaused(ReadOnlySpan<byte> ram) => Pause != 0 || PlayableCareer && ram[0x5C] >= 0x80;
+        public bool FieldPaused(ReadOnlySpan<byte> ram) => Pause != 0 || PlayableCareer && ClassicImage.From(ram).MatchFlags >= 0x80;
 
         /// <summary>E14.h.5: the sound data the driver reads (<see cref="ClassicSoundImage"/>); null: the ROM's. A setting of the match.</summary>
         public ClassicSoundImage? Sound { get; set; }
@@ -149,18 +149,25 @@ namespace Kunio.Game.Core
         /// <summary>07:EDCD with the four raw pad bytes.</summary>
         public static void Poll(Span<byte> ram, ReadOnlySpan<byte> pads)
         {
-            ClassicRam.Validate(ram);
+            var window = new Flow.ClassicPadWindow(ram);
             if (pads.Length != PadCount) throw new ArgumentException("Four pad bytes are required.", nameof(pads));
-            ram[0x08] = pads[0]; ram[0x09] = pads[1];
-            ram[0x0C] = pads[2]; ram[0x0D] = pads[3];
-            ram[0x0A] = pads[2]; ram[0x0B] = pads[3];
+            var holds = window.Holds;
+            var presses = window.Presses;
+            var lastTwo = window.RawPadsThreeAndFour;
+            // Preserve the read order even when a host passes a slice of this image.
+            presses[0] = pads[0]; presses[1] = pads[1];
+            lastTwo[0] = pads[2]; lastTwo[1] = pads[3];
+            presses[2] = pads[2]; presses[3] = pads[3];
             for (int i = PadCount - 1; i >= 0; i--)
             {
-                byte raw = ram[0x08 + i];
-                ram[0x08 + i] = (byte)((raw ^ ram[0x04 + i]) & raw);
-                ram[0x04 + i] = raw;
+                byte raw = presses[i];
+                presses[i] = (byte)((raw ^ holds[i]) & raw);
+                holds[i] = raw;
             }
         }
+
+        internal static bool Pad3SelectPressed(ReadOnlySpan<byte> ram) =>
+            (Flow.ClassicPadWindow.Pressed(ram, 2) & 0x20) != 0;
 
         /// <summary>07:CEA0 as one loop: for hosts whose <see cref="IClassicStepHost.ReadPads"/> returns the next frame's
         /// pads on every call (tests). Every pass is <see cref="FreezeFrame"/>.</summary>
@@ -168,7 +175,7 @@ namespace Kunio.Game.Core
         {
             ClassicRam.Validate(ram);
             if (host is null) throw new ArgumentNullException(nameof(host));
-            if ((ram[0x0A] & 0x20) == 0) return;
+            if (!Pad3SelectPressed(ram)) return;
             while (!FreezeFrame(ram, host)) { }
         }
 
@@ -179,14 +186,15 @@ namespace Kunio.Game.Core
         /// </summary>
         public static bool FreezeFrame(Span<byte> ram, IClassicStepHost host)
         {
+            var cpu = ClassicImage.From(ram);
             ClassicRam.Validate(ram);
             if (host is null) throw new ArgumentNullException(nameof(host));
             ClassicNmi.Frame(ram);
             Span<byte> pads = stackalloc byte[PadCount];
             host.ReadPads(pads);
             Poll(ram, pads);
-            if ((ram[0x0A] & 0x20) == 0) return false;
-            ram[0x51] = 0;
+            if (!Pad3SelectPressed(ram)) return false;
+            cpu.FrameDelay = 0;
             return true;
         }
     }

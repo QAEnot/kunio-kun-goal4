@@ -16,16 +16,8 @@ namespace Kunio.Game.Core
     /// </summary>
     public static class ClassicVerticalMotion
     {
-        // Object field bases (research/notes/SOURCE_MECHANICS.md).
-        private const int VelocityYLow = 0x404;
-        private const int VelocityYHigh = 0x412;
-        private const int VelocityZLow = 0x420;
-        private const int VelocityZHigh = 0x42E;
-        private const int GravityLow = 0x43C;
-        private const int GravityHigh = 0x44A;
-
         /// <summary>Shared launch-profile byte read by the 06:9B5D entry (score screen path).</summary>
-        public const int SharedProfileAddress = 0x493;
+        public const int SharedProfileAddress = ClassicImage.ProfileAddress;
 
         /// <summary>Highest object index accepted (objects 0..18: players, keepers, ball, weather, markers).</summary>
         public const int MaxObjectIndex = 0x12;
@@ -47,13 +39,14 @@ namespace Kunio.Game.Core
         /// </summary>
         public static void Stop(Span<byte> ram, int objectIndex)
         {
+            var cpu = ClassicImage.From(ram);
             int x = Validate(ram, objectIndex);
-            ram[GravityHigh + x] = 0;
-            ram[GravityLow + x] = 0;
-            ram[VelocityZHigh + x] = 0;
-            ram[VelocityZLow + x] = 0;
-            ram[VelocityYHigh + x] = 0;
-            ram[VelocityYLow + x] = 0;
+            cpu.Slot(x).GravityHigh = 0;
+            cpu.Slot(x).GravityLow = 0;
+            cpu.Slot(x).VelocityZHigh = 0;
+            cpu.Slot(x).VelocityZLow = 0;
+            cpu.Slot(x).VelocityYHigh = 0;
+            cpu.Slot(x).VelocityYLow = 0;
         }
 
         /// <summary>
@@ -65,14 +58,15 @@ namespace Kunio.Game.Core
         /// </summary>
         public static void Launch(Span<byte> ram, int objectIndex, byte profile, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             int x = Validate(ram, objectIndex);
             int y = (profile << 1) & 0xFF;
             ClassicRomAddress entry = VelocityTable.Offset(y);
-            ram[VelocityZLow + x] = rom.ReadByte(entry);
-            ram[VelocityZHigh + x] = rom.ReadByte(entry.Offset(1));
-            ram[GravityLow + x] = rom.ReadByte(GravityWord);
-            ram[GravityHigh + x] = rom.ReadByte(GravityWord.Offset(1));
+            cpu.Slot(x).VelocityZLow = rom.ReadByte(entry);
+            cpu.Slot(x).VelocityZHigh = rom.ReadByte(entry.Offset(1));
+            cpu.Slot(x).GravityLow = rom.ReadByte(GravityWord);
+            cpu.Slot(x).GravityHigh = rom.ReadByte(GravityWord.Offset(1));
         }
 
         /// <summary>
@@ -81,8 +75,9 @@ namespace Kunio.Game.Core
         /// </summary>
         public static void LaunchWithSharedProfile(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
+            var cpu = ClassicImage.From(ram);
             Validate(ram, objectIndex);
-            Launch(ram, objectIndex, ram[SharedProfileAddress], rom);
+            Launch(ram, objectIndex, cpu.Profile, rom);
         }
 
         private static int Validate(Span<byte> ram, int objectIndex)
